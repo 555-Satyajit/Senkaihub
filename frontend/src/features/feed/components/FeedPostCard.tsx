@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useSyncExternalStore } from "react";
 import Image from "next/image";
 import Link from "next/link";
 import { 
@@ -38,14 +38,12 @@ import {
 } from "@/components/ui/popover";
 import { SoulShardIcon } from "@/components/icons/soul-shard-icon";
 import { PostItem } from "../model/feed-types";
-
-interface CommentItem {
-  id: string;
-  author: string;
-  avatar: string;
-  text: string;
-  timeAgo: string;
-}
+import { 
+  getCommentsSnapshot, 
+  getCommentsServerSnapshot, 
+  addCommentToStore, 
+  subscribeComments 
+} from "@/features/comments/model/comment-store";
 
 interface FeedPostCardProps {
   post: PostItem;
@@ -68,8 +66,13 @@ export function FeedPostCard({ post }: FeedPostCardProps) {
   const [copiedLink, setCopiedLink] = useState(false);
   const [shareOpen, setShareOpen] = useState(false);
   const [commentInput, setCommentInput] = useState("");
-  const [commentsList, setCommentsList] = useState<CommentItem[]>([]);
-  const [commentsCount, setCommentsCount] = useState(post.commentsCount);
+  const sharedComments = useSyncExternalStore(
+    subscribeComments,
+    () => getCommentsSnapshot(post.id),
+    getCommentsServerSnapshot
+  );
+
+  const commentsCount = Math.max(post.commentsCount, sharedComments.length);
 
   const toggleShard = () => {
     if (sharded) {
@@ -91,29 +94,28 @@ export function FeedPostCard({ post }: FeedPostCardProps) {
     setIsBookmarked((prev) => !prev);
   };
 
-  const handleCopyLink = () => {
+  const handleCopyLink = async () => {
     const postUrl = typeof window !== "undefined" ? `${window.location.origin}/post/${post.id}` : `/post/${post.id}`;
     if (typeof navigator !== "undefined" && navigator.clipboard) {
-      navigator.clipboard.writeText(postUrl);
+      try {
+        await navigator.clipboard.writeText(postUrl);
+        setCopiedLink(true);
+        setTimeout(() => setCopiedLink(false), 2000);
+      } catch {
+        // Fallback or permission rejected
+      }
     }
-    setCopiedLink(true);
-    setTimeout(() => setCopiedLink(false), 2000);
   };
 
   const handleQuickCommentSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     if (!commentInput.trim()) return;
 
-    const newComment: CommentItem = {
-      id: `quick-comment-${Date.now()}`,
-      author: "ShadowHunter",
-      avatar: "https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?w=80&auto=format&fit=crop&q=80",
-      text: commentInput.trim(),
-      timeAgo: "Just now",
-    };
+    addCommentToStore(post.id, {
+      postId: post.id,
+      content: commentInput.trim(),
+    });
 
-    setCommentsList((prev) => [...prev, newComment]);
-    setCommentsCount((prev) => prev + 1);
     setCommentInput("");
   };
 
@@ -202,11 +204,11 @@ export function FeedPostCard({ post }: FeedPostCardProps) {
                 <span>{isBookmarked ? "Remove bookmark" : "Bookmark post"}</span>
               </DropdownMenuItem>
               <DropdownMenuSeparator className="bg-border/60" />
-              <DropdownMenuItem className="cursor-pointer">
+              <DropdownMenuItem disabled className="cursor-not-allowed opacity-60">
                 <VolumeX className="w-4 h-4 mr-2 text-muted-foreground" />
                 <span>Mute {post.author.clan}</span>
               </DropdownMenuItem>
-              <DropdownMenuItem variant="destructive" className="cursor-pointer">
+              <DropdownMenuItem disabled variant="destructive" className="cursor-not-allowed opacity-60">
                 <Flag className="w-4 h-4 mr-2" />
                 <span>Report post</span>
               </DropdownMenuItem>
@@ -346,7 +348,7 @@ export function FeedPostCard({ post }: FeedPostCardProps) {
                 {copiedLink && <Check className="w-3.5 h-3.5 text-accent" />}
               </button>
               <a
-                href={`https://twitter.com/intent/tweet?text=${encodeURIComponent(`Check out this post on SenkaiHub: ${post.caption}`)}`}
+                href={`https://twitter.com/intent/tweet?text=${encodeURIComponent(`Check out this post on SenkaiHub: ${post.caption}`)}&url=${encodeURIComponent(typeof window !== "undefined" ? `${window.location.origin}/post/${post.id}` : `/post/${post.id}`)}`}
                 target="_blank"
                 rel="noopener noreferrer"
                 onClick={() => setShareOpen(false)}
@@ -422,13 +424,13 @@ export function FeedPostCard({ post }: FeedPostCardProps) {
         </Link>
       )}
 
-      {/* Recently Submitted Local Comments */}
-      {commentsList.length > 0 && (
+      {/* Recently Submitted Comments from shared thread */}
+      {sharedComments.length > 0 && (
         <div className="flex flex-col gap-2 pt-1 border-t border-border/30">
-          {commentsList.map((c) => (
+          {sharedComments.slice(-2).map((c) => (
             <div key={c.id} className="flex items-start gap-2 text-xs min-w-0">
-              <span className="font-bold text-foreground shrink-0">{c.author}:</span>
-              <span className="text-foreground/90 break-words [overflow-wrap:anywhere] min-w-0 flex-1">{c.text}</span>
+              <span className="font-bold text-foreground shrink-0">{c.author.name || c.author.username}:</span>
+              <span className="text-foreground/90 break-words [overflow-wrap:anywhere] min-w-0 flex-1">{c.content}</span>
               <span className="text-[10px] text-muted-foreground ml-auto shrink-0">{c.timeAgo}</span>
             </div>
           ))}

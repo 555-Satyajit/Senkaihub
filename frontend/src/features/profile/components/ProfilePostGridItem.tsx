@@ -3,6 +3,7 @@
 import Image from "next/image";
 import { useRouter } from "next/navigation";
 import { MessageCircle, Eye } from "lucide-react";
+import { Button } from "@/components/ui/button";
 import { PostItem } from "@/features/feed/model/feed-types";
 import { SoulShardIcon } from "@/components/icons/soul-shard-icon";
 
@@ -23,9 +24,11 @@ export function ProfilePostGridItem({ post, onSelectPost }: ProfilePostGridItemP
   };
 
   return (
-    <div 
+    <Button
+      type="button"
       onClick={handleClick}
-      className="group relative aspect-square rounded-sm sm:rounded-[18px] overflow-hidden bg-card border border-border/30 sm:border-border/40 hover:border-primary/60 transition-all duration-300 shadow-sm sm:shadow-md select-none cursor-pointer"
+      aria-label={`View post: ${post.animeTitle} - ${post.caption}`}
+      className="group relative aspect-square w-full h-auto p-0 rounded-sm sm:rounded-[18px] overflow-hidden bg-card border border-border/30 sm:border-border/40 hover:border-primary/60 transition-all duration-300 shadow-sm sm:shadow-md select-none cursor-pointer focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 focus-visible:ring-offset-background"
     >
       {/* Background Media */}
       <Image
@@ -37,9 +40,9 @@ export function ProfilePostGridItem({ post, onSelectPost }: ProfilePostGridItemP
       />
 
       {/* Hover Overlay: Dark Glass with Soul Shards and Comments */}
-      <div className="absolute inset-0 bg-black/60 backdrop-blur-[2px] opacity-0 group-hover:opacity-100 transition-opacity duration-200 flex flex-col justify-between p-3.5 z-20">
+      <div className="absolute inset-0 bg-black/60 backdrop-blur-[2px] opacity-0 group-hover:opacity-100 group-focus-visible:opacity-100 transition-opacity duration-200 flex flex-col justify-between p-3.5 z-20 pointer-events-none">
         {/* Top meta */}
-        <span className="text-[11px] font-semibold text-white/80 truncate">
+        <span className="text-[11px] font-semibold text-white/80 truncate w-full text-left">
           {post.animeTitle}
         </span>
 
@@ -57,14 +60,14 @@ export function ProfilePostGridItem({ post, onSelectPost }: ProfilePostGridItemP
         </div>
 
         {/* Bottom Views */}
-        <div className="flex items-center justify-between text-[10px] text-white/70">
-          <span className="truncate max-w-[140px]">{post.caption}</span>
+        <div className="flex items-center justify-between text-[10px] text-white/70 w-full">
+          <span className="truncate max-w-[140px] text-left">{post.caption}</span>
           <div className="flex items-center gap-1 shrink-0">
             <Eye className="w-3 h-3" />
-            <span>14.2k</span>
+            <span>{post.viewsCount}</span>
           </div>
         </div>
       </div>
-    </div>
+    </Button>
   );
 }

@@ -45,23 +45,27 @@ function getSnapshot(): PostItem[] {
   }
 }
 
+const SERVER_SNAPSHOT: PostItem[] = [];
+
 function getServerSnapshot(): PostItem[] {
-  return [];
+  return SERVER_SNAPSHOT;
 }
 
 export function getLocalStoredPosts(): PostItem[] {
   return getSnapshot();
 }
 
-export function prependLocalPost(newPost: PostItem) {
-  if (typeof window === "undefined") return;
+export function prependLocalPost(newPost: PostItem): boolean {
+  if (typeof window === "undefined") return false;
   try {
     const current = getSnapshot();
     const updated = [newPost, ...current];
     localStorage.setItem(LOCAL_POSTS_STORAGE_KEY, JSON.stringify(updated));
     window.dispatchEvent(new Event("senkaihub_feed_updated"));
-  } catch {
-    // fallback gracefully
+    return true;
+  } catch (err) {
+    console.error("Failed to persist local post:", err);
+    return false;
   }
 }
 

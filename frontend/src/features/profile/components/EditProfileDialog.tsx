@@ -29,7 +29,7 @@ interface EditProfileDialogProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   profile: UserProfile;
-  onSave: (updated: Partial<UserProfile>) => void;
+  onSave: (updated: Partial<UserProfile>) => boolean;
 }
 
 export function EditProfileDialog({
@@ -46,6 +46,20 @@ export function EditProfileDialog({
   const [clanName, setClanName] = useState(profile.clanName);
   const [avatar, setAvatar] = useState(profile.avatar);
   const [bannerImage, setBannerImage] = useState(profile.bannerImage);
+  const [errorMessage, setErrorMessage] = useState<string | null>(null);
+
+  // Sync state whenever dialog opens with latest profile
+  const handleOpenChange = (newOpen: boolean) => {
+    if (newOpen) {
+      setName(profile.name);
+      setBio(profile.bio);
+      setClanName(profile.clanName);
+      setAvatar(profile.avatar);
+      setBannerImage(profile.bannerImage);
+      setErrorMessage(null);
+    }
+    onOpenChange(newOpen);
+  };
 
   const handleAvatarFile = (e: React.ChangeEvent<HTMLInputElement>) => {
     if (e.target.files?.[0]) {
@@ -75,18 +89,22 @@ export function EditProfileDialog({
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    onSave({
+    const success = onSave({
       name: name.trim() || profile.name,
       bio: bio.trim(),
       clanName,
       avatar,
       bannerImage,
     });
-    onOpenChange(false);
+    if (success) {
+      onOpenChange(false);
+    } else {
+      setErrorMessage("Failed to save changes. Your avatar or banner image may exceed local storage quota. Please try smaller files.");
+    }
   };
 
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
+    <Dialog open={open} onOpenChange={handleOpenChange}>
       <DialogContent className="max-w-[560px] p-0 bg-card border-border/80 shadow-2xl rounded-2xl overflow-hidden focus:outline-none">
         <form onSubmit={handleSubmit} className="flex flex-col">
           <DialogHeader className="px-6 py-4 border-b border-border/50 bg-secondary/30">
@@ -97,6 +115,13 @@ export function EditProfileDialog({
           </DialogHeader>
 
           <div className="p-6 flex flex-col gap-5 max-h-[70vh] overflow-y-auto">
+            {/* Error banner if save fails */}
+            {errorMessage && (
+              <div className="p-3 rounded-xl bg-destructive/15 border border-destructive/40 text-destructive text-xs font-medium">
+                {errorMessage}
+              </div>
+            )}
+
             {/* Banner Cover Edit */}
             <div className="flex flex-col gap-2">
               <Label className="text-xs font-bold text-muted-foreground uppercase tracking-wider">
@@ -172,11 +197,11 @@ export function EditProfileDialog({
 
             {/* Clan Affiliation Selector */}
             <div className="flex flex-col gap-1.5">
-              <Label className="text-xs font-bold text-foreground">
+              <Label id="clan-select-label" className="text-xs font-bold text-foreground">
                 Affiliated Clan
               </Label>
               <Select value={clanName} onValueChange={(val) => val && setClanName(val)}>
-                <SelectTrigger className="bg-secondary/40 border-border/70 text-foreground text-xs sm:text-sm h-9">
+                <SelectTrigger aria-labelledby="clan-select-label" className="bg-secondary/40 border-border/70 text-foreground text-xs sm:text-sm h-9">
                   <SelectValue placeholder="Select clan" />
                 </SelectTrigger>
                 <SelectContent className="bg-card border-border/80 shadow-xl z-50">

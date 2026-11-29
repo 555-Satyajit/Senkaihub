@@ -31,9 +31,18 @@ interface PostDetailModalProps {
 }
 
 export function PostDetailModal({ post, open, onOpenChange }: PostDetailModalProps) {
+  const [activePostId, setActivePostId] = useState(post?.id);
   const [sharded, setSharded] = useState(false);
   const [isBookmarked, setIsBookmarked] = useState(false);
   const [copiedLink, setCopiedLink] = useState(false);
+
+  // If post changed during render, update state directly during render (React recommended pattern)
+  if (post?.id && post.id !== activePostId) {
+    setActivePostId(post.id);
+    setSharded(false);
+    setIsBookmarked(false);
+    setCopiedLink(false);
+  }
 
   if (!post) return null;
 
@@ -43,12 +52,16 @@ export function PostDetailModal({ post, open, onOpenChange }: PostDetailModalPro
     setSharded((prev) => !prev);
   };
 
-  const handleCopy = () => {
+  const handleCopy = async () => {
     if (typeof navigator !== "undefined" && navigator.clipboard) {
-      navigator.clipboard.writeText(`${window.location.origin}/post/${post.id}`);
+      try {
+        await navigator.clipboard.writeText(`${window.location.origin}/post/${post.id}`);
+        setCopiedLink(true);
+        setTimeout(() => setCopiedLink(false), 2000);
+      } catch {
+        // Fallback
+      }
     }
-    setCopiedLink(true);
-    setTimeout(() => setCopiedLink(false), 2000);
   };
 
   return (
@@ -64,7 +77,7 @@ export function PostDetailModal({ post, open, onOpenChange }: PostDetailModalPro
         {/* Left Side: Large Media Lightbox View */}
         <div 
           onDoubleClick={toggleShard}
-          className="relative md:col-span-7 xl:col-span-7 bg-black flex items-center justify-center overflow-hidden select-none cursor-pointer h-full min-h-[320px]"
+          className="relative md:col-span-7 xl:col-span-7 bg-background flex items-center justify-center overflow-hidden select-none cursor-pointer h-full min-h-[320px]"
         >
           <Image
             src={post.imageUrl}
@@ -76,7 +89,7 @@ export function PostDetailModal({ post, open, onOpenChange }: PostDetailModalPro
           />
 
           {/* Top-Right Category Badge */}
-          <Badge className="absolute top-4 right-4 bg-black/70 backdrop-blur-md px-3 py-1 text-xs font-semibold text-white border-0">
+          <Badge className="absolute top-4 right-4 bg-background/80 backdrop-blur-md px-3 py-1 text-xs font-semibold text-foreground border border-border/60">
             <Sparkles className="w-3.5 h-3.5 text-accent mr-1.5" />
             {post.category}
           </Badge>
@@ -120,13 +133,16 @@ export function PostDetailModal({ post, open, onOpenChange }: PostDetailModalPro
               </div>
             </div>
 
-            <button
+            <Button
               type="button"
+              variant="ghost"
+              size="icon"
               onClick={() => onOpenChange(false)}
+              aria-label="Close post"
               className="w-8 h-8 rounded-full hover:bg-secondary flex items-center justify-center text-muted-foreground hover:text-foreground transition-colors cursor-pointer"
             >
               <X className="w-4 h-4" />
-            </button>
+            </Button>
           </div>
 
           {/* 2. Scrollable Body: Caption + Full Nested Comment Threads */}
@@ -169,6 +185,8 @@ export function PostDetailModal({ post, open, onOpenChange }: PostDetailModalPro
                 variant="ghost"
                 size="sm"
                 onClick={toggleShard}
+                aria-label="Give Soul Shard"
+                aria-pressed={sharded}
                 className={`h-8 px-2.5 gap-1.5 rounded-xl cursor-pointer ${
                   sharded ? "text-primary font-bold bg-primary/10" : "text-muted-foreground hover:text-primary"
                 }`}
@@ -181,6 +199,7 @@ export function PostDetailModal({ post, open, onOpenChange }: PostDetailModalPro
                 variant="ghost"
                 size="sm"
                 onClick={handleCopy}
+                aria-label="Share post link"
                 className="h-8 px-2.5 gap-1.5 text-muted-foreground hover:text-foreground rounded-xl cursor-pointer"
               >
                 {copiedLink ? <Check className="w-3.5 h-3.5 text-accent" /> : <Copy className="w-3.5 h-3.5" />}
@@ -197,6 +216,8 @@ export function PostDetailModal({ post, open, onOpenChange }: PostDetailModalPro
                 variant="ghost"
                 size="icon"
                 onClick={() => setIsBookmarked(!isBookmarked)}
+                aria-label={isBookmarked ? "Remove bookmark" : "Bookmark post"}
+                aria-pressed={isBookmarked}
                 className={`w-8 h-8 rounded-lg cursor-pointer ${
                   isBookmarked ? "text-primary" : "text-muted-foreground hover:text-foreground"
                 }`}

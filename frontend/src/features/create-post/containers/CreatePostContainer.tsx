@@ -97,6 +97,7 @@ export function CreatePostContainer() {
   const [isSpoiler, setIsSpoiler] = useState(false);
   const [spoilerThreshold, setSpoilerThreshold] = useState(SPOILER_SAFE_OPTIONS[2]);
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [submitError, setSubmitError] = useState<string | null>(null);
 
   const charCount = rawText.length;
   const isNearLimit = charCount >= MAX_CAPTION_CHARS - 50;
@@ -144,7 +145,7 @@ export function CreatePostContainer() {
         username: cleanUsername,
         avatar: sampleUserProfile.avatar,
         clan: selectedClan,
-        clanBadgeColor: "from-purple-600 to-indigo-800",
+        clanBadgeColor: "hsl(var(--primary))",
         verified: true,
       },
       category: mapClassificationToCategory(classification),
@@ -165,7 +166,12 @@ export function CreatePostContainer() {
       otherLikesCount: 0,
     };
 
-    prependLocalPost(newPost);
+    const success = prependLocalPost(newPost);
+    if (!success) {
+      setIsSubmitting(false);
+      setSubmitError("Failed to save post. Your image might be too large for local browser storage. Please try a smaller image.");
+      return;
+    }
 
     setTimeout(() => {
       setIsSubmitting(false);
@@ -200,10 +206,10 @@ export function CreatePostContainer() {
         </h2>
 
         <div className="flex items-center gap-3">
-          {/* Circular Character Counter Ring */}
+            {/* Circular Character Counter Ring */}
           <div className="flex items-center gap-1.5" aria-label={`${charCount} of ${MAX_CAPTION_CHARS} characters`}>
             <div className="relative w-6 h-6 flex items-center justify-center">
-              <svg className="w-6 h-6 -rotate-90" viewBox="0 0 24 24">
+              <svg className="w-6 h-6 -rotate-90" viewBox="0 0 24 24" aria-hidden="true">
                 <circle
                   cx="12"
                   cy="12"
@@ -356,6 +362,20 @@ export function CreatePostContainer() {
           </div>
         </div>
 
+        {/* Error Alert if local storage write failed */}
+        {submitError && (
+          <div className="mx-4 sm:mx-6 mt-3 p-3 rounded-xl bg-destructive/15 border border-destructive/40 text-destructive text-xs font-medium flex items-center justify-between">
+            <span>{submitError}</span>
+            <button
+              type="button"
+              onClick={() => setSubmitError(null)}
+              className="text-destructive font-bold text-xs underline ml-2 cursor-pointer"
+            >
+              Dismiss
+            </button>
+          </div>
+        )}
+
         {/* Natural Full Canvas Textarea */}
         <textarea
           ref={textareaRef}
@@ -395,6 +415,9 @@ export function CreatePostContainer() {
                     setImageUrl("");
                     setFileName("");
                     setFileSize("");
+                    if (fileInputRef.current) {
+                      fileInputRef.current.value = "";
+                    }
                   }}
                   className="text-muted-foreground hover:text-destructive"
                 >
@@ -404,7 +427,7 @@ export function CreatePostContainer() {
             </Attachment>
 
             {/* Media Preview Box */}
-            <div className="relative w-full h-[220px] sm:h-[260px] rounded-2xl overflow-hidden border border-border/70 bg-black/40 group">
+            <div className="relative w-full h-[220px] sm:h-[260px] rounded-2xl overflow-hidden border border-border/70 bg-secondary/40 group">
               <Image
                 src={imageUrl}
                 alt="Attached artwork"
@@ -412,7 +435,7 @@ export function CreatePostContainer() {
                 className={`object-cover transition-all ${isSpoiler ? "blur-md scale-105" : ""}`}
               />
               {isSpoiler && (
-                <div className="absolute inset-0 bg-black/60 backdrop-blur-sm flex flex-col items-center justify-center gap-1.5 text-center p-3">
+                <div className="absolute inset-0 bg-background/80 backdrop-blur-sm flex flex-col items-center justify-center gap-1.5 text-center p-3">
                   <ShieldAlert className="w-7 h-7 text-primary" />
                   <span className="text-xs font-bold text-foreground">
                     Spoiler Protected (Safe for {spoilerThreshold})

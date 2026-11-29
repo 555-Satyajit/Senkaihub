@@ -94,14 +94,16 @@ export function ProfileShowcaseTabs({
   return (
     <div className="w-full flex flex-col gap-6">
       {/* Instagram-style Single Row Tab Navigation */}
-      <div className="flex items-center border-t border-b border-border/40 w-full">
+      <div role="tablist" aria-label="Profile showcase tabs" className="flex items-center border-t border-b border-border/40 w-full">
         <button
           type="button"
+          role="tab"
+          aria-selected={activeTab === "posts"}
           onClick={() => setActiveTab("posts")}
           aria-label="Posts"
           className={`flex items-center justify-center gap-2 py-3.5 sm:py-3 transition-all relative cursor-pointer select-none flex-1 ${
             activeTab === "posts"
-              ? "text-primary border-b-2 border-primary -mb-px"
+              ? "text-primary border-b-2 border-primary -mb-px font-bold"
               : "text-muted-foreground hover:text-foreground"
           }`}
         >
@@ -113,11 +115,13 @@ export function ProfileShowcaseTabs({
 
         <button
           type="button"
+          role="tab"
+          aria-selected={activeTab === "clan_wars"}
           onClick={() => setActiveTab("clan_wars")}
           aria-label="Clan Wars"
           className={`flex items-center justify-center gap-2 py-3.5 sm:py-3 transition-all relative cursor-pointer select-none flex-1 ${
             activeTab === "clan_wars"
-              ? "text-primary border-b-2 border-primary -mb-px"
+              ? "text-primary border-b-2 border-primary -mb-px font-bold"
               : "text-muted-foreground hover:text-foreground"
           }`}
         >
@@ -129,11 +133,13 @@ export function ProfileShowcaseTabs({
 
         <button
           type="button"
+          role="tab"
+          aria-selected={activeTab === "achievements"}
           onClick={() => setActiveTab("achievements")}
           aria-label="Achievements"
           className={`flex items-center justify-center gap-2 py-3.5 sm:py-3 transition-all relative cursor-pointer select-none flex-1 ${
             activeTab === "achievements"
-              ? "text-primary border-b-2 border-primary -mb-px"
+              ? "text-primary border-b-2 border-primary -mb-px font-bold"
               : "text-muted-foreground hover:text-foreground"
           }`}
         >
@@ -153,6 +159,7 @@ export function ProfileShowcaseTabs({
               <button
                 key={filterKey}
                 type="button"
+                aria-pressed={categoryFilter === filterKey}
                 onClick={() => setCategoryFilter(filterKey)}
                 className={`px-3 py-1 rounded-full text-xs font-semibold border transition-all cursor-pointer shrink-0 ${
                   categoryFilter === filterKey

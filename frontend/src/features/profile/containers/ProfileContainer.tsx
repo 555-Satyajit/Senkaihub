@@ -34,18 +34,21 @@ export function ProfileContainer({
     ...profileOverride,
   };
 
-  const handleSaveProfile = (updated: Partial<UserProfile>) => {
-    setProfileOverride((prev) => {
-      const merged = { ...prev, ...updated };
-      if (typeof window !== "undefined") {
-        try {
-          localStorage.setItem(LOCAL_PROFILE_STORAGE_KEY, JSON.stringify(merged));
-        } catch {
-          // ignore storage error
-        }
+  const handleSaveProfile = (updated: Partial<UserProfile>): boolean => {
+    let success = true;
+    if (typeof window !== "undefined") {
+      try {
+        const merged = { ...profileOverride, ...updated };
+        localStorage.setItem(LOCAL_PROFILE_STORAGE_KEY, JSON.stringify(merged));
+        setProfileOverride(merged);
+      } catch (err) {
+        console.error("Failed to save profile to storage:", err);
+        success = false;
       }
-      return merged;
-    });
+    } else {
+      setProfileOverride((prev) => ({ ...prev, ...updated }));
+    }
+    return success;
   };
 
   return (
