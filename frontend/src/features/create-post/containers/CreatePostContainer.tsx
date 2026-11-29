@@ -51,7 +51,24 @@ import {
 } from "../model/create-post-types";
 import { sampleUserProfile } from "@/features/profile/model/profile-types";
 import { prependLocalPost } from "@/features/feed/hooks/useInfiniteFeed";
-import { PostItem } from "@/features/feed/model/feed-types";
+import { PostItem, PostCategory } from "@/features/feed/model/feed-types";
+
+function mapClassificationToCategory(classification: PostClassification): PostCategory {
+  switch (classification) {
+    case "Fan Art & Illustrations":
+      return "Fan Art";
+    case "Cosplay Showcase":
+      return "Cosplay";
+    case "Battle Clips / AMV":
+      return "Anime Edit";
+    case "Clan Raid Strategy":
+      return "Clan Raid Strategy";
+    case "Manga & Theory":
+      return "Manga & Theory";
+    default:
+      return "Discussion";
+  }
+}
 
 const MAX_CAPTION_CHARS = 500;
 
@@ -130,7 +147,7 @@ export function CreatePostContainer() {
         clanBadgeColor: "from-purple-600 to-indigo-800",
         verified: true,
       },
-      category: classification,
+      category: mapClassificationToCategory(classification),
       animeTitle: "Solo Leveling: Arise",
       timeAgo: "Just now",
       imageUrl: imageUrl || "https://images.unsplash.com/photo-1578632767115-351597cf2477?w=1200&auto=format&fit=crop&q=80",
