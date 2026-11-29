@@ -1,8 +1,73 @@
 "use client";
 
-import { useState, useCallback } from "react";
+import { useState, useCallback, useSyncExternalStore } from "react";
 import { PostItem } from "../model/feed-types";
 import { sampleFeedPosts } from "../model/sample-posts";
+
+const LOCAL_POSTS_STORAGE_KEY = "senkaihub_local_feed_posts";
+
+let cachedLocalPosts: PostItem[] = [];
+let cachedRaw: string | null = null;
+
+function subscribe(callback: () => void) {
+  if (typeof window === "undefined") return () => {};
+  window.addEventListener("senkaihub_feed_updated", callback);
+  window.addEventListener("storage", callback);
+  return () => {
+    window.removeEventListener("senkaihub_feed_updated", callback);
+    window.removeEventListener("storage", callback);
+  };
+}
+
+function getSnapshot(): PostItem[] {
+  if (typeof window === "undefined") return [];
+  try {
+    const raw = localStorage.getItem(LOCAL_POSTS_STORAGE_KEY);
+    if (raw !== cachedRaw) {
+      cachedRaw = raw;
+      if (raw) {
+        const parsed: PostItem[] = JSON.parse(raw);
+        cachedLocalPosts = parsed.map((p) => ({
+          ...p,
+          author: {
+            ...p.author,
+            username: p.author?.username || "altersky",
+            name: p.author?.name || "Altersky",
+          },
+        }));
+      } else {
+        cachedLocalPosts = [];
+      }
+    }
+    return cachedLocalPosts;
+  } catch {
+    return cachedLocalPosts;
+  }
+}
+
+const SERVER_SNAPSHOT: PostItem[] = [];
+
+function getServerSnapshot(): PostItem[] {
+  return SERVER_SNAPSHOT;
+}
+
+export function getLocalStoredPosts(): PostItem[] {
+  return getSnapshot();
+}
+
+export function prependLocalPost(newPost: PostItem): boolean {
+  if (typeof window === "undefined") return false;
+  try {
+    const current = getSnapshot();
+    const updated = [newPost, ...current];
+    localStorage.setItem(LOCAL_POSTS_STORAGE_KEY, JSON.stringify(updated));
+    window.dispatchEvent(new Event("senkaihub_feed_updated"));
+    return true;
+  } catch (err) {
+    console.error("Failed to persist local post:", err);
+    return false;
+  }
+}
 
 // Helper to generate simulated next page posts with unique IDs
 function generateMockBatch(pageNumber: number): PostItem[] {
@@ -46,7 +111,8 @@ function generateMockBatch(pageNumber: number): PostItem[] {
 }
 
 export function useInfiniteFeed() {
-  const [posts, setPosts] = useState<PostItem[]>(sampleFeedPosts);
+  const localPosts = useSyncExternalStore(subscribe, getSnapshot, getServerSnapshot);
+  const [paginatedPosts, setPaginatedPosts] = useState<PostItem[]>(sampleFeedPosts);
   const [page, setPage] = useState(1);
   const [isLoadingMore, setIsLoadingMore] = useState(false);
   const [hasMore, setHasMore] = useState(true);
@@ -71,10 +137,12 @@ export function useInfiniteFeed() {
     const nextPage = page + 1;
     const newPosts = generateMockBatch(nextPage);
 
-    setPosts((prev) => [...prev, ...newPosts]);
+    setPaginatedPosts((prev) => [...prev, ...newPosts]);
     setPage(nextPage);
     setIsLoadingMore(false);
   }, [isLoadingMore, hasMore, page]);
+
+  const posts = [...localPosts, ...paginatedPosts];
 
   return {
     posts,

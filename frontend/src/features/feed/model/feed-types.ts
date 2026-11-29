@@ -7,13 +7,24 @@ export interface PostAuthor {
   verified?: boolean;
 }
 
+export type PostCategory =
+  | "Fan Art"
+  | "Cosplay"
+  | "Manga Coloring"
+  | "Anime Edit"
+  | "Review"
+  | "Clan War Entry"
+  | "Clan Raid Strategy"
+  | "Manga & Theory"
+  | "Discussion";
+
 export interface PostItem {
   id: string;
   author: PostAuthor;
   animeTitle: string;
   animeEpisode?: string;
   spoilerSafeFor?: string; // e.g. "Safe for Ep. 12+"
-  category: "Fan Art" | "Cosplay" | "Manga Coloring" | "Anime Edit" | "Review";
+  category: PostCategory;
   caption: string;
   hashtags: string[];
   imageUrl: string;

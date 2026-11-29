@@ -1,13 +1,25 @@
 "use client";
 
-import { useState, useCallback } from "react";
+import { useState, useCallback, useSyncExternalStore } from "react";
 import { CommentItem, CommentReplyReference, CreateCommentPayload } from "../model/comment-types";
-import { sampleCommentsByPostId } from "../model/sample-comments";
+import { sampleUserProfile } from "@/features/profile/model/profile-types";
+import { 
+  getCommentsSnapshot, 
+  getCommentsServerSnapshot, 
+  addCommentToStore, 
+  subscribeComments 
+} from "../model/comment-store";
 
 export function useCommentThread(postId: string) {
-  const [comments, setComments] = useState<CommentItem[]>(() => {
-    return sampleCommentsByPostId[postId] || [];
-  });
+  const storeComments = useSyncExternalStore(
+    subscribeComments,
+    () => getCommentsSnapshot(postId),
+    getCommentsServerSnapshot
+  );
+
+  const [localOverrides, setLocalOverrides] = useState<CommentItem[] | null>(null);
+
+  const comments = localOverrides ?? storeComments;
 
   // Active reply target
   const [activeReply, setActiveReply] = useState<{
@@ -59,20 +71,25 @@ export function useCommentThread(postId: string) {
       });
     };
 
-    setComments((prev) => updateInTree(prev));
-  }, []);
+    setLocalOverrides((prev) => updateInTree(prev ?? storeComments));
+  }, [storeComments]);
 
   // Add Comment / Reply
   const addComment = useCallback((payload: CreateCommentPayload) => {
+    const authorUsername = sampleUserProfile?.handle?.replace(/^@/, "") || "altersky";
+    const authorName = sampleUserProfile?.name || "Altersky";
+    const authorAvatar = sampleUserProfile?.avatar || "https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?w=80&auto=format&fit=crop&q=80";
+    const authorClan = sampleUserProfile?.clanName || "Shadow Monarchs";
+
     const newComment: CommentItem = {
       id: `comm-${Date.now()}`,
       postId: payload.postId,
       author: {
-        name: "You",
-        username: "current_user",
-        avatar: "https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?w=80&auto=format&fit=crop&q=80",
-        clan: "Shadow Monarchs",
-        clanBadgeColor: "#7940CF",
+        name: authorName,
+        username: authorUsername,
+        avatar: authorAvatar,
+        clan: authorClan,
+        clanBadgeColor: "hsl(var(--primary))",
       },
       content: payload.content,
       createdAt: new Date().toISOString(),
@@ -86,7 +103,7 @@ export function useCommentThread(postId: string) {
     };
 
     if (!payload.parentId) {
-      setComments((prev) => [newComment, ...prev]);
+      addCommentToStore(payload.postId, payload);
     } else {
       const insertReply = (list: CommentItem[]): CommentItem[] => {
         return list.map((item) => {
@@ -106,11 +123,11 @@ export function useCommentThread(postId: string) {
         });
       };
 
-      setComments((prev) => insertReply(prev));
+      setLocalOverrides((prev) => insertReply(prev ?? storeComments));
     }
 
     setActiveReply(null);
-  }, []);
+  }, [storeComments]);
 
   // Edit Comment (for comment author)
   const editComment = useCallback((commentId: string, newContent: string) => {
@@ -126,8 +143,8 @@ export function useCommentThread(postId: string) {
       });
     };
 
-    setComments((prev) => updateContent(prev));
-  }, []);
+    setLocalOverrides((prev) => updateContent(prev ?? storeComments));
+  }, [storeComments]);
 
   // Delete / Remove Comment (for comment author OR post owner)
   const deleteComment = useCallback((commentId: string) => {
@@ -142,8 +159,8 @@ export function useCommentThread(postId: string) {
         });
     };
 
-    setComments((prev) => removeFromTree(prev));
-  }, []);
+    setLocalOverrides((prev) => removeFromTree(prev ?? storeComments));
+  }, [storeComments]);
 
   // Toggle Pin Comment (for post owner)
   const togglePinComment = useCallback((commentId: string) => {
@@ -160,8 +177,8 @@ export function useCommentThread(postId: string) {
       });
     };
 
-    setComments((prev) => updatePin(prev));
-  }, []);
+    setLocalOverrides((prev) => updatePin(prev ?? storeComments));
+  }, [storeComments]);
 
   return {
     comments,
