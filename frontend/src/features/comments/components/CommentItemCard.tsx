@@ -241,7 +241,7 @@ export function CommentItemCard({
 
         {/* Comment Text or Inline Edit Mode */}
         {isEditing ? (
-          <div className="flex flex-col gap-2 my-1">
+          <div className="flex flex-col gap-2 my-1 min-w-0">
             <textarea
               value={editContent}
               onChange={(e) => setEditContent(e.target.value)}
@@ -271,7 +271,7 @@ export function CommentItemCard({
             </div>
           </div>
         ) : (
-          <div className="text-xs sm:text-[13px] leading-relaxed text-foreground/90">
+          <div className="text-xs sm:text-[13px] leading-relaxed text-foreground/90 min-w-0">
             {comment.isSpoiler && !showSpoiler ? (
               <div 
                 onClick={() => setShowSpoiler(true)}
@@ -283,8 +283,8 @@ export function CommentItemCard({
                 </span>
               </div>
             ) : (
-              <div>
-                <p className="whitespace-pre-wrap">{comment.content}</p>
+              <div className="min-w-0">
+                <p className="whitespace-pre-wrap break-words [overflow-wrap:anywhere]">{comment.content}</p>
                 {comment.isSpoiler && (
                   <button
                     onClick={() => setShowSpoiler(false)}

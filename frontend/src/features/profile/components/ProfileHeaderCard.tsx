@@ -12,9 +12,14 @@ import { UserProfile } from "../model/profile-types";
 interface ProfileHeaderCardProps {
   profile: UserProfile;
   isOwnProfile?: boolean;
+  onEditProfile?: () => void;
 }
 
-export function ProfileHeaderCard({ profile, isOwnProfile = false }: ProfileHeaderCardProps) {
+export function ProfileHeaderCard({ 
+  profile, 
+  isOwnProfile = false,
+  onEditProfile,
+}: ProfileHeaderCardProps) {
   const [isFollowing, setIsFollowing] = useState(false);
 
   const toggleFollow = () => {
@@ -112,6 +117,7 @@ export function ProfileHeaderCard({ profile, isOwnProfile = false }: ProfileHead
               {isOwnProfile ? (
                 <Button
                   size="sm"
+                  onClick={onEditProfile}
                   className="h-[38px] px-6 rounded-[10px] text-[13px] font-semibold text-primary-foreground shadow-md hover:brightness-110 active:scale-95 transition-all border-0 cursor-pointer"
                   style={{ background: "var(--gradient-btn)" }}
                 >

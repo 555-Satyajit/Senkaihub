@@ -17,14 +17,43 @@ import {
 import { ClanAchievement } from "../model/profile-types";
 import { PostItem } from "@/features/feed/model/feed-types";
 import { ProfilePostGridItem } from "./ProfilePostGridItem";
+import { PostDetailModal } from "./PostDetailModal";
+import { ProfileFeedView } from "./ProfileFeedView";
 
 interface ProfileShowcaseTabsProps {
   posts: PostItem[];
   achievements: ClanAchievement[];
+  username?: string;
 }
 
-export function ProfileShowcaseTabs({ posts, achievements }: ProfileShowcaseTabsProps) {
-  const [activeTab, setActiveTab] = useState<"posts" | "achievements">("posts");
+export function ProfileShowcaseTabs({ 
+  posts, 
+  achievements,
+  username = "altersky",
+}: ProfileShowcaseTabsProps) {
+  const [activeTab, setActiveTab] = useState<"posts" | "clan_wars" | "achievements">("posts");
+  const [categoryFilter, setCategoryFilter] = useState<string>("all");
+  const [selectedPost, setSelectedPost] = useState<PostItem | null>(null);
+  const [isModalOpen, setIsModalOpen] = useState(false);
+  const [mobileFeedActivePostId, setMobileFeedActivePostId] = useState<string | null>(null);
+
+  const handleSelectPost = (post: PostItem) => {
+    // If mobile viewport (< 768px): Open Instagram full scrolling feed view starting at clicked post
+    if (typeof window !== "undefined" && window.innerWidth < 768) {
+      setMobileFeedActivePostId(post.id);
+    } else {
+      // Desktop: Open 2-pane lightbox dialog
+      setSelectedPost(post);
+      setIsModalOpen(true);
+    }
+  };
+
+  const clanWarPosts = posts.filter((p) => p.category === "Clan War Entry" || p.category === "Fan Art");
+
+  const filteredPosts = posts.filter((p) => {
+    if (categoryFilter === "all") return true;
+    return p.category.toLowerCase().includes(categoryFilter.toLowerCase());
+  });
 
   const renderIcon = (type: ClanAchievement["iconType"]) => {
     switch (type) {
@@ -49,49 +78,124 @@ export function ProfileShowcaseTabs({ posts, achievements }: ProfileShowcaseTabs
     }
   };
 
+  // If mobile feed view is active, render full Instagram feed stream with back-to-grid capability
+  if (mobileFeedActivePostId) {
+    const activeStreamPosts = activeTab === "clan_wars" ? clanWarPosts : filteredPosts;
+    return (
+      <ProfileFeedView
+        posts={activeStreamPosts}
+        initialPostId={mobileFeedActivePostId}
+        onBackToGrid={() => setMobileFeedActivePostId(null)}
+        username={username}
+      />
+    );
+  }
+
   return (
     <div className="w-full flex flex-col gap-6">
-      {/* Tab Controls Bar */}
-      <div className="flex items-center border-b border-border/40 gap-6">
+      {/* Instagram-style Single Row Tab Navigation */}
+      <div className="flex items-center border-t border-b border-border/40 w-full">
         <button
           type="button"
           onClick={() => setActiveTab("posts")}
-          className={`flex items-center gap-2 pb-2.5 text-xs sm:text-[14px] font-bold tracking-tight transition-all relative cursor-pointer ${
+          aria-label="Posts"
+          className={`flex items-center justify-center gap-2 py-3.5 sm:py-3 transition-all relative cursor-pointer select-none flex-1 ${
             activeTab === "posts"
-              ? "text-primary border-b-2 border-primary"
+              ? "text-primary border-b-2 border-primary -mb-px"
               : "text-muted-foreground hover:text-foreground"
           }`}
         >
-          <ImageIcon className="w-4 h-4" />
-          <span>
-            POSTS <span className="hidden sm:inline">& FAN ART</span> ({posts.length})
+          <ImageIcon className="w-5 h-5 sm:w-4 sm:h-4 shrink-0" />
+          <span className="hidden sm:inline text-xs sm:text-[13px] font-bold tracking-wider uppercase">
+            Posts ({posts.length})
+          </span>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => setActiveTab("clan_wars")}
+          aria-label="Clan Wars"
+          className={`flex items-center justify-center gap-2 py-3.5 sm:py-3 transition-all relative cursor-pointer select-none flex-1 ${
+            activeTab === "clan_wars"
+              ? "text-primary border-b-2 border-primary -mb-px"
+              : "text-muted-foreground hover:text-foreground"
+          }`}
+        >
+          <Swords className="w-5 h-5 sm:w-4 sm:h-4 shrink-0" />
+          <span className="hidden sm:inline text-xs sm:text-[13px] font-bold tracking-wider uppercase">
+            Clan Wars ({clanWarPosts.length})
           </span>
         </button>
 
         <button
           type="button"
           onClick={() => setActiveTab("achievements")}
-          className={`flex items-center gap-2 pb-2.5 text-xs sm:text-[14px] font-bold tracking-tight transition-all relative cursor-pointer ${
+          aria-label="Achievements"
+          className={`flex items-center justify-center gap-2 py-3.5 sm:py-3 transition-all relative cursor-pointer select-none flex-1 ${
             activeTab === "achievements"
-              ? "text-primary border-b-2 border-primary"
+              ? "text-primary border-b-2 border-primary -mb-px"
               : "text-muted-foreground hover:text-foreground"
           }`}
         >
-          <Trophy className="w-4 h-4" />
-          <span>
-            ACHIEVEMENTS ({achievements.length})
+          <Trophy className="w-5 h-5 sm:w-4 sm:h-4 shrink-0" />
+          <span className="hidden sm:inline text-xs sm:text-[13px] font-bold tracking-wider uppercase">
+            Achievements ({achievements.length})
           </span>
         </button>
       </div>
 
-      {/* 1. Posts Tab Content - Clean Gallery Grid */}
+      {/* 1. Posts Tab Content - Instagram 3-column Grid on Mobile, 4-column on Desktop */}
       {activeTab === "posts" && (
-        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-3 sm:gap-4 md:gap-5">
-          {posts.map((post) => (
-            <ProfilePostGridItem key={post.id} post={post} />
+        <div className="flex flex-col gap-3 sm:gap-4">
+          {/* Quick Sub-filters */}
+          <div className="flex items-center gap-1.5 sm:gap-2 overflow-x-auto no-scrollbar py-1">
+            {["all", "Fan Art", "Discussion", "Cosplay"].map((filterKey) => (
+              <button
+                key={filterKey}
+                type="button"
+                onClick={() => setCategoryFilter(filterKey)}
+                className={`px-3 py-1 rounded-full text-xs font-semibold border transition-all cursor-pointer shrink-0 ${
+                  categoryFilter === filterKey
+                    ? "bg-primary text-primary-foreground border-primary shadow-sm"
+                    : "bg-secondary/70 text-muted-foreground hover:text-foreground border-border/60"
+                }`}
+              >
+                {filterKey === "all" ? "All Posts" : filterKey}
+              </button>
+            ))}
+          </div>
+
+          <div className="grid grid-cols-3 sm:grid-cols-3 lg:grid-cols-4 gap-1 sm:gap-4 md:gap-5">
+            {filteredPosts.map((post) => (
+              <ProfilePostGridItem 
+                key={post.id} 
+                post={post} 
+                onSelectPost={handleSelectPost}
+              />
+            ))}
+          </div>
+        </div>
+      )}
+
+      {/* 2. Clan Wars Tab Content */}
+      {activeTab === "clan_wars" && (
+        <div className="grid grid-cols-3 sm:grid-cols-3 lg:grid-cols-4 gap-1 sm:gap-4 md:gap-5">
+          {clanWarPosts.map((post) => (
+            <ProfilePostGridItem 
+              key={post.id} 
+              post={post} 
+              onSelectPost={handleSelectPost}
+            />
           ))}
         </div>
       )}
+
+      {/* 3. Instagram Desktop Lightbox Modal */}
+      <PostDetailModal
+        post={selectedPost}
+        open={isModalOpen}
+        onOpenChange={setIsModalOpen}
+      />
 
       {/* 2. Reddit / Trailhead Style Circular Collectible Badges Grid */}
       {activeTab === "achievements" && (

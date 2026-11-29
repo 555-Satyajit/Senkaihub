@@ -1,17 +1,32 @@
 "use client";
 
 import Image from "next/image";
+import { useRouter } from "next/navigation";
 import { MessageCircle, Eye } from "lucide-react";
 import { PostItem } from "@/features/feed/model/feed-types";
 import { SoulShardIcon } from "@/components/icons/soul-shard-icon";
 
 interface ProfilePostGridItemProps {
   post: PostItem;
+  onSelectPost?: (post: PostItem) => void;
 }
 
-export function ProfilePostGridItem({ post }: ProfilePostGridItemProps) {
+export function ProfilePostGridItem({ post, onSelectPost }: ProfilePostGridItemProps) {
+  const router = useRouter();
+
+  const handleClick = () => {
+    if (onSelectPost) {
+      onSelectPost(post);
+    } else {
+      router.push(`/post/${post.id}`);
+    }
+  };
+
   return (
-    <div className="group relative aspect-square rounded-[18px] overflow-hidden bg-card border border-border/40 hover:border-primary/60 transition-all duration-300 shadow-md select-none cursor-pointer">
+    <div 
+      onClick={handleClick}
+      className="group relative aspect-square rounded-sm sm:rounded-[18px] overflow-hidden bg-card border border-border/30 sm:border-border/40 hover:border-primary/60 transition-all duration-300 shadow-sm sm:shadow-md select-none cursor-pointer"
+    >
       {/* Background Media */}
       <Image
         src={post.imageUrl}
