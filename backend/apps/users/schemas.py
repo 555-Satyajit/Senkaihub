@@ -1,9 +1,24 @@
-from ninja import ModelSchema
+from datetime import datetime
+from typing import Literal
 
-from apps.users.models import User
+from ninja import Schema
 
 
-class MeOut(ModelSchema):
-    class Meta:
-        model = User
-        fields = ["id", "username", "email", "date_joined"]
+class MeOut(Schema):
+    id: int
+    username: str
+    email: str
+    avatar_url: str
+    date_joined: datetime
+    needs_onboarding: bool
+
+
+class OnboardingIn(Schema):
+    username: str
+    avatar_url: str
+    accept_terms: bool
+
+
+class UsernameAvailabilityOut(Schema):
+    available: bool
+    reason: Literal["invalid", "not_allowed", "taken"] | None = None

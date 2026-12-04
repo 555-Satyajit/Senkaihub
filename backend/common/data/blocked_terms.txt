@@ -1,0 +1,30 @@
+# One term per line, lowercase. Matched as a substring after common/blocklist.normalize().
+# Strict by policy: false positives are preferred over letting a slur through.
+fuck
+shit
+bitch
+cunt
+dick
+pussy
+cock
+whore
+slut
+bastard
+nigger
+nigga
+faggot
+retard
+rape
+porn
+hentai
+nsfw
+xxx
+nazi
+hitler
+madarchod
+behenchod
+bhenchod
+chutiya
+bhosdi
+randi
+gandu
