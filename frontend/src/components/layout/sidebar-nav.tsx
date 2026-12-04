@@ -8,7 +8,6 @@ import {
   Tv, 
   Plus, 
   Settings, 
-  LogOut,
   Trophy
 } from "lucide-react";
 import { ClanBannerGuildIcon } from "@/components/icons/clan-banner-guild-icon";
@@ -31,7 +30,12 @@ const bottomNavItems: NavItem[] = [
   { icon: Tv, label: "Tracker", href: "/tracker" },
 ];
 
-export function SidebarNav() {
+interface SidebarNavProps {
+  /** Account control for the footer (sign in / log out), supplied by the page. */
+  accountAction?: React.ReactNode;
+}
+
+export function SidebarNav({ accountAction }: SidebarNavProps = {}) {
   const pathname = usePathname();
 
   const renderNavItem = (item: NavItem) => {
@@ -173,7 +177,7 @@ export function SidebarNav() {
         </nav>
       </div>
 
-      {/* Footer Nav / Utilities (Settings, Logout) */}
+      {/* Footer Nav / Utilities (Settings, account action) */}
       <div className="flex flex-col items-center gap-3 w-full px-2">
         <Tooltip>
           <TooltipTrigger
@@ -194,17 +198,7 @@ export function SidebarNav() {
 
         <div className="w-8 h-[1px] bg-muted-foreground/20 my-1" aria-hidden="true" />
 
-        <Tooltip>
-          <TooltipTrigger
-            aria-label="Logout"
-            className="w-11 h-11 rounded-2xl text-muted-foreground hover:bg-destructive/15 hover:text-destructive flex items-center justify-center transition-colors cursor-pointer"
-          >
-            <LogOut aria-hidden="true" focusable="false" className="w-5 h-5 stroke-[1.8]" />
-          </TooltipTrigger>
-          <TooltipContent side="right">
-            <p className="font-medium text-xs text-destructive">Logout</p>
-          </TooltipContent>
-        </Tooltip>
+        {accountAction}
       </div>
     </aside>
   );

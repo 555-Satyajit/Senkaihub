@@ -1,6 +1,7 @@
 import { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { SidebarNav } from "@/components/layout/sidebar-nav";
+import { AccountActionContainer } from "@/features/auth";
 import { TopHeader } from "@/components/layout/top-header";
 import { MobileBottomNav } from "@/components/layout/mobile-bottom-nav";
 import { sampleFeedPosts } from "@/features/feed/model/sample-posts";
@@ -33,7 +34,7 @@ export default async function PostPage({ params }: PostPageProps) {
   return (
     <div className="flex min-h-screen bg-background text-foreground pb-[calc(4.5rem+env(safe-area-inset-bottom,0px))] md:pb-0">
       {/* 1. Desktop Nav */}
-      <SidebarNav />
+      <SidebarNav accountAction={<AccountActionContainer />} />
 
       <div className="flex-1 flex flex-col min-w-0">
         {/* 2. Top Header */}

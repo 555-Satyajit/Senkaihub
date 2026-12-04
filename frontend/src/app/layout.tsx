@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import "./globals.css";
 import { QueryProvider } from "@/providers/query-provider";
 import { TooltipProvider } from "@/components/ui/tooltip";
+import { OnboardingGuard } from "@/features/auth";
 
 export const metadata: Metadata = {
   title: "SenkaiHub — Anime Clan Social Platform",
@@ -25,6 +26,7 @@ export default function RootLayout({
     <html lang="en" className="dark">
       <body className="antialiased min-h-screen bg-background text-foreground font-sans">
         <QueryProvider>
+          <OnboardingGuard />
           <TooltipProvider delay={200}>
             {children}
           </TooltipProvider>

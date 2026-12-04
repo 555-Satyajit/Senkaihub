@@ -1,12 +1,45 @@
-from ninja import Router
+from django.contrib.auth import logout as django_logout
+from django.views.decorators.csrf import ensure_csrf_cookie
+from ninja import Router, Status
+from ninja.decorators import decorate_view
 from ninja.security import django_auth
 
-from apps.users.schemas import MeOut
+from apps.users import services
+from apps.users.schemas import MeOut, OnboardingIn, UsernameAvailabilityOut
 from common.errors import ErrorOut
 
-router = Router(tags=["users"])
+router = Router(tags=["users"], auth=django_auth)
 
 
-@router.get("/me", response={200: MeOut, 401: ErrorOut}, auth=django_auth)
+@router.get("/csrf", response={204: None}, auth=None)
+@decorate_view(ensure_csrf_cookie)
+def csrf(request):
+    """Sets the csrftoken cookie the frontend echoes back in X-CSRFToken."""
+    return Status(204, None)
+
+
+@router.post("/logout", response={204: None, 401: ErrorOut})
+def logout(request):
+    django_logout(request)
+    return Status(204, None)
+
+
+@router.get("/me", response={200: MeOut, 401: ErrorOut})
 def me(request):
     return request.auth
+
+
+@router.post("/me/onboarding", response={200: MeOut, 400: ErrorOut, 401: ErrorOut, 409: ErrorOut})
+def complete_onboarding(request, payload: OnboardingIn):
+    return services.complete_onboarding(
+        request.auth,
+        username=payload.username.strip(),
+        avatar_url=payload.avatar_url,
+        accept_terms=payload.accept_terms,
+    )
+
+
+@router.get("/username-availability", response={200: UsernameAvailabilityOut, 401: ErrorOut})
+def username_availability(request, username: str):
+    reason = services.username_problem(username.strip(), user=request.auth)
+    return {"available": reason is None, "reason": reason}
