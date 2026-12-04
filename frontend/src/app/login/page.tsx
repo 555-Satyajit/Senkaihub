@@ -1,10 +1,10 @@
 import { Suspense } from "react";
-import { Metadata } from "next";
-import { LoginContainer } from "@/features/auth/containers/LoginContainer";
+import type { Metadata } from "next";
+import { LoginContainer } from "@/features/auth";
 
 export const metadata: Metadata = {
-  title: "Login & Onboarding — SenkaiHub",
-  description: "Sign in to SenkaiHub with Google or Email and customize your clan profile.",
+  title: "Sign in — SenkaiHub",
+  description: "Sign in to SenkaiHub with Google to join your clan.",
 };
 
 export default function LoginPage() {

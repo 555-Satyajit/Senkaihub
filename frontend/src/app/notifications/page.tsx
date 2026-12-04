@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { ArrowLeft } from "lucide-react";
 import { SidebarNav } from "@/components/layout/sidebar-nav";
+import { AccountActionContainer } from "@/features/auth";
 import { MobileBottomNav } from "@/components/layout/mobile-bottom-nav";
 import { NotificationList } from "@/features/notifications/components/NotificationList";
 
@@ -10,7 +11,7 @@ export default function NotificationsPage() {
   return (
     <div className="flex min-h-screen bg-background text-foreground pb-[calc(4.5rem+env(safe-area-inset-bottom,0px))] md:pb-0">
       {/* 1. Desktop Sidebar */}
-      <SidebarNav />
+      <SidebarNav accountAction={<AccountActionContainer />} />
 
       {/* 2. Main Notification Feed Canvas */}
       <div className="flex-1 flex flex-col min-w-0 w-full">

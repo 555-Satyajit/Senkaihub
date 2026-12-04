@@ -1,0 +1,60 @@
+import { describe, expect, it } from "vitest";
+import {
+  postSignInPath,
+  safeNextPath,
+  shouldRedirectToOnboarding,
+  signInErrorMessage,
+} from "./auth-redirect";
+
+describe("safeNextPath", () => {
+  it.each([
+    [null, "/feed"],
+    ["", "/feed"],
+    ["https://evil.test", "/feed"],
+    ["//evil.test", "/feed"],
+    ["/\\evil.test", "/feed"],
+    ["/login", "/feed"],
+    ["/login?next=/x", "/feed"],
+    ["/clan/7?tab=chat", "/clan/7?tab=chat"],
+  ])("%s -> %s", (input, expected) => {
+    expect(safeNextPath(input)).toBe(expected);
+  });
+});
+
+describe("postSignInPath", () => {
+  it("sends new users to onboarding and keeps their destination", () => {
+    expect(postSignInPath({ needs_onboarding: true }, "/clan/7")).toBe(
+      "/onboarding?next=%2Fclan%2F7",
+    );
+  });
+
+  it("sends onboarded users straight to their destination", () => {
+    expect(postSignInPath({ needs_onboarding: false }, "/clan/7")).toBe("/clan/7");
+    expect(postSignInPath({ needs_onboarding: false }, "//evil.test")).toBe("/feed");
+  });
+});
+
+describe("shouldRedirectToOnboarding", () => {
+  const pending = { needs_onboarding: true };
+
+  it("ignores guests and onboarded users", () => {
+    expect(shouldRedirectToOnboarding(null, "/feed")).toBe(false);
+    expect(shouldRedirectToOnboarding({ needs_onboarding: false }, "/feed")).toBe(false);
+  });
+
+  it("redirects pending users except on exempt pages", () => {
+    expect(shouldRedirectToOnboarding(pending, "/feed")).toBe(true);
+    expect(shouldRedirectToOnboarding(pending, "/onboarding")).toBe(false);
+    expect(shouldRedirectToOnboarding(pending, "/login")).toBe(false);
+    expect(shouldRedirectToOnboarding(pending, "/terms")).toBe(false);
+    expect(shouldRedirectToOnboarding(pending, "/onboarding-tips")).toBe(true);
+  });
+});
+
+describe("signInErrorMessage", () => {
+  it("explains cancellation separately from other failures", () => {
+    expect(signInErrorMessage(null)).toBeNull();
+    expect(signInErrorMessage("cancelled")).toMatch(/cancelled/);
+    expect(signInErrorMessage("social")).toMatch(/didn't complete/);
+  });
+});

@@ -1,6 +1,7 @@
 import { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { SidebarNav } from "@/components/layout/sidebar-nav";
+import { AccountActionContainer } from "@/features/auth";
 import { TopHeader } from "@/components/layout/top-header";
 import { MobileBottomNav } from "@/components/layout/mobile-bottom-nav";
 import { sampleClanDetails } from "@/features/clans/model/sample-clan-details";
@@ -33,7 +34,7 @@ export default async function ClanPage({ params }: ClanPageProps) {
   return (
     <div className="flex min-h-screen bg-background text-foreground pb-[calc(4.5rem+env(safe-area-inset-bottom,0px))] md:pb-0">
       {/* 1. Left Vertical Nav Bar */}
-      <SidebarNav />
+      <SidebarNav accountAction={<AccountActionContainer />} />
 
       {/* Main Content Area */}
       <div className="flex-1 flex flex-col min-w-0">
