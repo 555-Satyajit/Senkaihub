@@ -107,7 +107,10 @@ backend\.venv\Scripts\python.exe backend\manage.py migrate
 backend\.venv\Scripts\python.exe backend\manage.py runserver 0.0.0.0:8000
 cd backend; .\.venv\Scripts\pytest.exe
 
-# 3. Frontend (http://localhost:3000)
+# 3. Celery worker (processes banner uploads; keep it running alongside the backend)
+cd backend; .\.venv\Scripts\celery.exe -A config worker -l info --pool=solo
+
+# 4. Frontend (http://localhost:3000)
 cd frontend; pnpm run dev
 cd frontend; pnpm test -- --run
 ```
@@ -162,3 +165,25 @@ cd frontend; pnpm test -- --run
   * **Idempotency & Race Conditions:** `Follow.objects.get_or_create(...)` paired with PostgreSQL's `UniqueConstraint(follower, following)` prevents duplicate follow rows even if a user double-clicks.
   * **Self-Follow Guard:** Rejects `target.id == request.auth.id` with `400 Bad Request`.
   * **Guest Guard:** If a signed-out visitor clicks **Follow** or **Message**, the UI shows an inline warning (`"Please sign in to follow users."` / `"Please sign in to message users."`) instead of firing an unauthenticated mutation.
+
+---
+
+## Step 10: Upload a Profile Banner (Cloudflare R2 + WebP)
+* **Endpoints:**
+  * Start: `POST /api/media/banner-uploads` with `{ "content_type": "image/jpeg" | "image/png" | "image/webp", "size": <bytes> }`
+  * Confirm: `POST /api/media/banner-uploads/{upload_id}/confirm`
+  * Status: `GET /api/media/banner-uploads/{upload_id}`
+  * Use it: `PATCH /api/users/me/profile` with `{ "banner_url": "<banner_url from status>" }`
+* **Status Codes:**
+  * Start: `201 Created` (returns `{ id, upload_url, headers, expires_in }`), `400` (`unsupported_type`, `file_too_large`), `401`, `429` (`too_many_uploads`, 20 per hour)
+  * Confirm: `202 Accepted` (returns `UploadStatusOut`), `401`, `404` (not your upload)
+  * Status: `200 OK` with `status` = `pending` | `processing` | `ready` | `failed` | `discarded`, plus `banner_url` when ready and `error_code` / `error_message` when failed
+* **Where it lives:**
+  * **Backend:** `backend/apps/media/` (`storage.py` is the only R2 client, `images.py` converts with Pillow, `services.py` holds the rules, `tasks.py` runs `process_banner_upload_task` on Celery), `backend/apps/users/services.py` (`_check_banner` accepts your own ready upload)
+  * **Frontend:** `frontend/src/features/media/` (`api/media-api.ts` uploads with Uppy, `lib/prepare-image.ts` crops and encodes in the browser, `hooks/use-banner-upload.ts`), `frontend/src/features/profile/components/BannerPicker.tsx`
+* **How it works & Security (Interview-Grade):**
+  * **Direct-to-R2 Upload:** The browser crops the image to 4:1, shrinks it to at most 1600 px wide, and encodes WebP (JPEG on browsers without a WebP encoder). Django returns a 5-minute presigned PUT URL signed for that exact `Content-Type` and `Content-Length`, and Uppy uploads straight to R2. The file never passes through our servers; R2 rejects a PUT with any other type or size (`403`).
+  * **Server-Side Re-encode:** The browser's file is never trusted. The Celery task downloads the original (capped at 10 MB), opens it with Pillow restricted to JPEG/PNG/WebP, refuses decompression bombs (over 48 MP), requires at least 800×200, applies EXIF orientation, center-crops to 4:1, and saves WebP (quality 80). EXIF and XMP (GPS, camera) are stripped. The original is deleted and the result is stored at `banners/<user_id>/<uuid>.webp` with `Cache-Control: public, max-age=31536000, immutable`.
+  * **Nothing Changes Until Save:** A ready upload only becomes the banner when the user saves the profile, so Cancel discards it. `PATCH` accepts `""`, the 8 presets, or the caller's own ready upload; another user's upload is rejected with `invalid_banner`.
+  * **Cleanup:** Replacing an uploaded banner deletes its file after the transaction commits. Unsaved ready uploads are deleted when the user starts a new upload. Uploads stuck in `processing` for 2 minutes (e.g. no worker running) are marked `failed` on the next status check. An R2 lifecycle rule on the `uploads/` prefix removes abandoned originals after a day.
+  * **Retries & Idempotency:** The task retries R2 network errors up to 3 times with backoff, then marks the upload `failed`. Confirming twice queues one task, and a task that runs twice does nothing the second time.
