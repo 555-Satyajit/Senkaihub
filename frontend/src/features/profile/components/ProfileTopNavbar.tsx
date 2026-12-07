@@ -2,7 +2,6 @@
 
 import { useState } from "react";
 import { Share2, Check, MoreHorizontal } from "lucide-react";
-import { useCurrentUser } from "@/features/auth/hooks/use-current-user";
 import { Button } from "@/components/ui/button";
 
 interface ProfileTopNavbarProps {
@@ -12,12 +11,10 @@ interface ProfileTopNavbarProps {
 
 export function ProfileTopNavbar({ name, handle }: ProfileTopNavbarProps) {
   const [copied, setCopied] = useState(false);
-  const { user: me } = useCurrentUser();
-  const displayHandle = handle && handle !== "@altersky" ? handle : me?.username ? `@${me.username}` : handle;
-  const displayName = name && name !== "ALTERSKY" ? name : me?.username || name;
+  const displayName = name || handle;
 
   const handleShare = async () => {
-    const cleanHandle = displayHandle.replace(/^@/, "");
+    const cleanHandle = handle.replace(/^@/, "");
     const url = cleanHandle
       ? `${window.location.origin}/profile/${encodeURIComponent(cleanHandle)}`
       : window.location.href;
@@ -47,9 +44,11 @@ export function ProfileTopNavbar({ name, handle }: ProfileTopNavbarProps) {
           <h1 className="font-heading font-bold text-base md:text-lg text-foreground leading-tight">
             {displayName}
           </h1>
-          <span className="text-xs text-muted-foreground font-medium">
-            {displayHandle}
-          </span>
+          {name && (
+            <span className="text-xs text-muted-foreground font-medium">
+              {handle}
+            </span>
+          )}
         </div>
       </div>
 
@@ -63,7 +62,7 @@ export function ProfileTopNavbar({ name, handle }: ProfileTopNavbarProps) {
           className="rounded-xl border-border/70 bg-card hover:bg-secondary text-foreground text-xs font-semibold gap-1.5 h-9 px-3.5 shadow-sm cursor-pointer"
         >
           {copied ? (
-            <Check className="w-3.5 h-3.5 text-emerald-400" />
+            <Check className="w-3.5 h-3.5 text-accent" />
           ) : (
             <Share2 className="w-3.5 h-3.5 text-muted-foreground" />
           )}

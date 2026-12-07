@@ -1,0 +1,4 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1600 400" preserveAspectRatio="xMidYMid slice" role="img" aria-label="Flowing waves banner">
+<defs><linearGradient id="g" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#242630" stop-opacity="1"/><stop offset="1" stop-color="#18191e" stop-opacity="1"/></linearGradient></defs>
+<rect width="1600" height="400" fill="url(#g)"/><path d="M0,180 C400,90 800,270 1200,180 S1600,90 1600,180 L1600,400 L0,400 Z" fill="#ff2a36" fill-opacity="0.35"/><path d="M0,240 C400,170 800,310 1200,240 S1600,170 1600,240 L1600,400 L0,400 Z" fill="#f59e0b" fill-opacity="0.3"/><path d="M0,300 C400,240 800,360 1200,300 S1600,240 1600,300 L1600,400 L0,400 Z" fill="#2f3240" fill-opacity="1"/><path d="M0,350 C400,310 800,390 1200,350 S1600,310 1600,350 L1600,400 L0,400 Z" fill="#18191e" fill-opacity="1"/>
+</svg>

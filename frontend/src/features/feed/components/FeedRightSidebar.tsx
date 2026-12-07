@@ -1,8 +1,8 @@
 "use client";
 
 import { ShieldCheck, Plus, Send, Trophy } from "lucide-react";
-import { useCurrentUser } from "@/features/auth/hooks/use-current-user";
-import { useProfile } from "@/features/profile/hooks/use-profile";
+import { useCurrentUser } from "@/features/auth";
+import { useProfile } from "@/features/profile";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";

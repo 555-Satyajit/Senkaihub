@@ -1,11 +1,30 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { fetchProfile, followUser, unfollowUser, updateMyProfile, type ProfileUpdatePayload } from "../api/profile-api";
+import { currentUserKey } from "@/features/auth";
+import { ApiRequestError } from "@/lib/api/errors";
+import {
+  fetchProfile,
+  followUser,
+  unfollowUser,
+  updateMyProfile,
+  type ProfileUpdatePayload,
+} from "../api/profile-api";
+
+export const profileKeys = {
+  all: ["profile"] as const,
+  detail: (username: string) => ["profile", username.toLowerCase()] as const,
+};
+
+// 403 (private) and 404 (missing) will not change on retry.
+const retryProfile = (failureCount: number, error: unknown) =>
+  !(error instanceof ApiRequestError && error.status < 500) && failureCount < 2;
 
 export function useProfile(username: string | undefined) {
   return useQuery({
-    queryKey: ["profile", username?.toLowerCase()],
+    queryKey: profileKeys.detail(username ?? ""),
     queryFn: () => fetchProfile(username!),
     enabled: Boolean(username),
+    staleTime: 30_000,
+    retry: retryProfile,
   });
 }
 
@@ -14,19 +33,20 @@ export function useUpdateProfile() {
   return useMutation({
     mutationFn: (payload: ProfileUpdatePayload) => updateMyProfile(payload),
     onSuccess: (updated) => {
-      queryClient.setQueryData(["profile", updated.username.toLowerCase()], updated);
-      queryClient.invalidateQueries({ queryKey: ["auth", "me"] });
+      // The response is the full profile, follow counts included.
+      queryClient.setQueryData(profileKeys.detail(updated.username), updated);
+      queryClient.invalidateQueries({ queryKey: currentUserKey });
     },
   });
 }
 
+// A follow changes the target's follower count and the viewer's following count,
+// so refresh every cached profile.
 export function useFollowUser(username: string) {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: () => followUser(username),
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ["profile", username.toLowerCase()] });
-    },
+    onSettled: () => queryClient.invalidateQueries({ queryKey: profileKeys.all }),
   });
 }
 
@@ -34,8 +54,6 @@ export function useUnfollowUser(username: string) {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: () => unfollowUser(username),
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ["profile", username.toLowerCase()] });
-    },
+    onSettled: () => queryClient.invalidateQueries({ queryKey: profileKeys.all }),
   });
 }

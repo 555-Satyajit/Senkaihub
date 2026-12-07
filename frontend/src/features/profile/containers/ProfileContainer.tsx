@@ -3,79 +3,75 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { useIsHydrated } from "@/hooks/use-is-hydrated";
-import { useCurrentUser } from "@/features/auth/hooks/use-current-user";
+import { useCurrentUser } from "@/features/auth";
 import { ProfileHeaderCard } from "../components/ProfileHeaderCard";
 import { ProfileLevelProgress } from "../components/ProfileLevelProgress";
 import { ProfileShowcaseTabs } from "../components/ProfileShowcaseTabs";
 import { EditProfileDialog } from "../components/EditProfileDialog";
+import { ProfilePageSkeleton } from "../components/ProfilePageSkeleton";
+import { ProfileStatusMessage } from "../components/ProfileStatusMessage";
 import { useProfile, useUpdateProfile, useFollowUser, useUnfollowUser } from "../hooks/use-profile";
-import { UserProfile, sampleUserProfile } from "../model/profile-types";
+import {
+  editProfileDefaults,
+  toProfileUpdate,
+  type EditProfileValues,
+} from "../model/edit-profile-schema";
+import { profileLoadState, profileSaveError, type ProfileSaveError } from "../model/profile-errors";
+import { isOwnProfile, profileTarget, toProfileView } from "../model/profile-view";
 
+const LOAD_MESSAGES = {
+  private: "This profile is private.",
+  not_found: "User not found.",
+  error: "We couldn't load this profile.",
+} as const;
 
 interface ProfileContainerProps {
-  profile?: UserProfile;
+  /** The route's username. Omitted on `/profile`, which shows the signed-in user. */
   username?: string;
-  isOwnProfile?: boolean;
 }
 
-export function ProfileContainer({ 
-  profile: initialProfile = sampleUserProfile, 
-  username,
-  isOwnProfile = true 
-}: ProfileContainerProps) {
+export function ProfileContainer({ username }: ProfileContainerProps) {
   const router = useRouter();
   const isHydrated = useIsHydrated();
   const { user: me, isLoading: isMeLoading } = useCurrentUser();
-  const effectiveIsOwnProfile =
-    username && me?.username
-      ? me.username.toLowerCase() === username.toLowerCase()
-      : isOwnProfile;
-  const targetUsername = username ?? (effectiveIsOwnProfile ? me?.username : initialProfile.handle.replace(/^@/, ""));
-  const { data: apiProfile, isLoading: isProfileLoading, error: profileError } = useProfile(targetUsername);
-  const updateProfile = useUpdateProfile();
-  const followUser = useFollowUser(targetUsername || "");
-  const unfollowUser = useUnfollowUser(targetUsername || "");
-  const [followWarning, setFollowWarning] = useState<string | null>(null);
+  const isOwn = isOwnProfile(me?.username, username);
+  const target = profileTarget(me?.username, username);
 
+  const profileQuery = useProfile(target);
+  const updateProfile = useUpdateProfile();
+  const followUser = useFollowUser(target ?? "");
+  const unfollowUser = useUnfollowUser(target ?? "");
+  const [followWarning, setFollowWarning] = useState<string | null>(null);
   const [isEditDialogOpen, setIsEditDialogOpen] = useState(false);
 
-  const isLoading = isOwnProfile && (isMeLoading || isProfileLoading);
+  if (!isHydrated || (!target && isMeLoading)) return <ProfilePageSkeleton />;
+  if (!target) {
+    return <ProfileStatusMessage message="Sign in to see your profile." signInHref="/login?next=/profile" />;
+  }
+  if (profileQuery.isError) {
+    const state = profileLoadState(profileQuery.error);
+    return (
+      <ProfileStatusMessage
+        message={LOAD_MESSAGES[state]}
+        onRetry={state === "error" ? () => profileQuery.refetch() : undefined}
+      />
+    );
+  }
+  if (!profileQuery.data) return <ProfilePageSkeleton />;
 
-  const currentProfile: UserProfile = {
-    ...initialProfile,
-    ...(isOwnProfile && (!isHydrated || !apiProfile)
-      ? {
-          name: isHydrated ? me?.username || "" : "",
-          handle: isHydrated && me?.username ? `@${me.username}` : "",
-          bio: "",
-          avatar: isHydrated ? me?.avatar_url || "" : "",
-          followers: "0",
-          following: "0",
-          shardsEarned: "0",
-        }
-      : {}),
-    ...(isHydrated && apiProfile
-      ? {
-          name: apiProfile.display_name || apiProfile.username,
-          handle: `@${apiProfile.username}`,
-          bio: apiProfile.bio || "",
-          avatar: apiProfile.avatar_url || "",
-          followers: apiProfile.followers_count.toLocaleString(),
-          following: apiProfile.following_count.toLocaleString(),
-          shardsEarned: apiProfile.shards_earned.toLocaleString(),
-        }
-      : {}),
-  };
+  const apiProfile = profileQuery.data;
+  const profile = toProfileView(apiProfile);
+  const editDefaults = editProfileDefaults(apiProfile);
 
-  const handleSaveProfile = (updated: Partial<UserProfile>): boolean => {
-    if (isOwnProfile) {
-      updateProfile.mutate({
-        ...(updated.name !== undefined ? { display_name: updated.name } : {}),
-        ...(updated.bio !== undefined ? { bio: updated.bio } : {}),
-        ...(updated.avatar !== undefined ? { avatar_url: updated.avatar } : {}),
-      });
+  const handleSaveProfile = async (values: EditProfileValues): Promise<ProfileSaveError | null> => {
+    const payload = toProfileUpdate(editDefaults, values);
+    if (Object.keys(payload).length === 0) return null;
+    try {
+      await updateProfile.mutateAsync(payload);
+      return null;
+    } catch (error) {
+      return profileSaveError(error);
     }
-    return true;
   };
 
   const handleToggleFollow = () => {
@@ -84,11 +80,10 @@ export function ProfileContainer({
       return;
     }
     setFollowWarning(null);
-    if (apiProfile?.is_following) {
-      unfollowUser.mutate();
-    } else {
-      followUser.mutate();
-    }
+    const mutation = apiProfile.is_following ? unfollowUser : followUser;
+    mutation.mutate(undefined, {
+      onError: () => setFollowWarning("We couldn't update this follow. Try again."),
+    });
   };
 
   const handleMessageClick = () => {
@@ -99,48 +94,40 @@ export function ProfileContainer({
     router.push("/chat");
   };
 
-  if (isHydrated && profileError) {
-    const status = (profileError as { status?: number }).status;
-    return (
-      <div className="w-full max-w-[1100px] mx-auto py-16 text-center text-muted-foreground">
-        {status === 403 ? "This profile is private." : "User not found."}
-      </div>
-    );
-  }
-
   return (
     <div className="w-full flex flex-col gap-6 max-w-[1100px] mx-auto pb-10">
-      {/* 1. Profile Top Card (Banner + Stats + Avatar + Bio + Action buttons) */}
-      <ProfileHeaderCard 
-        profile={currentProfile} 
-        isOwnProfile={effectiveIsOwnProfile}
+      <ProfileHeaderCard
+        profile={profile}
+        isOwnProfile={isOwn}
         onEditProfile={() => setIsEditDialogOpen(true)}
-        isFollowing={apiProfile?.is_following}
+        isFollowing={apiProfile.is_following}
+        isFollowPending={followUser.isPending || unfollowUser.isPending}
         onToggleFollow={handleToggleFollow}
         onMessageClick={handleMessageClick}
         followWarning={followWarning}
       />
 
-      {/* 2. XP Level Progress Bar */}
-      <ProfileLevelProgress 
-        level={currentProfile.level} 
-        nextLevel={currentProfile.nextLevel}
-        progress={currentProfile.levelProgress} 
+      {/* Levels have no API yet; the bar appears once a profile has one. */}
+      {profile.level && (
+        <ProfileLevelProgress
+          level={profile.level}
+          nextLevel={profile.nextLevel}
+          progress={profile.levelProgress}
+        />
+      )}
+
+      <ProfileShowcaseTabs
+        posts={profile.posts}
+        achievements={profile.achievements}
+        username={apiProfile.username}
       />
 
-      {/* 3. Showcase Tabs (Posts vs Clan War Trophies) */}
-      <ProfileShowcaseTabs 
-        posts={currentProfile.posts}
-        achievements={currentProfile.achievements} 
-        username={currentProfile.name}
-      />
-
-      {/* 4. Edit Profile Modal Dialog */}
-      {isOwnProfile && (
+      {isOwn && (
         <EditProfileDialog
           open={isEditDialogOpen}
           onOpenChange={setIsEditDialogOpen}
-          profile={currentProfile}
+          defaults={editDefaults}
+          username={apiProfile.username}
           onSave={handleSaveProfile}
         />
       )}

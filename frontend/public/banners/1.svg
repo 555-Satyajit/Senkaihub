@@ -1,0 +1,4 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1600 400" preserveAspectRatio="xMidYMid slice" role="img" aria-label="Crimson dusk banner">
+<defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#18191e" stop-opacity="1"/><stop offset="0.6" stop-color="#2f3240" stop-opacity="1"/><stop offset="1" stop-color="#ff2a36" stop-opacity="0.85"/></linearGradient><radialGradient id="r" cx="80%" cy="20%" r="55%"><stop offset="0" stop-color="#ff2a36" stop-opacity="0.55"/><stop offset="1" stop-color="#ff2a36" stop-opacity="0"/></radialGradient></defs>
+<rect width="1600" height="400" fill="url(#g)"/><rect width="1600" height="400" fill="url(#r)"/>
+</svg>

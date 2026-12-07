@@ -19,17 +19,18 @@ import { PostItem } from "@/features/feed/model/feed-types";
 import { ProfilePostGridItem } from "./ProfilePostGridItem";
 import { PostDetailModal } from "./PostDetailModal";
 import { ProfileFeedView } from "./ProfileFeedView";
+import { ProfileEmptyState } from "./ProfileEmptyState";
 
 interface ProfileShowcaseTabsProps {
   posts: PostItem[];
   achievements: ClanAchievement[];
-  username?: string;
+  username: string;
 }
 
 export function ProfileShowcaseTabs({ 
   posts, 
   achievements,
-  username = "altersky",
+  username,
 }: ProfileShowcaseTabsProps) {
   const [activeTab, setActiveTab] = useState<"posts" | "clan_wars" | "achievements">("posts");
   const [categoryFilter, setCategoryFilter] = useState<string>("all");
@@ -172,20 +173,35 @@ export function ProfileShowcaseTabs({
             ))}
           </div>
 
-          <div className="grid grid-cols-3 sm:grid-cols-3 lg:grid-cols-4 gap-1 sm:gap-4 md:gap-5">
-            {filteredPosts.map((post) => (
-              <ProfilePostGridItem 
-                key={post.id} 
-                post={post} 
-                onSelectPost={handleSelectPost}
-              />
-            ))}
-          </div>
+          {filteredPosts.length === 0 ? (
+            <ProfileEmptyState
+              icon={ImageIcon}
+              title="No posts yet"
+              description="Posts shared from this profile will show up here."
+            />
+          ) : (
+            <div className="grid grid-cols-3 sm:grid-cols-3 lg:grid-cols-4 gap-1 sm:gap-4 md:gap-5">
+              {filteredPosts.map((post) => (
+                <ProfilePostGridItem
+                  key={post.id}
+                  post={post}
+                  onSelectPost={handleSelectPost}
+                />
+              ))}
+            </div>
+          )}
         </div>
       )}
 
       {/* 2. Clan Wars Tab Content */}
-      {activeTab === "clan_wars" && (
+      {activeTab === "clan_wars" && clanWarPosts.length === 0 && (
+        <ProfileEmptyState
+          icon={Swords}
+          title="No clan war entries yet"
+          description="Entries submitted to clan wars will show up here."
+        />
+      )}
+      {activeTab === "clan_wars" && clanWarPosts.length > 0 && (
         <div className="grid grid-cols-3 sm:grid-cols-3 lg:grid-cols-4 gap-1 sm:gap-4 md:gap-5">
           {clanWarPosts.map((post) => (
             <ProfilePostGridItem 
@@ -205,7 +221,14 @@ export function ProfileShowcaseTabs({
       />
 
       {/* 2. Reddit / Trailhead Style Circular Collectible Badges Grid */}
-      {activeTab === "achievements" && (
+      {activeTab === "achievements" && achievements.length === 0 && (
+        <ProfileEmptyState
+          icon={Trophy}
+          title="No achievements yet"
+          description="Badges earned in clan wars and events will show up here."
+        />
+      )}
+      {activeTab === "achievements" && achievements.length > 0 && (
         <div className="grid grid-cols-3 sm:grid-cols-4 md:grid-cols-5 lg:grid-cols-6 gap-y-7 gap-x-4 py-3">
           {achievements.map((ach) => {
             const isLocked = ach.isLocked;
