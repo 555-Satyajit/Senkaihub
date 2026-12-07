@@ -33,6 +33,7 @@ INSTALLED_APPS = [
     "allauth.headless",
     # Local
     "apps.users",
+    "apps.media",
 ]
 
 MIDDLEWARE = [
@@ -160,6 +161,23 @@ CELERY_TASK_REJECT_ON_WORKER_LOST = True
 CELERY_WORKER_PREFETCH_MULTIPLIER = 1
 CELERY_TIMEZONE = TIME_ZONE
 CELERY_BEAT_SCHEDULER = "django_celery_beat.schedulers:DatabaseScheduler"
+# The database scheduler copies these entries into its tables when beat starts.
+CELERY_BEAT_SCHEDULE = {
+    "purge-discarded-banners": {
+        "task": "apps.media.tasks.purge_discarded_banners_task",
+        "schedule": 3600,  # seconds; retries R2 deletes that failed when a banner was discarded
+    },
+}
+
+# Cloudflare R2 (S3-compatible). Empty values keep tests and CI offline; only apps.media.storage
+# talks to R2. R2_PUBLIC_BASE_URL is the bucket's public address (r2.dev or a custom domain).
+R2_ACCOUNT_ID = env("R2_ACCOUNT_ID", default="")
+R2_ACCESS_KEY_ID = env("R2_ACCESS_KEY_ID", default="")
+R2_SECRET_ACCESS_KEY = env("R2_SECRET_ACCESS_KEY", default="")
+R2_BUCKET_NAME = env("R2_BUCKET_NAME", default="")
+R2_PUBLIC_BASE_URL = env("R2_PUBLIC_BASE_URL", default="").rstrip("/")
+
+MEDIA_BANNER_MAX_BYTES = 10 * 1024 * 1024
 
 LOGGING = {
     "version": 1,

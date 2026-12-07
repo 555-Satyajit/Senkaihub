@@ -4,6 +4,8 @@ from django.core.cache import cache
 from django.db import IntegrityError, transaction
 from django.utils import timezone
 
+from apps.media import selectors as media_selectors
+from apps.media import services as media_services
 from apps.users import selectors
 from apps.users.models import Follow, User
 from common.blocklist import contains_blocked_term
@@ -39,13 +41,17 @@ def _check_avatar(avatar_url: str) -> None:
         raise RuleViolation("invalid_avatar", "Pick one of the provided avatars.")
 
 
-def _check_banner(banner_url: str) -> None:
+def _check_banner(user: User, banner_url: str) -> None:
     # An empty banner means "use the default".
     if banner_url == "":
         return
     match = BANNER_RE.fullmatch(banner_url)
-    if not match or not 1 <= int(match.group(1)) <= BANNER_COUNT:
-        raise RuleViolation("invalid_banner", "Pick one of the provided banners.")
+    if match and 1 <= int(match.group(1)) <= BANNER_COUNT:
+        return
+    # A banner the user uploaded and we converted; never another user's.
+    if media_selectors.ready_banner_for_url(user, banner_url) is not None:
+        return
+    raise RuleViolation("invalid_banner", "Pick one of the provided banners or upload your own.")
 
 
 _USERNAME_ERRORS = {
@@ -92,14 +98,26 @@ def update_profile(user: User, **fields) -> User:
         raise RuleViolation("display_name_not_allowed", "That display name is not allowed.")
     if "avatar_url" in fields:
         _check_avatar(fields["avatar_url"])
-    if "banner_url" in fields:
-        _check_banner(fields["banner_url"])
+    with transaction.atomic():
+        old_banner = user.banner_url
+        if "banner_url" in fields:
+            # Hold the row lock media cleanup takes, so the upload can't be discarded between
+            # the check and the save.
+            old_banner = (
+                User.objects.select_for_update()
+                .values_list("banner_url", flat=True)
+                .get(pk=user.pk)
+            )
+            _check_banner(user, fields["banner_url"])
 
-    for name, value in fields.items():
-        setattr(user, name, value)
-    if fields:
-        user.save(update_fields=list(fields))
-        cache.delete(selectors.profile_cache_key(user.username))
+        for name, value in fields.items():
+            setattr(user, name, value)
+        if fields:
+            user.save(update_fields=list(fields))
+            cache.delete(selectors.profile_cache_key(user.username))
+        if fields.get("banner_url", old_banner) != old_banner:
+            # Delete the replaced uploaded banner's file once the new one is committed.
+            transaction.on_commit(lambda: media_services.discard_banner_url(user, old_banner))
     return user
 
 

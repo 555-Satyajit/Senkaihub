@@ -21,3 +21,8 @@ export function bannerLabel(url: string): string {
   const match = /\/banners\/(\d+)\.svg$/.exec(url);
   return match ? `Banner ${match[1]}` : "Banner";
 }
+
+/** Whether a banner URL is the default or one of the presets, as opposed to a user upload. */
+export function isPresetBanner(url: string): boolean {
+  return BANNER_OPTIONS.includes(url);
+}

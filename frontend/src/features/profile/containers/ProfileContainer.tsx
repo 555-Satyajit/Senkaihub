@@ -4,6 +4,7 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { useIsHydrated } from "@/hooks/use-is-hydrated";
 import { useCurrentUser } from "@/features/auth";
+import { useBannerUpload } from "@/features/media";
 import { ProfileHeaderCard } from "../components/ProfileHeaderCard";
 import { ProfileLevelProgress } from "../components/ProfileLevelProgress";
 import { ProfileShowcaseTabs } from "../components/ProfileShowcaseTabs";
@@ -43,6 +44,13 @@ export function ProfileContainer({ username }: ProfileContainerProps) {
   const unfollowUser = useUnfollowUser(target ?? "");
   const [followWarning, setFollowWarning] = useState<string | null>(null);
   const [isEditDialogOpen, setIsEditDialogOpen] = useState(false);
+  const bannerUpload = useBannerUpload();
+
+  const handleEditDialogChange = (open: boolean) => {
+    // Each edit starts without a leftover upload; an unsaved one is cleaned up server-side.
+    if (open) bannerUpload.reset();
+    setIsEditDialogOpen(open);
+  };
 
   if (!isHydrated || (!target && isMeLoading)) return <ProfilePageSkeleton />;
   if (!target) {
@@ -99,7 +107,7 @@ export function ProfileContainer({ username }: ProfileContainerProps) {
       <ProfileHeaderCard
         profile={profile}
         isOwnProfile={isOwn}
-        onEditProfile={() => setIsEditDialogOpen(true)}
+        onEditProfile={() => handleEditDialogChange(true)}
         isFollowing={apiProfile.is_following}
         isFollowPending={followUser.isPending || unfollowUser.isPending}
         onToggleFollow={handleToggleFollow}
@@ -125,10 +133,11 @@ export function ProfileContainer({ username }: ProfileContainerProps) {
       {isOwn && (
         <EditProfileDialog
           open={isEditDialogOpen}
-          onOpenChange={setIsEditDialogOpen}
+          onOpenChange={handleEditDialogChange}
           defaults={editDefaults}
           username={apiProfile.username}
           onSave={handleSaveProfile}
+          bannerUpload={{ state: bannerUpload.state, onUpload: bannerUpload.upload }}
         />
       )}
     </div>

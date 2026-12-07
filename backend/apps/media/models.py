@@ -1,0 +1,40 @@
+import uuid
+
+from django.conf import settings
+from django.db import models
+
+
+class MediaUpload(models.Model):
+    """One file a user uploaded straight to R2, and what processing made of it."""
+
+    class Kind(models.TextChoices):
+        BANNER = "banner"
+
+    class Status(models.TextChoices):
+        PENDING = "pending"  # upload URL issued, file not confirmed yet
+        PROCESSING = "processing"  # confirmed, waiting for or inside the Celery task
+        READY = "ready"  # converted; result_key holds the WebP
+        FAILED = "failed"
+        DISCARDED = "discarded"  # replaced or never used; R2 objects deleted
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    owner = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="uploads"
+    )
+    kind = models.CharField(max_length=20, choices=Kind.choices)
+    status = models.CharField(max_length=20, choices=Status.choices, default=Status.PENDING)
+    content_type = models.CharField(max_length=50)
+    source_key = models.CharField(max_length=300)
+    result_key = models.CharField(max_length=300, blank=True)
+    error_code = models.CharField(max_length=50, blank=True)
+    width = models.PositiveIntegerField(null=True, blank=True)
+    height = models.PositiveIntegerField(null=True, blank=True)
+    bytes = models.PositiveIntegerField(null=True, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        indexes = [models.Index(fields=["owner", "created_at"])]
+
+    def __str__(self) -> str:
+        return f"{self.kind} {self.id} ({self.status})"
