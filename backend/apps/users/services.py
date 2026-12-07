@@ -1,10 +1,11 @@
 import re
 
+from django.core.cache import cache
 from django.db import IntegrityError, transaction
 from django.utils import timezone
 
 from apps.users import selectors
-from apps.users.models import User
+from apps.users.models import Follow, User
 from common.blocklist import contains_blocked_term
 from common.errors import RuleViolation
 
@@ -16,6 +17,9 @@ RESERVED_USERNAMES = frozenset(
 )  # fmt: skip
 AVATAR_COUNT = 380
 AVATAR_RE = re.compile(r"^/avatars/(\d{1,3})\.svg$")
+BANNER_COUNT = 8
+BANNER_RE = re.compile(r"^/banners/(\d{1,2})\.svg$")
+PROFILE_TEXT_FIELDS = ("display_name", "bio")
 
 
 def username_problem(username: str, *, user: User | None = None) -> str | None:
@@ -33,6 +37,15 @@ def _check_avatar(avatar_url: str) -> None:
     match = AVATAR_RE.fullmatch(avatar_url)
     if not match or not 1 <= int(match.group(1)) <= AVATAR_COUNT:
         raise RuleViolation("invalid_avatar", "Pick one of the provided avatars.")
+
+
+def _check_banner(banner_url: str) -> None:
+    # An empty banner means "use the default".
+    if banner_url == "":
+        return
+    match = BANNER_RE.fullmatch(banner_url)
+    if not match or not 1 <= int(match.group(1)) <= BANNER_COUNT:
+        raise RuleViolation("invalid_banner", "Pick one of the provided banners.")
 
 
 _USERNAME_ERRORS = {
@@ -68,3 +81,65 @@ def complete_onboarding(user: User, *, username: str, avatar_url: str, accept_te
         # Another account claimed the name between the check and the save.
         raise RuleViolation(*_USERNAME_ERRORS["taken"]) from None
     return user
+
+
+def update_profile(user: User, **fields) -> User:
+    """Apply a partial profile edit. Only keys present in `fields` change."""
+    for name in PROFILE_TEXT_FIELDS:
+        if name in fields:
+            fields[name] = fields[name].strip()
+    if fields.get("display_name") and contains_blocked_term(fields["display_name"]):
+        raise RuleViolation("display_name_not_allowed", "That display name is not allowed.")
+    if "avatar_url" in fields:
+        _check_avatar(fields["avatar_url"])
+    if "banner_url" in fields:
+        _check_banner(fields["banner_url"])
+
+    for name, value in fields.items():
+        setattr(user, name, value)
+    if fields:
+        user.save(update_fields=list(fields))
+        cache.delete(selectors.profile_cache_key(user.username))
+    return user
+
+
+def view_profile(username: str, viewer: User | None) -> dict:
+    """A profile as `viewer` may see it. Private profiles are visible to their owner only."""
+    profile = selectors.public_profile(username)
+    if profile is None:
+        raise RuleViolation("not_found", "User not found.", status=404)
+    viewer_id = viewer.id if viewer is not None and viewer.is_authenticated else None
+    if profile["is_private"] and viewer_id != profile["id"]:
+        raise RuleViolation("private_profile", "This profile is private.", status=403)
+
+    followers, following = selectors.follow_counts(profile["id"])
+    return {
+        **profile,
+        "followers_count": followers,
+        "following_count": following,
+        "is_following": bool(viewer_id)
+        and viewer_id != profile["id"]
+        and selectors.is_following(viewer_id, profile["id"]),
+    }
+
+
+def _follow_target(username: str) -> User:
+    target = selectors.user_by_username(username)
+    if target is None:
+        raise RuleViolation("not_found", "User not found.", status=404)
+    return target
+
+
+def follow(follower: User, username: str) -> None:
+    target = _follow_target(username)
+    if target.id == follower.id:
+        raise RuleViolation("invalid", "Cannot follow yourself.")
+    # Follow requests do not exist yet, so private accounts cannot be followed at all.
+    if target.is_private:
+        raise RuleViolation("private_profile", "This profile is private.", status=403)
+    Follow.objects.get_or_create(follower=follower, following=target)
+
+
+def unfollow(follower: User, username: str) -> None:
+    target = _follow_target(username)
+    Follow.objects.filter(follower=follower, following=target).delete()

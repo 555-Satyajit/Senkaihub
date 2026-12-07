@@ -17,6 +17,7 @@ interface ProfileHeaderCardProps {
   onToggleFollow?: () => void;
   onMessageClick?: () => void;
   followWarning?: string | null;
+  isFollowPending?: boolean;
 }
 
 export function ProfileHeaderCard({ 
@@ -27,6 +28,7 @@ export function ProfileHeaderCard({
   onToggleFollow,
   onMessageClick,
   followWarning,
+  isFollowPending = false,
 }: ProfileHeaderCardProps) {
   const [localIsFollowing, setLocalIsFollowing] = useState(false);
   const isFollowing = controlledIsFollowing ?? localIsFollowing;
@@ -43,13 +45,21 @@ export function ProfileHeaderCard({
     <div className="w-full bg-card rounded-[24px] overflow-hidden border border-border/60 shadow-xl transition-all">
       {/* 1. Profile Banner Cover */}
       <div className="relative w-full h-[180px] sm:h-[220px] md:h-[260px] bg-secondary overflow-hidden">
-        <Image
-          src={profile.bannerImage}
-          alt={`${profile.name} banner`}
-          fill
-          className="object-cover"
-          priority
-        />
+        {profile.bannerImage ? (
+          <Image
+            src={profile.bannerImage}
+            alt={`${profile.name} banner`}
+            fill
+            className="object-cover"
+            priority
+          />
+        ) : (
+          // Default banner when none is picked: theme tokens only, no image request.
+          <div
+            aria-hidden="true"
+            className="absolute inset-0 bg-gradient-to-br from-primary/35 via-secondary to-accent/25"
+          />
+        )}
         {/* Subtle Dark Gradient Overlay for optimal contrast */}
         <div className="absolute inset-0 bg-gradient-to-t from-card via-black/30 to-black/20" />
       </div>
@@ -115,9 +125,11 @@ export function ProfileHeaderCard({
               </div>
 
               {/* Clan Crest Guild Badge */}
-              <div className="absolute bottom-1 right-1 w-9 h-9 md:w-10 md:h-10 rounded-full overflow-hidden border-2 border-white shadow-lg bg-card flex items-center justify-center">
-                <ClanBannerGuildIcon active className="w-6 h-6" />
-              </div>
+              {profile.clanName && (
+                <div className="absolute bottom-1 right-1 w-9 h-9 md:w-10 md:h-10 rounded-full overflow-hidden border-2 border-white shadow-lg bg-card flex items-center justify-center">
+                  <ClanBannerGuildIcon active className="w-6 h-6" />
+                </div>
+              )}
             </div>
 
             {/* Name, Verified Badge & Clan */}
@@ -127,9 +139,11 @@ export function ProfileHeaderCard({
               </h2>
               <ShieldCheck className="w-4 h-4 text-accent" />
             </div>
-            <span className="text-xs md:text-sm text-primary font-medium mt-0.5">
-              {profile.clanName}
-            </span>
+            {profile.clanName && (
+              <span className="text-xs md:text-sm text-primary font-medium mt-0.5">
+                {profile.clanName}
+              </span>
+            )}
 
             {/* Action Buttons: Follow/Following & Message for other users OR Edit Profile for own */}
             <div className="flex items-center gap-3 mt-4">
@@ -147,6 +161,8 @@ export function ProfileHeaderCard({
                   <Button
                     size="sm"
                     onClick={toggleFollow}
+                    disabled={isFollowPending}
+                    aria-busy={isFollowPending}
                     className={`h-[38px] px-5 rounded-[10px] text-[13px] font-semibold transition-all border-0 cursor-pointer flex items-center gap-1.5 active:scale-95 ${
                       isFollowing
                         ? "bg-secondary hover:bg-secondary/80 text-foreground"
@@ -198,9 +214,11 @@ export function ProfileHeaderCard({
 
           {/* Right Column: Bio Snippet */}
           <div className="order-3 flex flex-col justify-center text-center md:text-left pt-2 md:pt-6">
-            <span className="text-xs font-semibold text-accent uppercase tracking-wider block mb-1">
-              {profile.clanName}
-            </span>
+            {profile.clanName && (
+              <span className="text-xs font-semibold text-accent uppercase tracking-wider block mb-1">
+                {profile.clanName}
+              </span>
+            )}
             <p className="text-xs md:text-[13px] leading-relaxed text-muted-foreground max-w-sm mx-auto md:mx-0">
               {profile.bio}
             </p>

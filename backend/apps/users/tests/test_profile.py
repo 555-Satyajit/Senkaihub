@@ -2,6 +2,9 @@ import pytest
 from django.contrib.auth import get_user_model
 from django.test import Client
 
+from apps.users.models import Follow
+from apps.users.tests.factories import UserFactory
+
 User = get_user_model()
 
 
@@ -73,3 +76,91 @@ def test_patch_profile_requires_auth_and_updates_fields():
     assert data["display_name"] == "Naruto Uzumaki"
     assert data["bio"] == "Future Hokage"
     assert data["is_private"] is True
+
+
+def _patch(client, data):
+    return client.patch("/api/users/me/profile", data=data, content_type="application/json")
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize(
+    "data",
+    [
+        {"display_name": None},
+        {"display_name": "x" * 51},
+        {"bio": "x" * 301},
+    ],
+)
+def test_patch_profile_rejects_null_and_overlong_values(client, data):
+    client.force_login(UserFactory())
+    res = _patch(client, data)
+    assert res.status_code == 422
+    assert res.json()["code"] == "validation_error"
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize(
+    ("data", "code"),
+    [
+        ({"avatar_url": "https://evil.example/x.png"}, "invalid_avatar"),
+        ({"banner_url": "https://evil.example/x.png"}, "invalid_banner"),
+        ({"banner_url": "/banners/99.svg"}, "invalid_banner"),
+    ],
+)
+def test_patch_profile_rejects_unknown_images(client, data, code):
+    client.force_login(UserFactory())
+    res = _patch(client, data)
+    assert res.status_code == 400
+    assert res.json()["code"] == code
+
+
+@pytest.mark.django_db
+def test_patch_profile_returns_real_follow_counts(client):
+    user = UserFactory()
+    for _ in range(2):
+        Follow.objects.create(follower=UserFactory(), following=user)
+    Follow.objects.create(follower=user, following=UserFactory())
+    client.force_login(user)
+
+    res = _patch(client, {"bio": "Hello", "banner_url": "/banners/3.svg"})
+    assert res.status_code == 200
+    data = res.json()
+    assert data["banner_url"] == "/banners/3.svg"
+    assert data["followers_count"] == 2
+    assert data["following_count"] == 1
+
+
+@pytest.mark.django_db
+def test_patch_profile_refreshes_cached_profile(client):
+    user = UserFactory()
+    assert client.get(f"/api/users/{user.username}/profile").json()["bio"] == ""
+    client.force_login(user)
+    _patch(client, {"bio": "Updated"})
+    assert client.get(f"/api/users/{user.username}/profile").json()["bio"] == "Updated"
+
+
+@pytest.mark.django_db
+def test_follow_and_unfollow(client):
+    me, target = UserFactory(), UserFactory()
+    client.force_login(me)
+
+    assert client.post(f"/api/users/{target.username}/follow").status_code == 204
+    assert client.get(f"/api/users/{target.username}/profile").json()["is_following"] is True
+    assert client.get(f"/api/users/{me.username}/profile").json()["following_count"] == 1
+
+    assert client.delete(f"/api/users/{target.username}/follow").status_code == 204
+    assert client.get(f"/api/users/{target.username}/profile").json()["is_following"] is False
+
+
+@pytest.mark.django_db
+def test_follow_rejects_self_private_and_unknown(client):
+    me = UserFactory()
+    private = UserFactory(is_private=True)
+    client.force_login(me)
+
+    assert client.post(f"/api/users/{me.username}/follow").status_code == 400
+    res = client.post(f"/api/users/{private.username}/follow")
+    assert res.status_code == 403
+    assert res.json()["code"] == "private_profile"
+    assert not Follow.objects.filter(follower=me, following=private).exists()
+    assert client.post("/api/users/nobody_here/follow").status_code == 404

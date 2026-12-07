@@ -1,7 +1,7 @@
 from datetime import datetime
 from typing import Literal
 
-from ninja import Schema
+from ninja import Field, Schema
 
 
 class MeOut(Schema):
@@ -39,8 +39,10 @@ class ProfileOut(Schema):
 
 
 class ProfileUpdateIn(Schema):
-    display_name: str | None = None
-    bio: str | None = None
-    avatar_url: str | None = None
-    banner_url: str | None = None
-    is_private: bool | None = None
+    # Every field is optional but never nullable: an explicit null is a 422, not a 500.
+    # Limits mirror the User model columns.
+    display_name: str = Field(None, max_length=50)
+    bio: str = Field(None, max_length=300)
+    avatar_url: str = Field(None, max_length=255)
+    banner_url: str = Field(None, max_length=500)
+    is_private: bool = None
