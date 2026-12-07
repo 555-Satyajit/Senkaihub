@@ -1,0 +1,56 @@
+from uuid import UUID
+
+from ninja import Router, Status
+from ninja.security import django_auth
+
+from apps.media import services
+from apps.media.models import MediaUpload
+from apps.media.schemas import BannerUploadIn, BannerUploadStartOut, UploadStatusOut
+from common.errors import ErrorOut
+
+router = Router(tags=["media"], auth=django_auth)
+
+
+def _status_out(upload: MediaUpload) -> dict:
+    failed = upload.status == MediaUpload.Status.FAILED
+    return {
+        "id": upload.id,
+        "status": upload.status,
+        "banner_url": services.banner_url(upload),
+        "error_code": upload.error_code or None,
+        "error_message": services.error_message(upload.error_code) if failed else None,
+    }
+
+
+@router.post(
+    "/banner-uploads",
+    response={201: BannerUploadStartOut, 400: ErrorOut, 401: ErrorOut, 429: ErrorOut},
+)
+def start_banner_upload(request, payload: BannerUploadIn):
+    upload, url = services.start_banner_upload(
+        request.auth, content_type=payload.content_type, size=payload.size
+    )
+    return Status(
+        201,
+        {
+            "id": upload.id,
+            "upload_url": url,
+            "headers": {"Content-Type": upload.content_type},
+            "expires_in": services.UPLOAD_URL_TTL,
+        },
+    )
+
+
+@router.post(
+    "/banner-uploads/{upload_id}/confirm",
+    response={202: UploadStatusOut, 401: ErrorOut, 404: ErrorOut},
+)
+def confirm_banner_upload(request, upload_id: UUID):
+    return Status(202, _status_out(services.confirm_upload(request.auth, upload_id)))
+
+
+@router.get(
+    "/banner-uploads/{upload_id}", response={200: UploadStatusOut, 401: ErrorOut, 404: ErrorOut}
+)
+def banner_upload_status(request, upload_id: UUID):
+    return _status_out(services.upload_status(request.auth, upload_id))

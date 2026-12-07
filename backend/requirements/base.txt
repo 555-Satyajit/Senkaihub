@@ -12,3 +12,5 @@ nh3==0.3.8
 httpx==0.29.0
 uvicorn==0.54.0
 whitenoise==6.12.0
+boto3==1.44.19
+Pillow==13.0.0

@@ -1,7 +1,10 @@
+import uuid
+
 import pytest
 from django.contrib.auth import get_user_model
 from django.test import Client
 
+from apps.media.models import MediaUpload
 from apps.users.models import Follow
 from apps.users.tests.factories import UserFactory
 
@@ -164,3 +167,69 @@ def test_follow_rejects_self_private_and_unknown(client):
     assert res.json()["code"] == "private_profile"
     assert not Follow.objects.filter(follower=me, following=private).exists()
     assert client.post("/api/users/nobody_here/follow").status_code == 404
+
+
+def _ready_banner(owner, fake_r2):
+    upload = MediaUpload.objects.create(
+        owner=owner,
+        kind=MediaUpload.Kind.BANNER,
+        status=MediaUpload.Status.READY,
+        content_type="image/webp",
+        source_key="uploads/x",
+        result_key=f"banners/{owner.id}/{uuid.uuid4().hex}.webp",
+    )
+    fake_r2.objects[upload.result_key] = b"webp"
+    return upload, f"https://media.test/{upload.result_key}"
+
+
+@pytest.mark.django_db
+def test_patch_profile_accepts_only_your_own_uploaded_banner(client, fake_r2):
+    me, other = UserFactory(), UserFactory()
+    _, mine = _ready_banner(me, fake_r2)
+    _, theirs = _ready_banner(other, fake_r2)
+    client.force_login(me)
+
+    res = _patch(client, {"banner_url": theirs})
+    assert res.status_code == 400
+    assert res.json()["code"] == "invalid_banner"
+
+    res = _patch(client, {"banner_url": mine})
+    assert res.status_code == 200
+    assert res.json()["banner_url"] == mine
+
+
+@pytest.mark.django_db
+def test_replacing_an_uploaded_banner_deletes_its_file(
+    client, fake_r2, django_capture_on_commit_callbacks
+):
+    me = UserFactory()
+    upload, url = _ready_banner(me, fake_r2)
+    client.force_login(me)
+    _patch(client, {"banner_url": url})
+
+    with django_capture_on_commit_callbacks(execute=True):
+        assert _patch(client, {"banner_url": "/banners/2.svg"}).status_code == 200
+    upload.refresh_from_db()
+    assert upload.status == MediaUpload.Status.DISCARDED
+    assert upload.result_key not in fake_r2.objects
+
+
+@pytest.mark.django_db
+def test_new_upload_discards_unsaved_banners_but_keeps_current(client, fake_r2):
+    me = UserFactory()
+    current, current_url = _ready_banner(me, fake_r2)
+    unsaved, _ = _ready_banner(me, fake_r2)
+    client.force_login(me)
+    _patch(client, {"banner_url": current_url})
+
+    res = client.post(
+        "/api/media/banner-uploads",
+        {"content_type": "image/webp", "size": 100},
+        content_type="application/json",
+    )
+    assert res.status_code == 201
+    current.refresh_from_db()
+    unsaved.refresh_from_db()
+    assert current.status == MediaUpload.Status.READY
+    assert unsaved.status == MediaUpload.Status.DISCARDED
+    assert unsaved.result_key not in fake_r2.objects
