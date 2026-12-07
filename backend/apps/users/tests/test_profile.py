@@ -199,6 +199,21 @@ def test_patch_profile_accepts_only_your_own_uploaded_banner(client, fake_r2):
 
 
 @pytest.mark.django_db
+def test_patch_profile_rejects_your_own_discarded_banner(client, fake_r2):
+    me = UserFactory()
+    upload, url = _ready_banner(me, fake_r2)
+    upload.status = MediaUpload.Status.DISCARDED
+    upload.save(update_fields=["status"])
+    client.force_login(me)
+
+    res = _patch(client, {"banner_url": url})
+    assert res.status_code == 400
+    assert res.json()["code"] == "invalid_banner"
+    me.refresh_from_db()
+    assert me.banner_url == ""
+
+
+@pytest.mark.django_db
 def test_replacing_an_uploaded_banner_deletes_its_file(
     client, fake_r2, django_capture_on_commit_callbacks
 ):
@@ -215,18 +230,21 @@ def test_replacing_an_uploaded_banner_deletes_its_file(
 
 
 @pytest.mark.django_db
-def test_new_upload_discards_unsaved_banners_but_keeps_current(client, fake_r2):
+def test_new_upload_discards_unsaved_banners_but_keeps_current(
+    client, fake_r2, django_capture_on_commit_callbacks
+):
     me = UserFactory()
     current, current_url = _ready_banner(me, fake_r2)
     unsaved, _ = _ready_banner(me, fake_r2)
     client.force_login(me)
     _patch(client, {"banner_url": current_url})
 
-    res = client.post(
-        "/api/media/banner-uploads",
-        {"content_type": "image/webp", "size": 100},
-        content_type="application/json",
-    )
+    with django_capture_on_commit_callbacks(execute=True):
+        res = client.post(
+            "/api/media/banner-uploads",
+            {"content_type": "image/webp", "size": 100},
+            content_type="application/json",
+        )
     assert res.status_code == 201
     current.refresh_from_db()
     unsaved.refresh_from_db()

@@ -49,6 +49,7 @@ export function EditProfileForm({
     handleSubmit,
     setError,
     setValue,
+    getValues,
     formState: { errors, isSubmitting },
   } = useForm<EditProfileValues>({
     resolver: zodResolver(editProfileSchema),
@@ -64,6 +65,15 @@ export function EditProfileForm({
   useEffect(() => {
     if (newBannerUrl) setValue("bannerUrl", newBannerUrl, { shouldDirty: true });
   }, [newBannerUrl, setValue]);
+
+  // Starting another upload makes the server discard the unsaved one, and the picker stops
+  // offering it, so stop selecting it too, whether or not the new attempt succeeds.
+  const uploadFile = (file: File) => {
+    if (newBannerUrl && getValues("bannerUrl") === newBannerUrl) {
+      setValue("bannerUrl", defaults.bannerUrl, { shouldDirty: true });
+    }
+    bannerUpload.onUpload(file);
+  };
 
   const submit = handleSubmit(async (values) => {
     const failure = await onSave(values);
@@ -98,7 +108,7 @@ export function EditProfileForm({
                 onChange={field.onChange}
                 uploadedUrl={uploadedUrl}
                 upload={upload}
-                onUploadFile={bannerUpload.onUpload}
+                onUploadFile={uploadFile}
                 invalid={Boolean(errors.bannerUrl)}
                 describedBy={errors.bannerUrl ? ids.banner : undefined}
               />

@@ -3,6 +3,7 @@ import uuid
 from datetime import timedelta
 
 from django.conf import settings
+from django.contrib.auth import get_user_model
 from django.db import transaction
 from django.utils import timezone
 
@@ -35,6 +36,15 @@ def error_message(code: str) -> str:
     return ERROR_MESSAGES.get(code, ERROR_MESSAGES["processing_error"])
 
 
+def _lock_owner(owner):
+    """Lock the owner's row for the rest of the transaction and return it freshly read.
+
+    Quota checks, banner saves, and unused-banner cleanup all take this lock, so none of them
+    can act on a count or a saved banner that another request is changing.
+    """
+    return get_user_model().objects.select_for_update().get(pk=owner.pk)
+
+
 def start_banner_upload(owner, *, content_type: str, size: int) -> tuple[MediaUpload, str]:
     """Record a pending upload and return it with a presigned URL the browser PUTs the file to."""
     if content_type not in ALLOWED_CONTENT_TYPES:
@@ -42,22 +52,24 @@ def start_banner_upload(owner, *, content_type: str, size: int) -> tuple[MediaUp
     max_mb = settings.MEDIA_BANNER_MAX_BYTES // (1024 * 1024)
     if not 0 < size <= settings.MEDIA_BANNER_MAX_BYTES:
         raise RuleViolation("file_too_large", f"Banners can be up to {max_mb} MB.")
-    hour_ago = timezone.now() - timedelta(hours=1)
-    if selectors.uploads_started_since(owner, hour_ago) >= UPLOADS_PER_HOUR:
-        raise RuleViolation(
-            "too_many_uploads", "You've uploaded a lot of banners. Try again later.", status=429
-        )
 
-    discard_unused_banners(owner)
-    upload_id = uuid.uuid4()
-    upload = MediaUpload.objects.create(
-        id=upload_id,
-        owner=owner,
-        kind=MediaUpload.Kind.BANNER,
-        content_type=content_type,
-        bytes=size,
-        source_key=f"uploads/banners/{owner.id}/{upload_id.hex}",
-    )
+    with transaction.atomic():
+        _lock_owner(owner)
+        hour_ago = timezone.now() - timedelta(hours=1)
+        if selectors.uploads_started_since(owner, hour_ago) >= UPLOADS_PER_HOUR:
+            raise RuleViolation(
+                "too_many_uploads", "You've uploaded a lot of banners. Try again later.", status=429
+            )
+        discard_unused_banners(owner)
+        upload_id = uuid.uuid4()
+        upload = MediaUpload.objects.create(
+            id=upload_id,
+            owner=owner,
+            kind=MediaUpload.Kind.BANNER,
+            content_type=content_type,
+            bytes=size,
+            source_key=f"uploads/banners/{owner.id}/{upload_id.hex}",
+        )
     url = storage.presigned_put_url(
         upload.source_key, content_type=content_type, content_length=size, expires_in=UPLOAD_URL_TTL
     )
@@ -73,25 +85,40 @@ def _owned(owner, upload_id) -> MediaUpload:
 
 def confirm_upload(owner, upload_id) -> MediaUpload:
     """The browser finished its PUT: queue processing. Confirming twice is harmless."""
+    upload = _owned(owner, upload_id)
+    # Only the request that moves the upload out of PENDING queues the task.
+    claimed = MediaUpload.objects.filter(pk=upload.id, status=MediaUpload.Status.PENDING).update(
+        status=MediaUpload.Status.PROCESSING, updated_at=timezone.now()
+    )
+    if claimed:
+        transaction.on_commit(lambda: _queue_processing(upload.id))
+    upload.refresh_from_db()
+    return upload
+
+
+def _queue_processing(upload_id) -> None:
     from apps.media.tasks import process_banner_upload_task
 
-    upload = _owned(owner, upload_id)
-    if upload.status != MediaUpload.Status.PENDING:
-        return upload
-    upload.status = MediaUpload.Status.PROCESSING
-    upload.save(update_fields=["status", "updated_at"])
-    transaction.on_commit(lambda: process_banner_upload_task.delay(str(upload.id)))
-    return upload
+    try:
+        process_banner_upload_task.delay(str(upload_id))
+    except Exception:
+        # The broker is unreachable. Put the upload back so confirming again queues it.
+        logger.exception("Could not queue processing for upload %s", upload_id)
+        MediaUpload.objects.filter(pk=upload_id, status=MediaUpload.Status.PROCESSING).update(
+            status=MediaUpload.Status.PENDING, updated_at=timezone.now()
+        )
 
 
 def upload_status(owner, upload_id) -> MediaUpload:
     """The upload's current state; marks it failed if it has been stuck too long."""
     upload = _owned(owner, upload_id)
-    timeout = {
-        MediaUpload.Status.PENDING: PENDING_TIMEOUT,
-        MediaUpload.Status.PROCESSING: PROCESSING_TIMEOUT,
-    }.get(upload.status)
-    if timeout and upload.updated_at < timezone.now() - timeout:
+    deadline = None
+    if upload.status == MediaUpload.Status.PENDING:
+        # Counted from the start: confirming again after a failed dispatch doesn't extend it.
+        deadline = upload.created_at + PENDING_TIMEOUT
+    elif upload.status == MediaUpload.Status.PROCESSING:
+        deadline = upload.updated_at + PROCESSING_TIMEOUT
+    if deadline and deadline < timezone.now():
         fail_upload(upload.id, "timed_out")
         upload.refresh_from_db()
     return upload
@@ -103,14 +130,16 @@ def banner_url(upload: MediaUpload) -> str | None:
     return storage.public_url(upload.result_key)
 
 
-def _delete_quietly(key: str) -> None:
+def _delete_quietly(key: str) -> bool:
+    """Delete an R2 object; returns whether it is gone. Never fails the caller over cleanup."""
     if not key:
-        return
+        return True
     try:
         storage.delete(key)
     except storage.STORAGE_ERRORS:
-        # An R2 lifecycle rule removes stray uploads/ objects; don't fail the caller over cleanup.
         logger.warning("Could not delete R2 object %s", key, exc_info=True)
+        return False
+    return True
 
 
 def fail_upload(upload_id, code: str) -> None:
@@ -156,31 +185,63 @@ def process_banner_upload(upload_id) -> None:
         updated_at=timezone.now(),
     )
     _delete_quietly(upload.source_key)
-    if not updated:
-        # It timed out while we worked; nothing will ever reference the result.
+    # Lost the race: it timed out, or another delivery of this task already finished it. The
+    # key is the same for every delivery, so keep the file if a row still points at it.
+    if not updated and not MediaUpload.objects.filter(result_key=result_key).exists():
         _delete_quietly(result_key)
 
 
-def discard_upload(upload: MediaUpload) -> None:
-    MediaUpload.objects.filter(pk=upload.id).update(
+def _discard(uploads: list[MediaUpload]) -> None:
+    """Mark uploads discarded now and delete their files once that commits.
+
+    A discarded row keeps its result_key until the file is really gone, so a failed delete is
+    retried by purge_discarded_banners instead of leaking the file.
+    """
+    if not uploads:
+        return
+    MediaUpload.objects.filter(pk__in=[u.pk for u in uploads]).update(
         status=MediaUpload.Status.DISCARDED, updated_at=timezone.now()
     )
-    _delete_quietly(upload.result_key)
-    _delete_quietly(upload.source_key)
+
+    def delete_files():
+        for upload in uploads:
+            _delete_quietly(upload.source_key)
+            _delete_result(upload.pk, upload.result_key)
+
+    transaction.on_commit(delete_files)
+
+
+def _delete_result(upload_id, result_key: str) -> None:
+    if result_key and _delete_quietly(result_key):
+        MediaUpload.objects.filter(pk=upload_id, status=MediaUpload.Status.DISCARDED).update(
+            result_key=""
+        )
+
+
+def purge_discarded_banners() -> None:
+    """Retry deleting files of discarded uploads whose first delete failed."""
+    leftovers = MediaUpload.objects.filter(status=MediaUpload.Status.DISCARDED).exclude(
+        result_key=""
+    )
+    for upload_id, result_key in leftovers.values_list("pk", "result_key"):
+        _delete_result(upload_id, result_key)
 
 
 def discard_unused_banners(owner) -> None:
     """Remove processed banners the owner never saved to their profile."""
-    in_use = storage.key_from_public_url(owner.banner_url)
-    unused = MediaUpload.objects.filter(
-        owner=owner, kind=MediaUpload.Kind.BANNER, status=MediaUpload.Status.READY
-    ).exclude(result_key=in_use or "")
-    for upload in unused:
-        discard_upload(upload)
+    with transaction.atomic():
+        in_use = storage.key_from_public_url(_lock_owner(owner).banner_url)
+        unused = MediaUpload.objects.filter(
+            owner=owner, kind=MediaUpload.Kind.BANNER, status=MediaUpload.Status.READY
+        ).exclude(result_key=in_use or "")
+        _discard(list(unused))
 
 
 def discard_banner_url(owner, url: str) -> None:
     """The owner stopped using an uploaded banner: delete its file."""
-    upload = selectors.ready_banner_for_url(owner, url)
-    if upload is not None:
-        discard_upload(upload)
+    with transaction.atomic():
+        if _lock_owner(owner).banner_url == url:
+            return  # chosen again since
+        upload = selectors.ready_banner_for_url(owner, url)
+        if upload is not None:
+            _discard([upload])

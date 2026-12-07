@@ -3,7 +3,7 @@
 import warnings
 from io import BytesIO
 
-from PIL import Image, ImageOps, UnidentifiedImageError
+from PIL import Image, ImageCms, ImageOps, UnidentifiedImageError
 
 BANNER_WIDTH = 1600
 BANNER_ASPECT = 4  # width / height
@@ -23,6 +23,7 @@ class InvalidImage(Exception):
 
 
 def _open(data: bytes) -> Image.Image:
+    """Decode the image and apply its EXIF orientation."""
     try:
         with warnings.catch_warnings():
             # Pillow only warns between its own limit and twice that; treat it as a hard stop.
@@ -33,6 +34,8 @@ def _open(data: bytes) -> Image.Image:
                 probe.verify()
             image = Image.open(BytesIO(data), formats=ALLOWED_FORMATS)
             image.load()
+            # Orientation reads EXIF, which can be as malformed as the rest of the file.
+            image = ImageOps.exif_transpose(image)
     except InvalidImage:
         raise
     except (Image.DecompressionBombWarning, Image.DecompressionBombError):
@@ -42,13 +45,34 @@ def _open(data: bytes) -> Image.Image:
     return image
 
 
+def _rgb_profile(image: Image.Image) -> tuple[Image.Image, bytes | None]:
+    """The image with the ICC profile that will describe its pixels once they are RGB.
+
+    CMYK pixels are converted to sRGB through their own profile. A profile that can't describe
+    RGB output (grayscale, unreadable) is dropped rather than attached to the wrong pixels.
+    """
+    icc_profile = image.info.get("icc_profile")
+    if not icc_profile:
+        return image, None
+    try:
+        profile = ImageCms.ImageCmsProfile(BytesIO(icc_profile))
+        if image.mode == "CMYK":
+            srgb = ImageCms.ImageCmsProfile(ImageCms.createProfile("sRGB"))
+            return ImageCms.profileToProfile(image, profile, srgb, outputMode="RGB"), srgb.tobytes()
+        if profile.profile.xcolor_space.strip() == "RGB":
+            return image, icc_profile
+    except (ImageCms.PyCMSError, OSError, ValueError):
+        pass
+    return image, None
+
+
 def to_webp_banner(data: bytes) -> tuple[bytes, int, int]:
     """Center-crop to 4:1, shrink to at most 1600 wide, and encode as WebP without EXIF/XMP."""
-    image = ImageOps.exif_transpose(_open(data))
+    image = _open(data)
     if image.width < MIN_WIDTH or image.height < MIN_HEIGHT:
         raise InvalidImage("image_too_small")
 
-    icc_profile = image.info.get("icc_profile")
+    image, icc_profile = _rgb_profile(image)
     if image.mode in ("RGBA", "LA", "P", "PA"):
         rgba = image.convert("RGBA")
         image = Image.new("RGB", rgba.size, FLATTEN_COLOR)

@@ -98,18 +98,26 @@ def update_profile(user: User, **fields) -> User:
         raise RuleViolation("display_name_not_allowed", "That display name is not allowed.")
     if "avatar_url" in fields:
         _check_avatar(fields["avatar_url"])
-    old_banner = user.banner_url
-    if "banner_url" in fields:
-        _check_banner(user, fields["banner_url"])
+    with transaction.atomic():
+        old_banner = user.banner_url
+        if "banner_url" in fields:
+            # Hold the row lock media cleanup takes, so the upload can't be discarded between
+            # the check and the save.
+            old_banner = (
+                User.objects.select_for_update()
+                .values_list("banner_url", flat=True)
+                .get(pk=user.pk)
+            )
+            _check_banner(user, fields["banner_url"])
 
-    for name, value in fields.items():
-        setattr(user, name, value)
-    if fields:
-        user.save(update_fields=list(fields))
-        cache.delete(selectors.profile_cache_key(user.username))
-    if fields.get("banner_url", old_banner) != old_banner:
-        # Delete the replaced uploaded banner's file once the new one is committed.
-        transaction.on_commit(lambda: media_services.discard_banner_url(user, old_banner))
+        for name, value in fields.items():
+            setattr(user, name, value)
+        if fields:
+            user.save(update_fields=list(fields))
+            cache.delete(selectors.profile_cache_key(user.username))
+        if fields.get("banner_url", old_banner) != old_banner:
+            # Delete the replaced uploaded banner's file once the new one is committed.
+            transaction.on_commit(lambda: media_services.discard_banner_url(user, old_banner))
     return user
 
 

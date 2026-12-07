@@ -14,3 +14,8 @@ def process_banner_upload_task(self, upload_id: str) -> None:
             services.fail_upload(upload_id, "processing_error")
             return
         raise self.retry(exc=exc, countdown=2**self.request.retries) from exc
+
+
+@shared_task
+def purge_discarded_banners_task() -> None:
+    services.purge_discarded_banners()

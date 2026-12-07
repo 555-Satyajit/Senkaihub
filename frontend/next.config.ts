@@ -7,7 +7,15 @@ function mediaPattern(): RemotePattern[] {
   const base = process.env.NEXT_PUBLIC_MEDIA_BASE_URL;
   if (!base) return [];
   const url = new URL(base);
-  return [{ protocol: url.protocol === "http:" ? "http" : "https", hostname: url.hostname, pathname: "/banners/**" }];
+  // Keep any path the base URL has (e.g. https://cdn.example.com/media); a bare host gives "".
+  const basePath = url.pathname.replace(/\/+$/, "");
+  return [
+    {
+      protocol: url.protocol === "http:" ? "http" : "https",
+      hostname: url.hostname,
+      pathname: `${basePath}/banners/**`,
+    },
+  ];
 }
 
 const nextConfig: NextConfig = {

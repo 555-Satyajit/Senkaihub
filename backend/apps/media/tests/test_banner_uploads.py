@@ -153,6 +153,93 @@ def test_stuck_processing_upload_times_out(user_client, fake_r2):
 
 
 @pytest.mark.django_db
+def test_fresh_pending_upload_stays_pending(user_client, fake_r2):
+    upload_id = _start(user_client).json()["id"]
+    assert user_client.get(f"{URL}/{upload_id}").json()["status"] == "pending"
+
+
+@pytest.mark.django_db
+def test_expired_pending_upload_times_out_and_removes_original(user_client, fake_r2):
+    upload_id = _start(user_client).json()["id"]
+    upload = MediaUpload.objects.get(pk=upload_id)
+    fake_r2.objects[upload.source_key] = b"never confirmed"
+    MediaUpload.objects.filter(pk=upload_id).update(
+        created_at=timezone.now() - services.PENDING_TIMEOUT - timedelta(seconds=1)
+    )
+    body = user_client.get(f"{URL}/{upload_id}").json()
+    assert (body["status"], body["error_code"]) == ("failed", "timed_out")
+    assert upload.source_key not in fake_r2.objects
+
+
+@pytest.mark.django_db
+def test_failed_dispatch_can_be_confirmed_again(
+    user_client, fake_r2, monkeypatch, django_capture_on_commit_callbacks
+):
+    def broker_down(*args, **kwargs):
+        raise ConnectionError("broker unreachable")
+
+    upload_id = _start(user_client).json()["id"]
+    with monkeypatch.context() as m, django_capture_on_commit_callbacks(execute=True):
+        m.setattr(process_banner_upload_task, "delay", broker_down)
+        user_client.post(f"{URL}/{upload_id}/confirm")
+    assert MediaUpload.objects.get(pk=upload_id).status == MediaUpload.Status.PENDING
+
+    with django_capture_on_commit_callbacks() as callbacks:
+        user_client.post(f"{URL}/{upload_id}/confirm")
+    assert len(callbacks) == 1
+
+
+@pytest.mark.django_db
+def test_second_delivery_keeps_the_ready_banner(user_client, fake_r2, monkeypatch):
+    upload_id = _start(user_client).json()["id"]
+    upload = MediaUpload.objects.get(pk=upload_id)
+    fake_r2.objects[upload.source_key] = image_bytes()
+    MediaUpload.objects.filter(pk=upload_id).update(status=MediaUpload.Status.PROCESSING)
+
+    real_upload = fake_r2.upload
+
+    def other_delivery_finishes_first(key, *args, **kwargs):
+        real_upload(key, *args, **kwargs)
+        MediaUpload.objects.filter(pk=upload_id).update(
+            status=MediaUpload.Status.READY, result_key=key
+        )
+
+    monkeypatch.setattr(storage, "upload", other_delivery_finishes_first)
+    services.process_banner_upload(upload_id)
+    upload.refresh_from_db()
+    assert upload.status == MediaUpload.Status.READY
+    assert upload.result_key in fake_r2.objects
+
+
+@pytest.mark.django_db
+def test_failed_banner_delete_is_retried(user_client, fake_r2, monkeypatch):
+    upload = MediaUpload.objects.create(
+        owner=user_client.user,
+        kind=MediaUpload.Kind.BANNER,
+        status=MediaUpload.Status.READY,
+        content_type="image/webp",
+        source_key="uploads/x",
+        result_key=f"banners/{user_client.user.id}/unsaved.webp",
+    )
+    fake_r2.objects[upload.result_key] = b"webp"
+
+    def down(key):
+        raise EndpointConnectionError(endpoint_url="https://r2.test")
+
+    with monkeypatch.context() as m:
+        m.setattr(storage, "delete", down)
+        services.discard_unused_banners(user_client.user)
+    upload.refresh_from_db()
+    assert upload.status == MediaUpload.Status.DISCARDED
+    assert upload.result_key in fake_r2.objects  # still owed a delete
+
+    services.purge_discarded_banners()
+    assert f"banners/{user_client.user.id}/unsaved.webp" not in fake_r2.objects
+    upload.refresh_from_db()
+    assert upload.result_key == ""
+
+
+@pytest.mark.django_db
 def test_storage_outage_retries_then_fails(user_client, fake_r2, monkeypatch):
     def down(*args, **kwargs):
         raise EndpointConnectionError(endpoint_url="https://r2.test")

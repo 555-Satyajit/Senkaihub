@@ -161,6 +161,13 @@ CELERY_TASK_REJECT_ON_WORKER_LOST = True
 CELERY_WORKER_PREFETCH_MULTIPLIER = 1
 CELERY_TIMEZONE = TIME_ZONE
 CELERY_BEAT_SCHEDULER = "django_celery_beat.schedulers:DatabaseScheduler"
+# The database scheduler copies these entries into its tables when beat starts.
+CELERY_BEAT_SCHEDULE = {
+    "purge-discarded-banners": {
+        "task": "apps.media.tasks.purge_discarded_banners_task",
+        "schedule": 3600,  # seconds; retries R2 deletes that failed when a banner was discarded
+    },
+}
 
 # Cloudflare R2 (S3-compatible). Empty values keep tests and CI offline; only apps.media.storage
 # talks to R2. R2_PUBLIC_BASE_URL is the bucket's public address (r2.dev or a custom domain).
