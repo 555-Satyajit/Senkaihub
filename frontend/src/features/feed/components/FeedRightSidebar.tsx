@@ -1,4 +1,8 @@
+"use client";
+
 import { ShieldCheck, Plus, Send, Trophy } from "lucide-react";
+import { useCurrentUser } from "@/features/auth/hooks/use-current-user";
+import { useProfile } from "@/features/profile/hooks/use-profile";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -52,6 +56,12 @@ const liveChatMessages = [
 ];
 
 export function FeedRightSidebar() {
+  const { user: me } = useCurrentUser();
+  const { data: profile } = useProfile(me?.username);
+  const displayName = profile?.display_name || me?.username || "Guest";
+  const avatarSrc = profile?.avatar_url || me?.avatar_url || undefined;
+  const initials = (me?.username || "SH").slice(0, 2).toUpperCase();
+
   return (
     <div className="flex flex-col gap-5 w-full">
       {/* 1. User Clan & Soul Shards Status Card */}
@@ -75,28 +85,28 @@ export function FeedRightSidebar() {
         {/* Profile Details */}
         <div className="mt-5 flex items-center gap-3.5">
           <Avatar className="w-14 h-14 rounded-2xl ring-2 ring-primary/40 shadow-md">
-            <AvatarImage src="https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=160&auto=format&fit=crop&q=80" alt="Altersky" />
+            <AvatarImage src={avatarSrc} alt={displayName} />
             <AvatarFallback className="rounded-2xl bg-secondary text-foreground font-black">
-              AL
+              {initials}
             </AvatarFallback>
           </Avatar>
           <div>
             <div className="flex items-center gap-1.5">
-              <h3 className="font-heading font-bold text-base text-foreground tracking-tight">ALTERSKY</h3>
+              <h3 className="font-heading font-bold text-base text-foreground tracking-tight uppercase">{displayName}</h3>
               <ShieldCheck className="w-4 h-4 text-accent" />
             </div>
-            <p className="text-xs text-muted-foreground mt-0.5">Shadow Monarch Faction</p>
+            <p className="text-xs text-muted-foreground mt-0.5">@{me?.username || "guest"}</p>
           </div>
         </div>
 
         {/* Followers / Following Stats Row */}
         <div className="grid grid-cols-2 gap-3 mt-5">
           <div className="bg-secondary/60 border border-border/50 rounded-2xl py-3 text-center transition-colors hover:bg-secondary/80">
-            <span className="block font-heading font-black text-lg text-foreground">25</span>
+            <span className="block font-heading font-black text-lg text-foreground">{profile?.followers_count ?? 0}</span>
             <span className="text-[11px] text-muted-foreground font-medium">Followers</span>
           </div>
           <div className="bg-secondary/60 border border-border/50 rounded-2xl py-3 text-center transition-colors hover:bg-secondary/80">
-            <span className="block font-heading font-black text-lg text-foreground">14</span>
+            <span className="block font-heading font-black text-lg text-foreground">{profile?.following_count ?? 0}</span>
             <span className="text-[11px] text-muted-foreground font-medium">Following</span>
           </div>
         </div>
@@ -109,7 +119,7 @@ export function FeedRightSidebar() {
             </div>
             <div className="min-w-0">
               <div className="font-heading font-black text-2xl text-foreground tracking-tight leading-none">
-                12,256
+                {(profile?.shards_earned ?? 0).toLocaleString()}
               </div>
               <div className="text-[11px] text-muted-foreground font-medium tracking-normal mt-1 truncate">
                 Soul Shards Collected

@@ -1,0 +1,164 @@
+# SenkaiHub — API Docs & System Flow (Login & Onboarding)
+
+> **Diagram:** `docs/system.excalidraw` (right side: *SenkaiHub Login & Onboarding System*)
+
+---
+
+## Step 1: CSRF Cookie Bootstrap (Before Any `POST` Request)
+* **Endpoint:** `GET /api/v1/users/csrf`
+* **Status Code:** `204 No Content`
+* **Where it lives:**
+  * **Backend:** `backend/apps/users/api.py` (`csrf`, decorated with `@ensure_csrf_cookie`, `auth=None`)
+  * **Frontend:** `frontend/src/lib/api/client.ts` & `frontend/src/features/auth/api/auth-api.ts`
+* **How it works & Security (Interview-Grade):**
+  * **What is a CSRF attack?** If you are logged into `senkaihub.com` (so your browser has `sessionid`), and you visit `evil.com`, `evil.com` can submit a hidden `<form>` or `fetch` to `senkaihub.com/api/v1/users/logout`. Your browser **automatically attaches** `sessionid` to that request, so Django would think *you* made it.
+  * **How Django stops it (Double-Submit Cookie):** `GET /api/v1/users/csrf` sets a `csrftoken` cookie (`SameSite=Lax`, **not** `HttpOnly`). For any `POST`/`PATCH`/`DELETE`, our frontend (`client.ts`) reads `csrftoken` from `document.cookie` and copies it into the `X-CSRFToken` HTTP header.
+  * **Why `evil.com` can't fake it:** Because of the browser's **Same-Origin Policy**, JavaScript on `evil.com` **cannot read** cookies belonging to `senkaihub.com`. It can trigger the browser to *send* `sessionid` automatically, but it cannot read `csrftoken` to put it into `X-CSRFToken`. Django compares the cookie vs. the header — if they don't match (or the header is missing), Django rejects it with **`403 Forbidden`**.
+  * **Why `csrftoken` is NOT `HttpOnly`, while `sessionid` IS `HttpOnly`:** Frontend JS *needs* to read `csrftoken` to copy it into `X-CSRFToken`, whereas frontend JS should *never* read `sessionid` (so an XSS script can't steal your login session).
+
+---
+
+## Step 2: Google Sign-In (`django-allauth` OAuth2)
+* **Endpoints:**
+  * Start login: `POST /accounts/google/login/`
+  * Google callback: `GET /accounts/google/login/callback/`
+* **Status Codes:** `302 Found` (redirects to Google, then back to frontend `FRONTEND_URL`)
+* **Where it lives:**
+  * **Backend:** `backend/apps/users/adapters.py`, `backend/config/settings/base.py` (`SOCIALACCOUNT_PROVIDERS["google"]`, `CORS_ALLOWED_ORIGINS`, `DJANGO_CSRF_TRUSTED_ORIGINS`), `backend/.env` (`GOOGLE_OAUTH_CLIENT_ID`, `GOOGLE_OAUTH_CLIENT_SECRET`)
+  * **Frontend:** `frontend/src/app/login/page.tsx`, `frontend/src/features/auth/containers/LoginContainer.tsx`, `frontend/src/features/auth/components/LoginFormCard.tsx`, `frontend/src/features/auth/hooks/use-google-sign-in.ts`
+* **How it works & Security (Interview-Grade):**
+  * **Authorization Code Flow (not Implicit):** Frontend submits to `/accounts/google/login/`. Django generates a random **`state`** token (stored in session) and redirects to Google with `GOOGLE_OAUTH_CLIENT_ID` + `state` + `redirect_uri`.
+  * **Why `state` matters:** When Google redirects back to `/accounts/google/login/callback/?code=...&state=...`, `django-allauth` verifies `state` matches. This prevents **Login CSRF** (an attacker forcing you to log into *their* Google account).
+  * **Why `GOOGLE_OAUTH_CLIENT_SECRET` stays on the backend:** Django exchanges the short-lived `code` for Google's `id_token` / `access_token` server-to-server using `GOOGLE_OAUTH_CLIENT_SECRET`. The browser never sees the secret or raw Google tokens.
+  * **Why `HttpOnly` `sessionid` cookie (instead of `localStorage` JWT):** After verifying Google's `id_token`, Django creates/loads `User` + `SocialAccount` in PostgreSQL and sets an **`HttpOnly; SameSite=Lax` `sessionid` cookie**. If an XSS bug ever runs JS on your page, it **cannot** read `HttpOnly` cookies, whereas `localStorage` JWTs can be stolen in 1 line of JS.
+  * **CORS & Trusted Origins:** `CORS_ALLOWED_ORIGINS` and `DJANGO_CSRF_TRUSTED_ORIGINS` ensure only `http://localhost:3000` (or your production domain) can make credentialed requests.
+
+---
+
+## Step 3: Session Check & Onboarding Gate
+* **Endpoint:** `GET /api/v1/users/me`
+* **Status Codes:**
+  * `200 OK` (returns `MeOut`: user profile + onboarding status)
+  * `401 Unauthorized` (no valid `sessionid` cookie)
+* **Where it lives:**
+  * **Backend:** `backend/apps/users/api.py` (`me`, `auth=django_auth`), `backend/apps/users/schemas.py` (`MeOut`), `backend/apps/users/models.py`
+  * **Frontend:** `frontend/src/features/auth/hooks/use-current-user.ts`, `frontend/src/features/auth/containers/OnboardingGuard.tsx`, `frontend/src/features/auth/model/auth-redirect.ts`
+* **How it works & Security (Interview-Grade):**
+  * **Server-side session lookup:** Every protected page calls `GET /api/v1/users/me` with `credentials: "include"` so the browser sends `sessionid`. Django's `django_auth` middleware hashes/looks up `sessionid` in PostgreSQL (`django_session`), loads the `User`, and attaches it to `request.auth`.
+  * **Why `401 Unauthorized` vs `403 Forbidden`:** `401` means *"we don't know who you are (not logged in / expired session)"* $\rightarrow$ redirect to `/login`. `403` means *"we know who you are, but you aren't allowed"*.
+  * **Onboarding Gate:** If `200 OK` returns `onboarding_completed: false`, `OnboardingGuard` redirects to `/onboarding` so no user can bypass username/terms setup by typing `/feed` in the URL bar.
+
+---
+
+## Step 4: Live Username Availability Check
+* **Endpoint:** `GET /api/v1/users/username-availability?username=<value>`
+* **Status Codes:**
+  * `200 OK` (returns `UsernameAvailabilityOut`: `{ "available": bool, "reason": str | null }`)
+  * `401 Unauthorized` (not logged in)
+* **Where it lives:**
+  * **Backend:** `backend/apps/users/api.py` (`username_availability`), `backend/apps/users/services.py` (`username_problem`), `backend/common/blocklist.py` + `backend/common/data/blocked_terms.txt`
+  * **Frontend:** `frontend/src/features/auth/hooks/use-username-availability.ts`, `frontend/src/hooks/use-debounced-value.ts`, `frontend/src/features/auth/components/UsernameField.tsx`
+* **How it works & Security (Interview-Grade):**
+  * **Debouncing (Why we don't hit DB on every keystroke):** `use-debounced-value.ts` waits ~300–400ms after the user stops typing before calling the API, preventing unnecessary PostgreSQL queries.
+  * **Blocklist & Normalization:** `services.username_problem` trims whitespace, validates length/characters, checks `backend/common/data/blocked_terms.txt` (profanity, reserved words like `admin`), and checks case-insensitive uniqueness in PostgreSQL.
+  * **Why it's authenticated (`401` if not logged in):** Prevents anonymous bots from scraping/enumerating all existing usernames on SenkaiHub.
+
+---
+
+## Step 5: Complete Onboarding
+* **Endpoint:** `POST /api/v1/users/me/onboarding`
+* **Payload (`OnboardingIn`):** `{ "username": "...", "avatar_url": "...", "accept_terms": true }`
+* **Status Codes:**
+  * `200 OK` (saved, returns updated `MeOut`)
+  * `400 Bad Request` (invalid input / terms not accepted / blocked term)
+  * `401 Unauthorized` (missing/expired `sessionid` or invalid `X-CSRFToken`)
+  * `409 Conflict` (username already taken)
+* **Where it lives:**
+  * **Backend:** `backend/apps/users/api.py` (`complete_onboarding`), `backend/apps/users/services.py` (`complete_onboarding`), `backend/apps/users/migrations/0002_onboarding_fields.py`
+  * **Frontend:** `frontend/src/app/onboarding/page.tsx`, `frontend/src/features/auth/containers/OnboardingContainer.tsx`, `frontend/src/features/auth/components/OnboardingForm.tsx`, `frontend/src/features/auth/model/onboarding-schema.ts` (Zod validation), `frontend/src/features/auth/hooks/use-complete-onboarding.ts`
+* **How it works & Security (Interview-Grade):**
+  * **Never trust client validation:** Frontend validates with Zod (`onboarding-schema.ts`) for instant UX, **and** Django re-validates everything in `services.complete_onboarding` (because an attacker can bypass the UI and send raw `curl` requests).
+  * **Race condition & `409 Conflict`:** Even if `username-availability` returned `available: true` 1 second ago, two users might submit the same username at the exact same millisecond. PostgreSQL's `UNIQUE` constraint catches this, and Django returns **`409 Conflict`** (resource already exists) instead of `400 Bad Request` (malformed input).
+  * **Both `sessionid` + `X-CSRFToken` required:** Missing `sessionid` $\rightarrow$ `401`; missing/bad `X-CSRFToken` $\rightarrow$ `403`.
+
+---
+
+## Step 6: Logout
+* **Endpoint:** `POST /api/v1/users/logout`
+* **Status Codes:**
+  * `204 No Content` (session cleared)
+  * `401 Unauthorized` (not logged in)
+* **Where it lives:**
+  * **Backend:** `backend/apps/users/api.py` (`logout` $\rightarrow$ `django_logout(request)`)
+  * **Frontend:** `frontend/src/features/auth/hooks/use-logout.ts`, `frontend/src/features/auth/containers/AccountActionContainer.tsx`
+* **How it works & Security (Interview-Grade):**
+  * **Why `POST` (not `GET`) for Logout:** If logout were `GET`, an attacker could put `<img src="https://senkaihub.com/api/v1/users/logout">` on any webpage and force-log you out. Making it `POST` requires `X-CSRFToken`.
+  * **Server-side invalidation:** `django_logout(request)` deletes the session row from `django_session` in PostgreSQL and tells the browser to expire `sessionid`. Even if someone had copied the old cookie, it is dead immediately on the server.
+
+---
+
+## Local Runners
+```powershell
+# 1. Start PostgreSQL & Valkey
+docker compose -f infra/docker-compose.yml up -d
+
+# 2. Backend (http://localhost:8000)
+backend\.venv\Scripts\python.exe backend\manage.py migrate
+backend\.venv\Scripts\python.exe backend\manage.py runserver 0.0.0.0:8000
+cd backend; .\.venv\Scripts\pytest.exe
+
+# 3. Frontend (http://localhost:3000)
+cd frontend; pnpm run dev
+cd frontend; pnpm test -- --run
+```
+
+---
+
+## Step 7: Get Public / Private Profile (with Valkey Cache)
+* **Endpoint:** `GET /api/users/{username}/profile`
+* **Status Codes:**
+  * `200 OK` (returns `ProfileOut`: `username`, `display_name`, `bio`, `avatar_url`, `banner_url`, `is_private`, `shards_earned`, `followers_count`, `following_count`, `is_following`, `date_joined`)
+  * `403 Forbidden` (profile has `is_private=True` and viewer is not the owner)
+  * `404 Not Found` (username does not exist)
+* **Where it lives:**
+  * **Backend:** `backend/apps/users/api.py` (`get_profile`, `auth=None`), `backend/apps/users/schemas.py` (`ProfileOut`), `backend/apps/users/models.py` (`User`, `Follow`)
+  * **Frontend:** `frontend/src/app/profile/[username]/page.tsx`, `frontend/src/features/profile/api/profile-api.ts` (`fetchProfile`), `frontend/src/features/profile/hooks/use-profile.ts` (`useProfile`), `frontend/src/features/profile/containers/ProfileContainer.tsx`
+* **How it works & Security (Interview-Grade):**
+  * **Cache-Aside with Valkey (`TTL = 300s`):** `get_profile` checks `cache.get("profile:{username}")` first. On cache miss, it queries PostgreSQL and stores the profile in Valkey with a 5-minute TTL (required because Valkey runs `volatile-lru`).
+  * **Why `email` is never in `ProfileOut`:** Public profile endpoints must never leak private PII like `email`. Only `/api/users/me` (`MeOut`) returns `email` to the authenticated owner.
+  * **Privacy Gate (`403`):** Even when cached, `get_profile` checks `profile["is_private"]` against `request.user.id` so private profiles are blocked for everyone except the owner.
+
+---
+
+## Step 8: Update Own Profile
+* **Endpoint:** `PATCH /api/users/me/profile`
+* **Payload (`ProfileUpdateIn`):** `{ "display_name"?: "...", "bio"?: "...", "avatar_url"?: "...", "banner_url"?: "...", "is_private"?: bool }`
+* **Status Codes:**
+  * `200 OK` (returns updated `ProfileOut`)
+  * `401 Unauthorized` (missing/expired `sessionid` or invalid `X-CSRFToken`)
+* **Where it lives:**
+  * **Backend:** `backend/apps/users/api.py` (`update_profile`, `auth=django_auth`), `backend/apps/users/schemas.py` (`ProfileUpdateIn`), `backend/apps/users/migrations/0003_profile_fields.py`, `0004_shards_earned.py`
+  * **Frontend:** `frontend/src/features/profile/api/profile-api.ts` (`updateMyProfile`), `frontend/src/features/profile/hooks/use-profile.ts` (`useUpdateProfile`), `frontend/src/features/profile/components/EditProfileDialog.tsx`
+* **How it works & Security (Interview-Grade):**
+  * **Partial Update (`PATCH`):** `payload.model_dump(exclude_unset=True)` updates only the fields the user actually sent, and `user.save(update_fields=...)` avoids overwriting unrelated columns.
+  * **Cache Invalidation:** Immediately calls `cache.delete(f"profile:{user.username.lower()}")` so subsequent reads never serve stale data, and TanStack Query invalidates `["auth", "me"]` + updates `["profile", username]`.
+  * **Single Source of Truth:** PostgreSQL is the sole source of truth (no `localStorage` overrides).
+
+---
+
+## Step 9: Follow / Unfollow User
+* **Endpoints:**
+  * Follow: `POST /api/users/{username}/follow`
+  * Unfollow: `DELETE /api/users/{username}/follow`
+* **Status Codes:**
+  * `204 No Content` (followed / unfollowed)
+  * `400 Bad Request` (cannot follow yourself)
+  * `401 Unauthorized` (not logged in)
+  * `404 Not Found` (target username does not exist)
+* **Where it lives:**
+  * **Backend:** `backend/apps/users/api.py` (`follow_user`, `unfollow_user`), `backend/apps/users/models.py` (`Follow` with `UniqueConstraint(fields=["follower", "following"])`), `backend/apps/users/migrations/0005_follow_model.py`
+  * **Frontend:** `frontend/src/features/profile/api/profile-api.ts` (`followUser`, `unfollowUser`), `frontend/src/features/profile/hooks/use-profile.ts` (`useFollowUser`, `useUnfollowUser`), `frontend/src/features/profile/components/ProfileHeaderCard.tsx`
+* **How it works & Security (Interview-Grade):**
+  * **Idempotency & Race Conditions:** `Follow.objects.get_or_create(...)` paired with PostgreSQL's `UniqueConstraint(follower, following)` prevents duplicate follow rows even if a user double-clicks.
+  * **Self-Follow Guard:** Rejects `target.id == request.auth.id` with `400 Bad Request`.
+  * **Guest Guard:** If a signed-out visitor clicks **Follow** or **Message**, the UI shows an inline warning (`"Please sign in to follow users."` / `"Please sign in to message users."`) instead of firing an unauthenticated mutation.

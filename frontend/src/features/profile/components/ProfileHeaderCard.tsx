@@ -13,17 +13,30 @@ interface ProfileHeaderCardProps {
   profile: UserProfile;
   isOwnProfile?: boolean;
   onEditProfile?: () => void;
+  isFollowing?: boolean;
+  onToggleFollow?: () => void;
+  onMessageClick?: () => void;
+  followWarning?: string | null;
 }
 
 export function ProfileHeaderCard({ 
   profile, 
   isOwnProfile = false,
   onEditProfile,
+  isFollowing: controlledIsFollowing,
+  onToggleFollow,
+  onMessageClick,
+  followWarning,
 }: ProfileHeaderCardProps) {
-  const [isFollowing, setIsFollowing] = useState(false);
+  const [localIsFollowing, setLocalIsFollowing] = useState(false);
+  const isFollowing = controlledIsFollowing ?? localIsFollowing;
 
   const toggleFollow = () => {
-    setIsFollowing((prev) => !prev);
+    if (onToggleFollow) {
+      onToggleFollow();
+    } else {
+      setLocalIsFollowing((prev) => !prev);
+    }
   };
 
   return (
@@ -85,14 +98,20 @@ export function ProfileHeaderCard({
           {/* Center Column: Avatar + Clan Crest Badge + Identity */}
           <div className="flex flex-col items-center order-1 md:order-2 -mt-16 md:-mt-20 z-10">
             <div className="relative">
-              <div className="relative w-[112px] h-[112px] md:w-[124px] md:h-[124px] rounded-full overflow-hidden border-[6px] md:border-[8px] border-card bg-secondary shadow-2xl">
-                <Image
-                  src={profile.avatar}
-                  alt={profile.name}
-                  fill
-                  className="object-cover"
-                  priority
-                />
+              <div className="relative w-[112px] h-[112px] md:w-[124px] md:h-[124px] rounded-full overflow-hidden border-[6px] md:border-[8px] border-card bg-secondary shadow-2xl flex items-center justify-center">
+                {profile.avatar ? (
+                  <Image
+                    src={profile.avatar}
+                    alt={profile.name || "User avatar"}
+                    fill
+                    className="object-cover"
+                    priority
+                  />
+                ) : (
+                  <span className="font-heading font-black text-2xl text-muted-foreground">
+                    {(profile.handle.replace(/^@/, "") || profile.name || "SH").slice(0, 2).toUpperCase()}
+                  </span>
+                )}
               </div>
 
               {/* Clan Crest Guild Badge */}
@@ -147,16 +166,34 @@ export function ProfileHeaderCard({
                       </>
                     )}
                   </Button>
-                  <Link
-                    href="/chat"
-                    className="h-[38px] px-4 rounded-[10px] text-[13px] font-semibold border border-border/80 bg-card hover:bg-secondary text-foreground transition-all cursor-pointer flex items-center gap-1.5"
-                  >
-                    <MessageSquare className="w-4 h-4" />
-                    Message
-                  </Link>
+                  {onMessageClick ? (
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      onClick={onMessageClick}
+                      className="h-[38px] px-4 rounded-[10px] text-[13px] font-semibold border border-border/80 bg-card hover:bg-secondary text-foreground transition-all cursor-pointer flex items-center gap-1.5"
+                    >
+                      <MessageSquare className="w-4 h-4" />
+                      Message
+                    </Button>
+                  ) : (
+                    <Link
+                      href="/chat"
+                      className="h-[38px] px-4 rounded-[10px] text-[13px] font-semibold border border-border/80 bg-card hover:bg-secondary text-foreground transition-all cursor-pointer flex items-center gap-1.5"
+                    >
+                      <MessageSquare className="w-4 h-4" />
+                      Message
+                    </Link>
+                  )}
                 </>
               )}
             </div>
+            {followWarning && (
+              <p role="alert" className="text-xs text-destructive mt-2 font-medium">
+                {followWarning}
+              </p>
+            )}
           </div>
 
           {/* Right Column: Bio Snippet */}

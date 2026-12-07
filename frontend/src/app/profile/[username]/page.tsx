@@ -34,7 +34,7 @@ export default async function UserProfilePage({ params }: UserProfilePageProps) 
 
         {/* Profile Canvas */}
         <main className="flex-1 px-3 py-4 sm:px-6 sm:py-6 lg:px-8 xl:px-10 w-full">
-          <ProfileContainer profile={profile} isOwnProfile={isOwnProfile} />
+          <ProfileContainer username={username} isOwnProfile={false} />
         </main>
       </div>
 

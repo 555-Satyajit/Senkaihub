@@ -11,9 +11,10 @@ interface AvatarPickerProps {
   value: string;
   onChange: (url: string) => void;
   username: string;
+  showPreview?: boolean;
 }
 
-export function AvatarPicker({ value, onChange, username }: AvatarPickerProps) {
+export function AvatarPicker({ value, onChange, username, showPreview = true }: AvatarPickerProps) {
   const legendId = useId();
   const [offset, setOffset] = useState(0);
   const options = avatarPage(offset);
@@ -37,17 +38,19 @@ export function AvatarPicker({ value, onChange, username }: AvatarPickerProps) {
         </button>
       </div>
 
-      <div className="flex items-center gap-4 p-3 rounded-2xl bg-muted/40 border border-border/60">
-        <div className="relative size-16 rounded-2xl bg-secondary/80 border-2 border-primary overflow-hidden shrink-0 shadow-md">
-          <Image src={value} alt="" fill sizes="64px" className="object-cover p-1" />
+      {showPreview && (
+        <div className="flex items-center gap-4 p-3 rounded-2xl bg-muted/40 border border-border/60">
+          <div className="relative size-16 rounded-2xl bg-secondary/80 border-2 border-primary overflow-hidden shrink-0 shadow-md">
+            <Image src={value} alt="" fill sizes="64px" className="object-cover p-1" />
+          </div>
+          <div className="flex flex-col gap-1 min-w-0">
+            <span className="text-sm font-bold text-foreground truncate">@{username || "username"}</span>
+            <span className="text-xs text-muted-foreground">
+              This is how clanmates will see you.
+            </span>
+          </div>
         </div>
-        <div className="flex flex-col gap-1 min-w-0">
-          <span className="text-sm font-bold text-foreground truncate">@{username || "username"}</span>
-          <span className="text-xs text-muted-foreground">
-            This is how clanmates will see you.
-          </span>
-        </div>
-      </div>
+      )}
 
       <ScrollArea className="h-44 w-full rounded-2xl border border-border/60 bg-muted/20 p-2.5">
         <RadioGroup

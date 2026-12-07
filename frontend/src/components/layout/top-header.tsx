@@ -1,4 +1,7 @@
+"use client";
+
 import Link from "next/link";
+import { useCurrentUser } from "@/features/auth/hooks/use-current-user";
 import { Search, Bell, MessageSquare, Plus } from "lucide-react";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
@@ -6,6 +9,7 @@ import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { NotificationPopover } from "@/features/notifications/containers/NotificationPopover";
 
 export function TopHeader() {
+  const { user } = useCurrentUser();
   return (
     <header className="h-[64px] md:h-[84px] bg-background/90 backdrop-blur-md px-4 sm:px-6 md:px-8 xl:px-10 flex items-center justify-between gap-3 md:gap-6 sticky top-0 z-30 border-b border-border/40 md:border-b-0 max-w-[1720px] w-full mx-auto">
       {/* Mobile-Only Left Action: Plus Icon for Creating Post (Replaces Logo on mobile) */}
@@ -95,9 +99,9 @@ export function TopHeader() {
             className="block w-[50px] h-[50px] rounded-[18px] transition-transform hover:scale-105 active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
           >
             <Avatar className="w-[50px] h-[50px] rounded-[18px] after:border-0 overflow-hidden shadow-sm hover:ring-2 hover:ring-primary/60 transition-all">
-              <AvatarImage src="https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=140&auto=format&fit=crop&q=80" alt="Kevin" className="object-cover rounded-[18px]" />
+              <AvatarImage src={user?.avatar_url || undefined} alt={user?.username || "User"} className="object-cover rounded-[18px]" />
               <AvatarFallback className="rounded-[18px] bg-secondary text-foreground font-semibold">
-                KV
+                {(user?.username || "SH").slice(0, 2).toUpperCase()}
               </AvatarFallback>
             </Avatar>
             <span className="absolute top-1 right-1 w-[9px] h-[9px] bg-[#65EFAD] rounded-full ring-2 ring-card shadow-sm pointer-events-none" />

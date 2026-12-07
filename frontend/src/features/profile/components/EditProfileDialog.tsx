@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useRef } from "react";
+import { useState, useRef, useEffect } from "react";
 import Image from "next/image";
 import { Camera, Sparkles } from "lucide-react";
 import {
@@ -22,6 +22,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import { AvatarPicker } from "@/features/auth/components/AvatarPicker";
 import { UserProfile } from "../model/profile-types";
 import { CLAN_DESTINATIONS } from "@/features/create-post/model/create-post-types";
 
@@ -46,7 +47,19 @@ export function EditProfileDialog({
   const [clanName, setClanName] = useState(profile.clanName);
   const [avatar, setAvatar] = useState(profile.avatar);
   const [bannerImage, setBannerImage] = useState(profile.bannerImage);
+  const [showAvatarPicker, setShowAvatarPicker] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (open) {
+      setName(profile.name);
+      setBio(profile.bio);
+      setClanName(profile.clanName);
+      setAvatar(profile.avatar);
+      setBannerImage(profile.bannerImage);
+      setErrorMessage(null);
+    }
+  }, [open, profile]);
 
   // Sync state whenever dialog opens with latest profile
   const handleOpenChange = (newOpen: boolean) => {
@@ -146,17 +159,23 @@ export function EditProfileDialog({
 
             {/* Avatar Edit */}
             <div className="flex items-center gap-4">
-              <div className="relative w-20 h-20 rounded-full overflow-hidden border-2 border-border/80 bg-secondary group shrink-0">
-                <Image
-                  src={avatar}
-                  alt={name}
-                  fill
-                  className="object-cover"
-                />
+              <div className="relative w-20 h-20 rounded-full overflow-hidden border-2 border-border/80 bg-secondary group shrink-0 flex items-center justify-center">
+                {avatar ? (
+                  <Image
+                    src={avatar}
+                    alt={name || "User avatar"}
+                    fill
+                    className="object-cover"
+                  />
+                ) : (
+                  <span className="font-heading font-black text-lg text-muted-foreground">
+                    {(name || "SH").slice(0, 2).toUpperCase()}
+                  </span>
+                )}
                 <button
                   type="button"
-                  onClick={() => avatarInputRef.current?.click()}
-                  aria-label="Change profile picture"
+                  onClick={() => setShowAvatarPicker((prev) => !prev)}
+                  aria-label="Choose built-in avatar"
                   className="absolute inset-0 bg-black/60 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center text-white cursor-pointer"
                 >
                   <Camera className="w-5 h-5" />
@@ -166,19 +185,33 @@ export function EditProfileDialog({
               <div className="flex flex-col gap-1">
                 <span className="text-xs font-bold text-foreground">Avatar</span>
                 <span className="text-[11px] text-muted-foreground">
-                  PNG, JPG or WebP. 1:1 square ratio recommended.
+                  Choose from 380 built-in SenkaiHub avatars.
                 </span>
                 <Button
                   type="button"
                   variant="secondary"
                   size="sm"
-                  onClick={() => avatarInputRef.current?.click()}
-                  className="h-7 text-xs w-fit px-3 mt-1"
+                  onClick={() => setShowAvatarPicker((prev) => !prev)}
+                  className="h-7 text-xs w-fit px-3 mt-1 cursor-pointer"
                 >
-                  Upload New
+                  {showAvatarPicker ? "Hide Avatars" : "Choose Avatar"}
                 </Button>
               </div>
             </div>
+
+            {showAvatarPicker && (
+              <div className="pt-1">
+                <AvatarPicker
+                  value={avatar}
+                  username={name || profile.handle}
+                  showPreview={false}
+                  onChange={(url) => {
+                    setAvatar(url);
+                    setShowAvatarPicker(false);
+                  }}
+                />
+              </div>
+            )}
 
             {/* Display Name Input */}
             <div className="flex flex-col gap-1.5">
@@ -193,25 +226,6 @@ export function EditProfileDialog({
                 placeholder="Hunter name..."
                 className="bg-secondary/40 border-border/70 text-foreground text-xs sm:text-sm h-9"
               />
-            </div>
-
-            {/* Clan Affiliation Selector */}
-            <div className="flex flex-col gap-1.5">
-              <Label id="clan-select-label" className="text-xs font-bold text-foreground">
-                Affiliated Clan
-              </Label>
-              <Select value={clanName} onValueChange={(val) => val && setClanName(val)}>
-                <SelectTrigger aria-labelledby="clan-select-label" className="bg-secondary/40 border-border/70 text-foreground text-xs sm:text-sm h-9">
-                  <SelectValue placeholder="Select clan" />
-                </SelectTrigger>
-                <SelectContent className="bg-card border-border/80 shadow-xl z-50">
-                  {CLAN_DESTINATIONS.map((c) => (
-                    <SelectItem key={c} value={c} className="text-xs cursor-pointer">
-                      {c}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
             </div>
 
             {/* Bio Input */}
@@ -236,7 +250,7 @@ export function EditProfileDialog({
             </div>
           </div>
 
-          <DialogFooter className="px-6 py-3 border-t border-border/50 bg-secondary/20 flex items-center justify-end gap-2">
+          <DialogFooter className="px-6 py-5 border-t border-border/50 bg-secondary/20 flex items-center justify-end gap-2">
             <DialogClose render={
               <Button type="button" variant="ghost" size="sm" className="h-8 text-xs font-medium cursor-pointer">
                 Cancel
