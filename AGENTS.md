@@ -28,3 +28,16 @@ These rules are permanent project guidelines and must be followed on every task.
 - **`senkaihub-code-standards`**: Adhere strictly to the layered architecture:
   - `api/` -> `model/` -> `hooks/` -> `containers/` -> `components/`.
   - Presentational components in `components/` accept props and return JSX with no embedded fetch calls.
+
+## 4. Documentation Sync (Strict — Applies to Every Task)
+Before a task is considered done, check whether it affects the docs below and update them **in the same change**. Do not wait to be asked.
+
+- **`docs/API_Docs.md`**: update when any API surface or flow changes:
+  - New, removed, or renamed endpoints; changed method, path, auth/CSRF requirements, request/response shapes, status codes, or error cases.
+  - Changes to caching (Valkey keys/TTL), storage (R2 uploads/presigning), sessions, or env vars needed to run the flow.
+  - Follow the existing format: a numbered `## Step N: ...` section per flow, with endpoint, payload, responses, and notes. Edit existing steps instead of duplicating them.
+- **`docs/system.excalidraw`**: update when architecture or flow changes:
+  - New or removed services/infrastructure (DB, cache, queue, storage, third-party APIs), new modules, or changes in how frontend → API → services → data connect.
+  - Add a new titled frame per module (matching the existing "SenkaiHub <Module> ..." frames) or edit the existing frame. Keep it valid Excalidraw JSON (unique element ids, arrow `startBinding`/`endBinding` pointing at real elements, bound text `containerId` set).
+- **Skip only when** the change truly doesn't touch either (e.g. pure styling, copy tweaks, refactors with no contract or flow change). When skipping, say so briefly in the final summary ("Docs: no API/architecture change").
+- In the final summary of every task, state which of these files were updated.
