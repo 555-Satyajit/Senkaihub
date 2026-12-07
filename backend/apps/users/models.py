@@ -36,3 +36,6 @@ class Follow(models.Model):
         constraints = [
             models.UniqueConstraint(fields=["follower", "following"], name="users_follow_unique"),
         ]
+
+    def __str__(self) -> str:
+        return f"{self.follower_id} -> {self.following_id}"

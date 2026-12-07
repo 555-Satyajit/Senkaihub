@@ -65,3 +65,52 @@ def test_username_taken_ignores_case_but_not_own_name():
     owner = UserFactory(username="KuroSage")
     assert services.username_problem("kurosage") == "taken"
     assert services.username_problem("kurosage", user=owner) is None
+
+
+@pytest.mark.django_db
+def test_update_profile_strips_text_and_accepts_presets():
+    user = UserFactory()
+    services.update_profile(
+        user,
+        display_name="  Kuro  ",
+        bio=" Hi ",
+        avatar_url="/avatars/7.svg",
+        banner_url=f"/banners/{services.BANNER_COUNT}.svg",
+    )
+    user.refresh_from_db()
+    assert user.display_name == "Kuro"
+    assert user.bio == "Hi"
+    assert user.avatar_url == "/avatars/7.svg"
+    assert user.banner_url == f"/banners/{services.BANNER_COUNT}.svg"
+
+
+@pytest.mark.django_db
+def test_update_profile_allows_resetting_banner_to_default():
+    user = UserFactory(banner_url="/banners/2.svg")
+    services.update_profile(user, banner_url="")
+    user.refresh_from_db()
+    assert user.banner_url == ""
+
+
+@pytest.mark.django_db
+def test_update_profile_rejects_blocked_display_name():
+    with pytest.raises(RuleViolation) as exc:
+        services.update_profile(UserFactory(), display_name="sh1t lord")
+    assert exc.value.code == "display_name_not_allowed"
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize("banner", ["/banners/0.svg", "/banners/9.svg", "/avatars/1.svg", "x"])
+def test_update_profile_rejects_unknown_banners(banner):
+    with pytest.raises(RuleViolation) as exc:
+        services.update_profile(UserFactory(), banner_url=banner)
+    assert exc.value.code == "invalid_banner"
+
+
+@pytest.mark.django_db
+def test_view_profile_hides_private_profiles_from_others():
+    owner = UserFactory(is_private=True)
+    with pytest.raises(RuleViolation) as exc:
+        services.view_profile(owner.username, UserFactory())
+    assert exc.value.status == 403
+    assert services.view_profile(owner.username, owner)["username"] == owner.username
