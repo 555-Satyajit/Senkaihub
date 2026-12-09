@@ -10,7 +10,16 @@ from django.db.models.functions import Greatest
 from django.utils import timezone
 from ninja.errors import HttpError
 
-from .models import CommentSoulShard, PollOption, PollVote, Post, PostBookmark, PostCategory, PostComment, SoulShard
+from .models import (
+    CommentSoulShard,
+    PollOption,
+    PollVote,
+    Post,
+    PostBookmark,
+    PostCategory,
+    PostComment,
+    SoulShard,
+)
 from .schemas import PostCreateIn, PostUpdateIn
 
 ALLOWED_POLL_DURATIONS = {"1 day", "3 days", "7 days"}
@@ -79,10 +88,12 @@ def create_post(author, data: PostCreateIn) -> Post:
             poll_duration=poll_duration,
         )
         if cleaned_poll_options:
-            PollOption.objects.bulk_create([
-                PollOption(post=post, text=text, order=idx)
-                for idx, text in enumerate(cleaned_poll_options)
-            ])
+            PollOption.objects.bulk_create(
+                [
+                    PollOption(post=post, text=text, order=idx)
+                    for idx, text in enumerate(cleaned_poll_options)
+                ]
+            )
 
     return post
 
@@ -102,6 +113,7 @@ def _get_redis_client():
         if hasattr(cache, "_cache") and hasattr(cache._cache, "get_client"):
             return cache._cache.get_client()
         from django_redis import get_redis_connection
+
         return get_redis_connection("default")
     except Exception:
         return None
@@ -119,7 +131,9 @@ def toggle_soul_shard(user, public_id: UUID) -> dict:
                 sharded = True
             else:
                 shard.delete()
-                Post.objects.filter(pk=post.pk, likes_count__gt=0).update(likes_count=F("likes_count") - 1)
+                Post.objects.filter(pk=post.pk, likes_count__gt=0).update(
+                    likes_count=F("likes_count") - 1
+                )
                 sharded = False
             post.refresh_from_db(fields=["likes_count"])
         return {"sharded": sharded, "likes_count": post.likes_count}
@@ -206,7 +220,9 @@ def check_duplicate_comment_content(user_id: int, post_id: int, content: str) ->
     digest = hashlib.sha256(normalized.encode("utf-8")).hexdigest()
     key = f"comment_dup:{user_id}:{post_id}:{digest}"
     if not cache.add(key, 1, timeout=COMMENT_DUP_COOLDOWN_SECONDS):
-        raise HttpError(429, "Duplicate comment detected. Please wait before posting the same comment again.")
+        raise HttpError(
+            429, "Duplicate comment detected. Please wait before posting the same comment again."
+        )
 
 
 def _bump_post_comments_cache_version(post_id: int) -> None:
@@ -243,7 +259,9 @@ def add_comment(
     try:
         with transaction.atomic():
             if idempotency_key is not None:
-                existing = PostComment.objects.filter(author=user, idempotency_key=idempotency_key).first()
+                existing = PostComment.objects.filter(
+                    author=user, idempotency_key=idempotency_key
+                ).first()
                 if existing is not None:
                     return existing
 
@@ -273,7 +291,9 @@ def add_comment(
             Post.objects.filter(pk=post.pk).update(comments_count=F("comments_count") + 1)
     except IntegrityError:
         if idempotency_key is not None:
-            existing = PostComment.objects.filter(author=user, idempotency_key=idempotency_key).first()
+            existing = PostComment.objects.filter(
+                author=user, idempotency_key=idempotency_key
+            ).first()
             if existing is not None:
                 return existing
         raise
@@ -305,125 +325,10 @@ def update_comment(user, comment_id: int, content: str) -> PostComment:
             raise HttpError(403, "Edit window (15 minutes) has expired.")
         raise HttpError(404, "Comment not found.")
 
-    comment = PostComment.objects.select_related("author", "reply_to", "reply_to__author").get(id=comment_id)
-    _bump_post_comments_cache_version(comment.post_id)
-    return comment
-
-    comment = PostComment.objects.select_related("author", "reply_to", "reply_to__author").get(id=comment_id)
-    _bump_post_comments_cache_version(comment.post_id)
-
-
-def toggle_comment_soul_shard(user, comment_id: int) -> dict:
-    """Toggle a user's Soul Shard on a comment using Valkey write-behind (DB fallback if no Redis)."""
-    comment = (
-        PostComment.objects.only("id", "post_id", "is_deleted", "like_count")
-        .filter(id=comment_id, is_deleted=False)
-        .first()
+    comment = PostComment.objects.select_related("author", "reply_to", "reply_to__author").get(
+        id=comment_id
     )
-    if comment is None:
-        raise HttpError(404, "Comment not found.")
-
-    r = _get_redis_client()
-    if r is None:
-        with transaction.atomic():
-            shard, created = CommentSoulShard.objects.get_or_create(comment=comment, user=user)
-            if created:
-                PostComment.objects.filter(pk=comment.id).update(like_count=F("like_count") + 1)
-                sharded = True
-            else:
-                shard.delete()
-                PostComment.objects.filter(pk=comment.id).update(
-                    like_count=Greatest(F("like_count") - 1, 0)
-                )
-                sharded = False
-            likes_count = (
-                PostComment.objects.filter(pk=comment.id).values_list("like_count", flat=True).get()
-            )
-        _bump_post_comments_cache_version(comment.post_id)
-        return {"sharded": sharded, "likes_count": likes_count}
-
-    users_key = f"shards:comment:{comment.id}:users"
-    dirty_key = "shards:dirty_comments"
-
-    if not r.exists(users_key):
-        existing_ids = list(
-            CommentSoulShard.objects.filter(comment_id=comment.id).values_list("user_id", flat=True)
-        )
-        if existing_ids:
-            r.sadd(users_key, *[str(uid) for uid in existing_ids])
-
-    uid_str = str(user.id)
-    if r.sismember(users_key, uid_str):
-        r.srem(users_key, uid_str)
-        sharded = False
-    else:
-        r.sadd(users_key, uid_str)
-        sharded = True
-
-    r.sadd(dirty_key, str(comment.id))
-    likes_count = r.scard(users_key)
     _bump_post_comments_cache_version(comment.post_id)
-    return {"sharded": sharded, "likes_count": likes_count}
-
-
-def record_post_view(user, public_id: UUID, ip_address: str = "") -> None:
-    """Record a deduplicated (24h) post view using Valkey write-behind."""
-    post = _get_visible_post_or_404(user, public_id)
-    if user and getattr(user, "is_authenticated", False):
-        viewer_key = f"u:{user.id}"
-    else:
-        ip_hash = hashlib.sha256((ip_address or "anon").encode("utf-8")).hexdigest()[:16]
-        viewer_key = f"ip:{ip_hash}"
-
-    r = _get_redis_client()
-    if r is None:
-        dedup_key = f"view:{post.id}:{viewer_key}"
-        if cache.add(dedup_key, 1, timeout=86400):
-            Post.objects.filter(pk=post.pk).update(views_count=F("views_count") + 1)
-        return
-
-    dedup_key = f"view:{post.id}:{viewer_key}"
-    if r.set(dedup_key, "1", nx=True, ex=86400):
-        r.incr(f"views:post:{post.id}:delta")
-        r.sadd("views:dirty_posts", str(post.id))
-
-
-def update_post(user, public_id: UUID, data: PostUpdateIn) -> Post:
-    """Edit a post's title, caption, or spoiler flag (author-only)."""
-    post = Post.objects.filter(public_id=public_id, author=user).first()
-    if post is None:
-        raise HttpError(404, "Post not found.")
-
-    update_fields: list[str] = []
-    if data.title is not None:
-        title = data.title.strip()
-        if not title or len(title) > 120:
-            raise HttpError(422, "Title must be between 1 and 120 characters.")
-        post.title = title
-        update_fields.append("title")
-
-    if data.caption is not None:
-        caption = data.caption.strip()
-        if len(caption) > 2000:
-            raise HttpError(422, "Caption must be at most 2000 characters.")
-        post.caption = caption
-        update_fields.append("caption")
-
-    if data.is_spoiler is not None:
-        post.is_spoiler = data.is_spoiler
-        update_fields.append("is_spoiler")
-
-    if update_fields:
-        update_fields.append("updated_at")
-        post.save(update_fields=update_fields)
-    return post
-
-
-def delete_post(user, public_id: UUID) -> None:
-    """Delete a post owned by the authenticated user."""
-    deleted, _ = Post.objects.filter(public_id=public_id, author=user).delete()
-    if deleted == 0:
-        raise HttpError(404, "Post not found.")
     return comment
 
 
@@ -453,7 +358,7 @@ def soft_delete_comment(user, comment_id: int) -> None:
 
 
 def toggle_comment_soul_shard(user, comment_id: int) -> dict:
-    """Toggle a user's Soul Shard on a comment using Valkey write-behind (DB fallback if no Redis)."""
+    """Toggle a user's Soul Shard on a comment (Valkey write-behind, DB fallback without Redis)."""
     comment = (
         PostComment.objects.only("id", "post_id", "is_deleted", "like_count")
         .filter(id=comment_id, is_deleted=False)

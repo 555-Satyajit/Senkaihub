@@ -1,5 +1,4 @@
 from datetime import datetime
-from typing import Optional
 from uuid import UUID
 
 from ninja import Schema
@@ -102,7 +101,7 @@ class FeedPostOut(Schema):
     views_count: int = 0
     is_sharded: bool = False
     is_bookmarked: bool = False
-    user_vote_option_id: Optional[int] = None
+    user_vote_option_id: int | None = None
     created_at: datetime
 
 
@@ -112,20 +111,20 @@ class PostDetailOut(FeedPostOut):
 
 class PaginatedFeedOut(Schema):
     items: list[FeedPostOut]
-    next_cursor: Optional[str] = None
+    next_cursor: str | None = None
 
 
 class PostCreateIn(Schema):
     title: str
     caption: str = ""
     category_slug: str
-    clan_name: Optional[str] = None
-    image_url: Optional[str] = None
-    thumbnail_url: Optional[str] = None
+    clan_name: str | None = None
+    image_url: str | None = None
+    thumbnail_url: str | None = None
     blur_data_url: str = ""
     is_spoiler: bool = False
     spoiler_threshold: str = ""
-    poll_options: Optional[list[str]] = None
+    poll_options: list[str] | None = None
     poll_duration: str = "1 day"
 
 
