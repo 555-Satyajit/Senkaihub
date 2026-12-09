@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useState } from "react";
 import Image from "next/image";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -15,6 +15,9 @@ import {
 } from "lucide-react";
 import { PostItem } from "@/features/feed/model/feed-types";
 import { usePostActions } from "@/features/feed/hooks/usePostActions";
+import { usePostView } from "@/features/feed/hooks/usePostView";
+import { pollOptionViews } from "@/features/feed/model/poll";
+import { useDoubleTap } from "@/hooks/use-double-tap";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
@@ -36,20 +39,44 @@ const sparks = [
 
 export function PostDetailContainer({ post }: PostDetailContainerProps) {
   const router = useRouter();
-  const { sharded, shardsCount, isAnimating, toggleShard } = usePostActions(post);
+  const viewRef = usePostView(post.id);
+  const {
+    sharded,
+    shardsCount,
+    isAnimating,
+    isBookmarked,
+    poll,
+    selectedPollOption,
+    isVoting,
+    voteError,
+    toggleShard,
+    toggleBookmark,
+    votePoll,
+  } = usePostActions(post);
   const [isImagePreviewOpen, setIsImagePreviewOpen] = useState(false);
-  const lastTapRef = useRef(0);
+  // One handler for mouse and touch: tap opens the preview, double-tap shards (never both).
+  const handleImageTap = useDoubleTap(
+    () => setIsImagePreviewOpen(true),
+    () => void toggleShard(),
+  );
+  const pollViews = poll ? pollOptionViews(poll, selectedPollOption) : [];
+  const hasVoted = selectedPollOption !== null;
 
-  const handleTouchEnd = () => {
-    const now = Date.now();
-    if (now - lastTapRef.current < 300) {
-      toggleShard();
-      lastTapRef.current = 0;
-    } else {
-      lastTapRef.current = now;
+  const sharePost = async () => {
+    const url =
+      typeof window !== "undefined" ? `${window.location.origin}/post/${post.id}` : `/post/${post.id}`;
+    if (typeof navigator !== "undefined" && navigator.share) {
+      try {
+        await navigator.share({ title: post.title || post.caption || "SenkaiHub Post", url });
+        return;
+      } catch {
+        // User cancelled or share failed; fall back to copy
+      }
+    }
+    if (typeof navigator !== "undefined" && navigator.clipboard) {
+      await navigator.clipboard.writeText(url).catch(() => {});
     }
   };
-  const [selectedPollOption, setSelectedPollOption] = useState<string | null>(null);
 
   return (
     <div className="flex flex-col gap-4">
@@ -70,6 +97,7 @@ export function PostDetailContainer({ post }: PostDetailContainerProps) {
             variant="ghost"
             size="icon"
             aria-label="Share post"
+            onClick={sharePost}
             className="w-8 h-8 rounded-lg text-muted-foreground hover:text-foreground"
           >
             <Share2 className="w-4 h-4" />
@@ -77,10 +105,14 @@ export function PostDetailContainer({ post }: PostDetailContainerProps) {
           <Button
             variant="ghost"
             size="icon"
-            aria-label="Bookmark post"
-            className="w-8 h-8 rounded-lg text-muted-foreground hover:text-foreground"
+            aria-label={isBookmarked ? "Remove bookmark" : "Bookmark post"}
+            aria-pressed={isBookmarked}
+            onClick={() => void toggleBookmark()}
+            className={`w-8 h-8 rounded-lg ${
+              isBookmarked ? "text-primary hover:text-primary/90" : "text-muted-foreground hover:text-foreground"
+            }`}
           >
-            <Bookmark className="w-4 h-4" />
+            <Bookmark className={`w-4 h-4 ${isBookmarked ? "fill-primary" : ""}`} />
           </Button>
         </div>
       </div>
@@ -90,7 +122,7 @@ export function PostDetailContainer({ post }: PostDetailContainerProps) {
         {/* Left / Center Column: Post Content + Comments Stream seamlessly together (NO BOX IN BOX) */}
         <div className="lg:col-span-7 xl:col-span-9 flex flex-col gap-6">
           {/* Post Content */}
-          <div className="flex flex-col gap-3.5 md:gap-4">
+          <div ref={viewRef} className="flex flex-col gap-3.5 md:gap-4">
             {/* 1. Author & Clan Header */}
             <div className="flex items-center justify-between">
               <div className="flex items-center gap-2.5 md:gap-3 min-w-0">
@@ -142,11 +174,11 @@ export function PostDetailContainer({ post }: PostDetailContainerProps) {
 
             {/* 2. Media with Double-Click / Double-Tap Shard Ignition */}
             {post.imageUrl?.trim() && (
-            <div 
-              onClick={() => setIsImagePreviewOpen(true)}
-              onDoubleClick={toggleShard}
-              onTouchEnd={handleTouchEnd}
-              className="relative w-full aspect-square sm:aspect-[4/3] md:h-[460px] xl:h-[520px] rounded-2xl overflow-hidden bg-secondary select-none cursor-pointer group"
+            <button
+              type="button"
+              onClick={handleImageTap}
+              aria-label="Open image preview (double-tap to Soul Shard)"
+              className="relative block w-full aspect-square sm:aspect-[4/3] md:h-[460px] xl:h-[520px] rounded-2xl overflow-hidden bg-secondary select-none cursor-pointer group touch-manipulation focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
             >
               <Image
                 src={post.imageUrl}
@@ -159,15 +191,15 @@ export function PostDetailContainer({ post }: PostDetailContainerProps) {
 
               {/* Double-tap large centered flame animation */}
               {isAnimating && (
-                <div className="absolute inset-0 flex items-center justify-center pointer-events-none z-20" aria-hidden="true">
-                  <div className="animate-shard-pop drop-shadow-[0_0_25px_rgba(255,42,54,0.8)]">
+                <span className="absolute inset-0 flex items-center justify-center pointer-events-none z-20" aria-hidden="true">
+                  <span className="animate-shard-pop drop-shadow-xl drop-shadow-primary/80">
                     <SoulShardIcon filled className="w-24 h-24 text-primary" />
-                  </div>
-                </div>
+                  </span>
+                </span>
               )}
 
               {post.spoilerSafeFor && (
-                <Badge 
+                <Badge
                   variant="outline"
                   className="absolute top-4 left-4 bg-background/80 backdrop-blur-md px-2.5 py-1 rounded-lg flex items-center gap-1.5 border-accent/40 shadow-lg text-[11px] font-bold text-accent pointer-events-none"
                 >
@@ -175,7 +207,7 @@ export function PostDetailContainer({ post }: PostDetailContainerProps) {
                   <span>Safe for {post.spoilerSafeFor}</span>
                 </Badge>
               )}
-            </div>
+            </button>
             )}
 
             {/* Title, Caption, Poll & Hashtags */}
@@ -192,7 +224,7 @@ export function PostDetailContainer({ post }: PostDetailContainerProps) {
                 </p>
               )}
 
-              {post.poll && post.poll.options.length > 0 && (
+              {poll && pollViews.length > 0 && (
                 <div className="flex flex-col gap-2.5 my-1.5 p-3.5 rounded-xl bg-secondary/30 border border-border/60">
                   <div className="flex items-center justify-between text-xs font-semibold text-foreground">
                     <span className="inline-flex items-center gap-1.5 text-primary">
@@ -200,48 +232,46 @@ export function PostDetailContainer({ post }: PostDetailContainerProps) {
                       Poll
                     </span>
                     <span className="text-[11px] font-normal text-muted-foreground">
-                      {post.poll.duration} left
+                      {poll.duration} left
                     </span>
                   </div>
-                  {post.poll.options.map((opt) => {
-                    const totalVotes = post.poll!.totalVotes + (selectedPollOption ? 1 : 0);
-                    const optVotes = opt.votes + (selectedPollOption === opt.id ? 1 : 0);
-                    const pct = totalVotes > 0 ? Math.round((optVotes / totalVotes) * 100) : 0;
-                    const isSelected = selectedPollOption === opt.id;
-
-                    return (
-                      <button
-                        key={opt.id}
-                        type="button"
-                        onClick={() => setSelectedPollOption(opt.id)}
-                        className={`relative overflow-hidden w-full min-h-[40px] px-3.5 py-2 rounded-lg border text-left text-xs md:text-sm font-medium transition-colors cursor-pointer flex items-center justify-between gap-2 ${
-                          isSelected
-                            ? "border-primary/60 text-foreground"
-                            : "border-border/50 text-foreground/90 hover:bg-secondary/50"
-                        }`}
-                      >
-                        {selectedPollOption && (
-                          <span
-                            className={`absolute inset-y-0 left-0 transition-all duration-300 ${
-                              isSelected ? "bg-primary/20" : "bg-secondary/50"
-                            }`}
-                            style={{ width: `${pct}%` }}
-                            aria-hidden="true"
-                          />
-                        )}
-                        <span className="relative z-10 truncate">{opt.text}</span>
-                        {selectedPollOption && (
-                          <span className="relative z-10 text-xs font-semibold tabular-nums text-muted-foreground shrink-0">
-                            {pct}%
-                          </span>
-                        )}
-                      </button>
-                    );
-                  })}
+                  {pollViews.map((opt) => (
+                    <button
+                      key={opt.id}
+                      type="button"
+                      disabled={hasVoted || isVoting}
+                      aria-pressed={opt.isSelected}
+                      onClick={() => void votePoll(opt.id)}
+                      className={`relative overflow-hidden w-full min-h-[40px] px-3.5 py-2 rounded-lg border text-left text-xs md:text-sm font-medium transition-colors cursor-pointer disabled:cursor-default flex items-center justify-between gap-2 ${
+                        opt.isSelected
+                          ? "border-primary/60 text-foreground"
+                          : "border-border/50 text-foreground/90 hover:bg-secondary/50"
+                      }`}
+                    >
+                      {hasVoted && (
+                        <span
+                          className={`absolute inset-y-0 left-0 transition-all duration-300 ${
+                            opt.isSelected ? "bg-primary/20" : "bg-secondary/50"
+                          }`}
+                          style={{ width: `${opt.percent}%` }}
+                          aria-hidden="true"
+                        />
+                      )}
+                      <span className="relative z-10 truncate">{opt.text}</span>
+                      {hasVoted && (
+                        <span className="relative z-10 text-xs font-semibold tabular-nums text-muted-foreground shrink-0">
+                          {opt.percent}%
+                        </span>
+                      )}
+                    </button>
+                  ))}
+                  {voteError && (
+                    <p role="alert" className="text-[11px] text-destructive px-0.5">
+                      {voteError}
+                    </p>
+                  )}
                   <div className="flex items-center justify-between text-[11px] text-muted-foreground pt-0.5 px-0.5">
-                    <span>
-                      {(post.poll.totalVotes + (selectedPollOption ? 1 : 0)).toLocaleString()} votes
-                    </span>
+                    <span>{isVoting ? "Recording vote…" : `${poll.totalVotes.toLocaleString()} votes`}</span>
                   </div>
                 </div>
               )}
@@ -278,7 +308,7 @@ export function PostDetailContainer({ post }: PostDetailContainerProps) {
                       <SoulShardIcon 
                         filled={sharded} 
                         className={`w-4 h-4 ${
-                          sharded ? "text-primary filter drop-shadow-[0_0_8px_rgba(255,42,54,0.5)]" : "text-muted-foreground group-hover:text-primary"
+                          sharded ? "text-primary filter drop-shadow-md drop-shadow-primary/50" : "text-muted-foreground group-hover:text-primary"
                         }`} 
                       />
                     </div>
@@ -308,26 +338,7 @@ export function PostDetailContainer({ post }: PostDetailContainerProps) {
                   <Button
                     variant="ghost"
                     size="sm"
-                    onClick={async () => {
-                      const url =
-                        typeof window !== "undefined"
-                          ? `${window.location.origin}/post/${post.id}`
-                          : `/post/${post.id}`;
-                      if (typeof navigator !== "undefined" && navigator.share) {
-                        try {
-                          await navigator.share({
-                            title: post.title || post.caption || "SenkaiHub Post",
-                            url,
-                          });
-                          return;
-                        } catch {
-                          // User cancelled or share failed; fall back to copy
-                        }
-                      }
-                      if (typeof navigator !== "undefined" && navigator.clipboard) {
-                        await navigator.clipboard.writeText(url).catch(() => {});
-                      }
-                    }}
+                    onClick={sharePost}
                     className="h-9 px-3 rounded-xl flex items-center gap-1.5 text-xs font-semibold text-foreground hover:bg-secondary/60 transition-colors cursor-pointer"
                   >
                     <Send className="w-4 h-4" />

@@ -1,10 +1,4 @@
-const API_BASE = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000";
-
-function getCookie(name: string): string {
-  if (typeof document === "undefined") return "";
-  const match = document.cookie.match(new RegExp(`(^| )${name}=([^;]+)`));
-  return match ? decodeURIComponent(match[2]) : "";
-}
+import { API_BASE_URL as API_BASE, csrfHeaders } from "@/lib/api/client";
 
 export interface ApiReplyToPreview {
   id: number;
@@ -54,19 +48,15 @@ export async function fetchPostComments(
 export async function createPostComment(
   postId: string,
   content: string,
-  replyToId?: number | null,
+  replyToId: number | null | undefined,
+  idempotencyKey: string,
 ): Promise<ApiThreadComment> {
-  const idempotencyKey =
-    typeof crypto !== "undefined" && crypto.randomUUID
-      ? crypto.randomUUID()
-      : `${Date.now()}-${Math.random().toString(36).slice(2)}`;
-
   const res = await fetch(`${API_BASE}/api/posts/${postId}/comments`, {
     method: "POST",
     credentials: "include",
     headers: {
       "Content-Type": "application/json",
-      "X-CSRFToken": getCookie("csrftoken"),
+      ...(await csrfHeaders()),
       "Idempotency-Key": idempotencyKey,
     },
     body: JSON.stringify({
@@ -90,7 +80,7 @@ export async function updatePostComment(
     credentials: "include",
     headers: {
       "Content-Type": "application/json",
-      "X-CSRFToken": getCookie("csrftoken"),
+      ...(await csrfHeaders()),
     },
     body: JSON.stringify({ content }),
   });
@@ -105,9 +95,7 @@ export async function deletePostComment(commentId: number): Promise<void> {
   const res = await fetch(`${API_BASE}/api/posts/comments/${commentId}`, {
     method: "DELETE",
     credentials: "include",
-    headers: {
-      "X-CSRFToken": getCookie("csrftoken"),
-    },
+    headers: await csrfHeaders(),
   });
   if (!res.ok) {
     const err = await res.json().catch(() => ({}));
@@ -121,9 +109,7 @@ export async function toggleCommentShard(
   const res = await fetch(`${API_BASE}/api/posts/comments/${commentId}/shard`, {
     method: "POST",
     credentials: "include",
-    headers: {
-      "X-CSRFToken": getCookie("csrftoken"),
-    },
+    headers: await csrfHeaders(),
   });
   if (!res.ok) {
     const err = await res.json().catch(() => ({}));

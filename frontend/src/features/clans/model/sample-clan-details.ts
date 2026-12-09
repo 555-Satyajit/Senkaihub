@@ -373,3 +373,16 @@ export const sampleClanDetails: Record<string, ClanDetail> = {
     ],
   },
 };
+
+/**
+ * Detail for a known sample clan id, or undefined (the route then 404s).
+ * Only clan-1 has full detail data; other sample clans reuse it as a template with their own
+ * name, banner, crest and stats until the clans API exists.
+ */
+export function getSampleClanDetail(id: string): ClanDetail | undefined {
+  const full = sampleClanDetails[id];
+  if (full) return full;
+  const base = sampleClans.find((c) => c.id === id);
+  if (!base) return undefined;
+  return { ...sampleClanDetails["clan-1"], ...base };
+}

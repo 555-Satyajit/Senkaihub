@@ -52,11 +52,12 @@ export interface PostItem {
   clanPointsEarned: number;
   timeAgo: string;
   viewsCount: string;
-  topLikedBy: {
+  /** Only set when the API provides real data; never synthesise it from the author. */
+  topLikedBy?: {
     username: string;
     avatar: string;
   };
-  otherLikesCount: number;
+  otherLikesCount?: number;
   pinnedComment?: {
     user: string;
     text: string;

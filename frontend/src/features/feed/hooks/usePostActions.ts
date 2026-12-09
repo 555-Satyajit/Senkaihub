@@ -1,25 +1,50 @@
 "use client";
 
-import { useState, useCallback } from "react";
-import { useQueryClient } from "@tanstack/react-query";
-import { PostItem } from "../model/feed-types";
-import { deletePost, togglePostShard, updatePost, votePostPoll } from "../api/feed-api";
+import { useState, useCallback, useEffect, useRef } from "react";
+import { PostItem, PostPoll } from "../model/feed-types";
+import { applyPollVoteResult } from "../model/poll";
+import {
+  deletePost,
+  togglePostBookmark,
+  togglePostShard,
+  updatePost,
+  votePostPoll,
+} from "../api/feed-api";
 
-type FeedCache = { items: PostItem[] };
+export interface PostActionCallbacks {
+  /** Called with the saved post after an edit, so lists holding the post can update it. */
+  onUpdated?: (post: PostItem) => void;
+  /** Called after a successful delete, so lists can drop the post. */
+  onRemoved?: (postId: string) => void;
+}
 
-export function usePostActions(post: PostItem) {
-  const queryClient = useQueryClient();
+export function usePostActions(post: PostItem, callbacks: PostActionCallbacks = {}) {
+  const { onUpdated, onRemoved } = callbacks;
 
   const [sharded, setSharded] = useState(Boolean(post.isSharded));
   const [shardsCount, setShardsCount] = useState(post.likesCount);
   const [isBookmarked, setIsBookmarked] = useState(Boolean(post.isBookmarked));
+  const [poll, setPoll] = useState<PostPoll | undefined>(post.poll);
   const [selectedPollOption, setSelectedPollOption] = useState<string | null>(
     post.userVoteOptionId ? String(post.userVoteOptionId) : null,
   );
+  const [isVoting, setIsVoting] = useState(false);
+  const [voteError, setVoteError] = useState<string | null>(null);
   const [title, setTitle] = useState(post.title || "");
   const [caption, setCaption] = useState(post.caption || "");
   const [isDeleted, setIsDeleted] = useState(false);
   const [isAnimating, setIsAnimating] = useState(false);
+
+  const shardInFlight = useRef(false);
+  const bookmarkInFlight = useRef(false);
+  const animationTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(
+    () => () => {
+      if (animationTimer.current) clearTimeout(animationTimer.current);
+    },
+    [],
+  );
 
   // Re-sync local state when the server copy of the post changes (adjust-state-on-prop-change).
   const syncKey = [
@@ -28,6 +53,7 @@ export function usePostActions(post: PostItem) {
     post.likesCount,
     post.isBookmarked,
     post.userVoteOptionId,
+    post.poll?.totalVotes,
     post.title,
     post.caption,
   ].join("|");
@@ -37,69 +63,72 @@ export function usePostActions(post: PostItem) {
     setSharded(Boolean(post.isSharded));
     setShardsCount(post.likesCount);
     setIsBookmarked(Boolean(post.isBookmarked));
+    setPoll(post.poll);
     setSelectedPollOption(post.userVoteOptionId ? String(post.userVoteOptionId) : null);
     setTitle(post.title || "");
     setCaption(post.caption || "");
   }
 
-  const syncCache = useCallback(
-    (patch: Partial<PostItem>) => {
-      queryClient.setQueriesData<FeedCache>({ queryKey: ["feed"] }, (old) => {
-        if (!old?.items) return old;
-        return {
-          ...old,
-          items: old.items.map((item: PostItem) =>
-            item.id === post.id ? { ...item, ...patch } : item,
-          ),
-        };
-      });
-    },
-    [queryClient, post.id],
-  );
-
   const toggleShard = useCallback(async () => {
+    if (shardInFlight.current) return;
+    shardInFlight.current = true;
+
     const prevSharded = sharded;
     const prevCount = shardsCount;
     const nextSharded = !prevSharded;
-    const nextCount = nextSharded ? prevCount + 1 : Math.max(0, prevCount - 1);
-
     setSharded(nextSharded);
-    setShardsCount(nextCount);
+    setShardsCount(nextSharded ? prevCount + 1 : Math.max(0, prevCount - 1));
     if (nextSharded) {
       setIsAnimating(true);
-      setTimeout(() => setIsAnimating(false), 600);
+      if (animationTimer.current) clearTimeout(animationTimer.current);
+      animationTimer.current = setTimeout(() => setIsAnimating(false), 600);
     }
 
     try {
       const res = await togglePostShard(post.id);
       setSharded(res.sharded);
       setShardsCount(res.likes_count);
-      syncCache({ isSharded: res.sharded, likesCount: res.likes_count });
     } catch {
       setSharded(prevSharded);
       setShardsCount(prevCount);
+    } finally {
+      shardInFlight.current = false;
     }
-  }, [post.id, sharded, shardsCount, syncCache]);
+  }, [post.id, sharded, shardsCount]);
 
-  const toggleBookmark = useCallback(() => {
-    const next = !isBookmarked;
-    setIsBookmarked(next);
-    syncCache({ isBookmarked: next });
-  }, [isBookmarked, syncCache]);
+  /** Optimistic (low-stakes) with rollback if the server rejects it. */
+  const toggleBookmark = useCallback(async () => {
+    if (bookmarkInFlight.current) return;
+    bookmarkInFlight.current = true;
+    const prev = isBookmarked;
+    setIsBookmarked(!prev);
+    try {
+      const res = await togglePostBookmark(post.id);
+      setIsBookmarked(res.bookmarked);
+    } catch {
+      setIsBookmarked(prev);
+    } finally {
+      bookmarkInFlight.current = false;
+    }
+  }, [post.id, isBookmarked]);
 
+  /** Not optimistic: the server can reject votes, so show a pending state and use its counts. */
   const votePoll = useCallback(
     async (optionId: string) => {
-      if (selectedPollOption !== null) return;
-      const prev = selectedPollOption;
-      setSelectedPollOption(optionId);
+      if (!poll || selectedPollOption !== null || isVoting) return;
+      setIsVoting(true);
+      setVoteError(null);
       try {
-        await votePostPoll(post.id, Number(optionId));
-        syncCache({ userVoteOptionId: Number(optionId) });
-      } catch {
-        setSelectedPollOption(prev);
+        const res = await votePostPoll(post.id, Number(optionId));
+        setPoll((current) => (current ? applyPollVoteResult(current, res) : current));
+        setSelectedPollOption(String(res.option_id));
+      } catch (err) {
+        setVoteError(err instanceof Error && err.message ? err.message : "Could not record your vote.");
+      } finally {
+        setIsVoting(false);
       }
     },
-    [post.id, selectedPollOption, syncCache],
+    [post.id, poll, selectedPollOption, isVoting],
   );
 
   const editPost = useCallback(
@@ -107,33 +136,31 @@ export function usePostActions(post: PostItem) {
       const updated = await updatePost(post.id, data);
       setTitle(updated.title);
       setCaption(updated.caption);
-      syncCache({
+      onUpdated?.({
+        ...post,
         title: updated.title,
         caption: updated.caption,
         spoilerSafeFor: updated.is_spoiler ? updated.spoiler_threshold || "Spoiler" : undefined,
       });
       return updated;
     },
-    [post.id, syncCache],
+    [post, onUpdated],
   );
 
   const removePost = useCallback(async () => {
     await deletePost(post.id);
     setIsDeleted(true);
-    queryClient.setQueriesData<FeedCache>({ queryKey: ["feed"] }, (old) => {
-      if (!old?.items) return old;
-      return {
-        ...old,
-        items: old.items.filter((item) => item.id !== post.id),
-      };
-    });
-  }, [post.id, queryClient]);
+    onRemoved?.(post.id);
+  }, [post.id, onRemoved]);
 
   return {
     sharded,
     shardsCount,
     isBookmarked,
+    poll,
     selectedPollOption,
+    isVoting,
+    voteError,
     title,
     caption,
     isDeleted,

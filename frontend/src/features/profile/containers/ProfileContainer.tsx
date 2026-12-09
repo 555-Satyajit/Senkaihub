@@ -1,12 +1,11 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { useIsHydrated } from "@/hooks/use-is-hydrated";
 import { useCurrentUser } from "@/features/auth";
 import { useBannerUpload } from "@/features/media";
-import { PostItem } from "@/features/feed/model/feed-types";
-import { fetchFeedPosts } from "@/features/feed/api/feed-api";
+import { Button } from "@/components/ui/button";
 import { ProfileHeaderCard } from "../components/ProfileHeaderCard";
 import { ProfileLevelProgress } from "../components/ProfileLevelProgress";
 import { ProfileShowcaseTabs } from "../components/ProfileShowcaseTabs";
@@ -14,6 +13,7 @@ import { EditProfileDialog } from "../components/EditProfileDialog";
 import { ProfilePageSkeleton } from "../components/ProfilePageSkeleton";
 import { ProfileStatusMessage } from "../components/ProfileStatusMessage";
 import { useProfile, useUpdateProfile, useFollowUser, useUnfollowUser } from "../hooks/use-profile";
+import { useUserPosts } from "../hooks/use-user-posts";
 import {
   editProfileDefaults,
   toProfileUpdate,
@@ -47,20 +47,8 @@ export function ProfileContainer({ username }: ProfileContainerProps) {
   const [followWarning, setFollowWarning] = useState<string | null>(null);
   const [isEditDialogOpen, setIsEditDialogOpen] = useState(false);
   const bannerUpload = useBannerUpload();
-  const [userPosts, setUserPosts] = useState<PostItem[]>([]);
-
-  useEffect(() => {
-    if (!target) return;
-    let active = true;
-    fetchFeedPosts(null, target)
-      .then((res) => {
-        if (active) setUserPosts(res.items);
-      })
-      .catch(() => {});
-    return () => {
-      active = false;
-    };
-  }, [target]);
+  const userPostsQuery = useUserPosts(target);
+  const userPosts = userPostsQuery.data?.items ?? [];
 
   const handleEditDialogChange = (open: boolean) => {
     // Each edit starts without a leftover upload; an unsaved one is cleaned up server-side.
@@ -138,6 +126,15 @@ export function ProfileContainer({ username }: ProfileContainerProps) {
           nextLevel={profile.nextLevel}
           progress={profile.levelProgress}
         />
+      )}
+
+      {userPostsQuery.isError && (
+        <div role="alert" className="flex items-center justify-between gap-3 rounded-lg border border-border bg-card px-4 py-3">
+          <p className="text-xs text-muted-foreground">Couldn&apos;t load posts.</p>
+          <Button variant="outline" size="sm" onClick={() => void userPostsQuery.refetch()}>
+            Try again
+          </Button>
+        </div>
       )}
 
       <ProfileShowcaseTabs

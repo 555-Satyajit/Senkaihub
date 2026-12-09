@@ -14,7 +14,8 @@ interface CommentInputBarProps {
     reference: CommentReplyReference;
   } | null;
   onCancelReply?: () => void;
-  onSubmitComment: (payload: CreateCommentPayload) => void;
+  /** Rejecting keeps the typed text in the box and shows the error. */
+  onSubmitComment: (payload: CreateCommentPayload) => Promise<void>;
   isInlineReply?: boolean;
   placeholder?: string;
   initialContent?: string;
@@ -33,6 +34,8 @@ export function CommentInputBar({
   const [content, setContent] = useState(initialContent);
   const [isFocused, setIsFocused] = useState(false);
   const [isSpoiler, setIsSpoiler] = useState(false);
+  const [isSubmitting, setIsSubmitting] = useState(false);
+  const [submitError, setSubmitError] = useState<string | null>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
 
   // Auto resize without default browser scrollbar
@@ -59,16 +62,26 @@ export function CommentInputBar({
     }
   };
 
-  const handleSubmit = () => {
-    if (!content.trim()) return;
+  const handleSubmit = async () => {
+    if (!content.trim() || isSubmitting) return;
 
-    onSubmitComment({
-      postId,
-      content: content.trim(),
-      parentId: activeReply?.parentCommentId || null,
-      replyTo: activeReply?.reference || null,
-      isSpoiler,
-    });
+    setIsSubmitting(true);
+    setSubmitError(null);
+    try {
+      await onSubmitComment({
+        postId,
+        content: content.trim(),
+        parentId: activeReply?.parentCommentId || null,
+        replyTo: activeReply?.reference || null,
+        isSpoiler,
+      });
+    } catch (err) {
+      // Keep the draft so the user can retry; the hook reuses its idempotency key.
+      setSubmitError(err instanceof Error && err.message ? err.message : "Could not post your comment.");
+      return;
+    } finally {
+      setIsSubmitting(false);
+    }
 
     setContent("");
     setIsFocused(false);
@@ -105,6 +118,7 @@ export function CommentInputBar({
             onFocus={() => setIsFocused(true)}
             rows={1}
             placeholder={placeholder}
+            aria-label={placeholder}
             className="w-full bg-transparent border-0 text-foreground text-xs sm:text-sm placeholder:text-muted-foreground focus:outline-none pb-1.5 resize-none leading-relaxed overflow-hidden block scrollbar-none"
             style={{
               scrollbarWidth: "none",
@@ -122,6 +136,12 @@ export function CommentInputBar({
             }`}
           />
         </div>
+
+        {submitError && (
+          <p role="alert" className="pt-1.5 text-[11px] text-destructive">
+            {submitError}
+          </p>
+        )}
 
         {/* YouTube Action Buttons Row (Only when focused or non-empty) */}
         {showActions && (
@@ -164,7 +184,7 @@ export function CommentInputBar({
               <Button
                 size="sm"
                 onClick={handleSubmit}
-                disabled={!content.trim()}
+                disabled={!content.trim() || isSubmitting}
                 className="rounded-full text-xs font-semibold px-4 h-8 bg-primary text-primary-foreground hover:brightness-110 disabled:opacity-40 disabled:hover:brightness-100 transition-all"
               >
                 {isInlineReply ? "Reply" : "Comment"}

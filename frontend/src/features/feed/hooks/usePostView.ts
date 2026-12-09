@@ -3,38 +3,49 @@
 import { useEffect, useRef } from "react";
 import { recordPostView } from "../api/feed-api";
 
-export function usePostView(postId: string) {
+const MIN_VISIBLE_RATIO = 0.5;
+const DWELL_MS = 1000;
+
+/**
+ * Records one view once the post has been at least half visible for a second.
+ * Pass `null` to disable tracking (e.g. preview/sample posts).
+ */
+export function usePostView(postId: string | null) {
   const ref = useRef<HTMLDivElement | null>(null);
-  const trackedRef = useRef(false);
 
   useEffect(() => {
-    trackedRef.current = false;
     const el = ref.current;
     if (!el || !postId || typeof IntersectionObserver === "undefined") return;
 
+    let tracked = false;
     let timer: ReturnType<typeof setTimeout> | null = null;
+    const clearTimer = () => {
+      if (timer) clearTimeout(timer);
+      timer = null;
+    };
+
     const observer = new IntersectionObserver(
-      (entries) => {
-        const entry = entries[0];
-        if (entry?.isIntersecting && !trackedRef.current) {
+      ([entry]) => {
+        if (tracked || !entry) return;
+        if (entry.intersectionRatio >= MIN_VISIBLE_RATIO) {
+          if (timer) return; // already counting down; don't stack timers
           timer = setTimeout(() => {
-            if (!trackedRef.current) {
-              trackedRef.current = true;
-              recordPostView(postId);
-            }
-          }, 1000);
-        } else if (timer) {
-          clearTimeout(timer);
-          timer = null;
+            timer = null;
+            tracked = true;
+            observer.disconnect();
+            void recordPostView(postId);
+          }, DWELL_MS);
+        } else {
+          clearTimer();
         }
       },
-      { threshold: 0.5 },
+      { threshold: [0, MIN_VISIBLE_RATIO, 1] },
     );
 
     observer.observe(el);
     return () => {
       observer.disconnect();
-      if (timer) clearTimeout(timer);
+      clearTimer();
     };
   }, [postId]);
 

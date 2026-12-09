@@ -1,9 +1,17 @@
 "use client";
 
-import { useState, useCallback, useEffect } from "react";
+import { useState, useCallback, useEffect, useRef } from "react";
+import { newIdempotencyKey } from "@/lib/idempotency";
 import { CommentItem, CommentReplyReference, CreateCommentPayload } from "../model/comment-types";
 import {
-  ApiThreadComment,
+  DELETED_COMMENT_TEXT,
+  countComments,
+  groupCommentsIntoThreads,
+  mapApiComment,
+  mergeComments,
+  updateCommentInTree,
+} from "../model/comment-thread";
+import {
   createPostComment,
   deletePostComment,
   fetchPostComments,
@@ -11,67 +19,10 @@ import {
   updatePostComment,
 } from "../api/comment-api";
 
-function formatTimeAgo(iso: string): string {
-  const diffSec = Math.max(0, Math.floor((Date.now() - new Date(iso).getTime()) / 1000));
-  if (diffSec < 60) return "Just now";
-  const mins = Math.floor(diffSec / 60);
-  if (mins < 60) return `${mins}m ago`;
-  const hrs = Math.floor(mins / 60);
-  if (hrs < 24) return `${hrs}h ago`;
-  const days = Math.floor(hrs / 24);
-  return `${days}d ago`;
-}
+const PAGE_SIZE = 20;
 
-function mapApiComment(postId: string, c: ApiThreadComment): CommentItem {
-  return {
-    id: String(c.id),
-    postId,
-    author: {
-      name: c.author.display_name || c.author.username,
-      username: c.author.username,
-      avatar: c.author.avatar_url || "",
-      clan: "",
-    },
-    content: c.is_deleted ? "[Comment deleted]" : c.content,
-    createdAt: c.created_at,
-    timeAgo: formatTimeAgo(c.created_at),
-    shardsCount: c.like_count,
-    userVote: c.is_sharded ? "up" : null,
-    replyTo: c.reply_to
-      ? {
-          id: String(c.reply_to.id),
-          authorUsername: c.reply_to.author_username,
-          snippet: c.reply_to.is_deleted ? "[Comment deleted]" : c.reply_to.content,
-        }
-      : undefined,
-    parentId: c.reply_to ? String(c.reply_to.id) : null,
-    replies: [],
-  };
-}
-
-function groupCommentsIntoThreads(flat: CommentItem[]): CommentItem[] {
-  const byId = new Map<string, CommentItem>();
-  const cloned = flat.map((c) => {
-    const copy: CommentItem = { ...c, replies: [] };
-    byId.set(copy.id, copy);
-    return copy;
-  });
-
-  const roots: CommentItem[] = [];
-  for (const item of cloned) {
-    if (!item.parentId || !byId.has(item.parentId)) {
-      roots.push(item);
-      continue;
-    }
-    let root = byId.get(item.parentId)!;
-    const seen = new Set<string>([item.id]);
-    while (root.parentId && byId.has(root.parentId) && !seen.has(root.parentId)) {
-      seen.add(root.id);
-      root = byId.get(root.parentId)!;
-    }
-    root.replies!.push(item);
-  }
-  return roots;
+function errorMessage(err: unknown, fallback: string): string {
+  return err instanceof Error && err.message ? err.message : fallback;
 }
 
 export function useCommentThread(postId: string) {
@@ -79,11 +30,18 @@ export function useCommentThread(postId: string) {
   const [nextCursor, setNextCursor] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState(Boolean(postId));
   const [error, setError] = useState<string | null>(null);
+  const [isLoadingMore, setIsLoadingMore] = useState(false);
+  const [loadMoreError, setLoadMoreError] = useState<string | null>(null);
+  const [reloadCount, setReloadCount] = useState(0);
 
   const [activeReply, setActiveReply] = useState<{
     parentCommentId: string;
     reference: CommentReplyReference;
   } | null>(null);
+
+  // One idempotency key per comment draft, reused if that same draft is re-submitted.
+  const pendingDraft = useRef<{ signature: string; key: string } | null>(null);
+  const votesInFlight = useRef(new Set<string>());
 
   // Reset when switching posts (adjust-state-on-prop-change); the effect below refetches.
   const [threadPostId, setThreadPostId] = useState(postId);
@@ -93,13 +51,14 @@ export function useCommentThread(postId: string) {
     setNextCursor(null);
     setIsLoading(Boolean(postId));
     setError(null);
+    setLoadMoreError(null);
   }
 
   useEffect(() => {
     if (!postId) return;
     let cancelled = false;
 
-    fetchPostComments(postId, null, 20)
+    fetchPostComments(postId, null, PAGE_SIZE)
       .then((page) => {
         if (cancelled) return;
         setComments(groupCommentsIntoThreads(page.items.map((c) => mapApiComment(postId, c))));
@@ -107,7 +66,7 @@ export function useCommentThread(postId: string) {
       })
       .catch((err) => {
         if (cancelled) return;
-        setError(err instanceof Error ? err.message : "Failed to load comments");
+        setError(errorMessage(err, "Failed to load comments"));
       })
       .finally(() => {
         if (!cancelled) setIsLoading(false);
@@ -116,21 +75,28 @@ export function useCommentThread(postId: string) {
     return () => {
       cancelled = true;
     };
-  }, [postId]);
+  }, [postId, reloadCount]);
+
+  const retry = useCallback(() => {
+    setIsLoading(true);
+    setError(null);
+    setReloadCount((n) => n + 1);
+  }, []);
 
   const loadMore = useCallback(async () => {
-    if (!nextCursor || isLoading) return;
-    setIsLoading(true);
+    if (!nextCursor || isLoading || isLoadingMore) return;
+    setIsLoadingMore(true);
+    setLoadMoreError(null);
     try {
-      const page = await fetchPostComments(postId, nextCursor, 20);
-      setComments((prev) => [...prev, ...page.items.map((c) => mapApiComment(postId, c))]);
+      const page = await fetchPostComments(postId, nextCursor, PAGE_SIZE);
+      setComments((prev) => mergeComments(prev, page.items.map((c) => mapApiComment(postId, c))));
       setNextCursor(page.next_cursor);
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Failed to load more comments");
+      setLoadMoreError(errorMessage(err, "Failed to load more comments"));
     } finally {
-      setIsLoading(false);
+      setIsLoadingMore(false);
     }
-  }, [postId, nextCursor, isLoading]);
+  }, [postId, nextCursor, isLoading, isLoadingMore]);
 
   const clearActiveReply = useCallback(() => {
     setActiveReply(null);
@@ -141,17 +107,13 @@ export function useCommentThread(postId: string) {
   }, []);
 
   const handleVote = useCallback(async (commentId: string, _direction: "up" | "down") => {
-    const updateNode = (
-      list: CommentItem[],
-      updater: (item: CommentItem) => CommentItem,
-    ): CommentItem[] =>
-      list.map((item) => ({
-        ...(item.id === commentId ? updater(item) : item),
-        replies: item.replies ? updateNode(item.replies, updater) : [],
-      }));
+    if (votesInFlight.current.has(commentId)) return;
+    votesInFlight.current.add(commentId);
 
+    const snapshot: { value: Pick<CommentItem, "userVote" | "shardsCount"> | null } = { value: null };
     setComments((prev) =>
-      updateNode(prev, (item) => {
+      updateCommentInTree(prev, commentId, (item) => {
+        snapshot.value = { userVote: item.userVote, shardsCount: item.shardsCount };
         const nextUp = item.userVote !== "up";
         return {
           ...item,
@@ -164,63 +126,60 @@ export function useCommentThread(postId: string) {
     try {
       const res = await toggleCommentShard(Number(commentId));
       setComments((prev) =>
-        updateNode(prev, (item) => ({
+        updateCommentInTree(prev, commentId, (item) => ({
           ...item,
           userVote: res.sharded ? "up" : null,
           shardsCount: res.likes_count,
         })),
       );
     } catch {
-      setComments((prev) =>
-        updateNode(prev, (item) => {
-          const revertUp = item.userVote !== "up";
-          return {
-            ...item,
-            userVote: revertUp ? "up" : null,
-            shardsCount: revertUp ? item.shardsCount + 1 : Math.max(0, item.shardsCount - 1),
-          };
-        }),
-      );
+      const restore = snapshot.value;
+      if (restore) {
+        setComments((prev) =>
+          updateCommentInTree(prev, commentId, (item) => ({ ...item, ...restore })),
+        );
+      }
+    } finally {
+      votesInFlight.current.delete(commentId);
     }
   }, []);
 
+  /** Throws on failure so the input can keep the user's text and show the error. */
   const addComment = useCallback(
     async (payload: CreateCommentPayload) => {
       const replyToId = payload.replyTo?.id ? Number(payload.replyTo.id) : null;
-      const created = await createPostComment(postId, payload.content, replyToId);
-      const mapped = mapApiComment(postId, created);
-      setComments((prev) => {
-        if (!mapped.parentId) return [...prev, mapped];
-        const flat: CommentItem[] = [];
-        for (const root of prev) {
-          flat.push({ ...root, replies: [] });
-          if (root.replies) flat.push(...root.replies);
-        }
-        flat.push(mapped);
-        return groupCommentsIntoThreads(flat);
-      });
+      const signature = `${replyToId ?? ""}|${payload.content}`;
+      if (pendingDraft.current?.signature !== signature) {
+        pendingDraft.current = { signature, key: newIdempotencyKey() };
+      }
+      const created = await createPostComment(
+        postId,
+        payload.content,
+        replyToId,
+        pendingDraft.current.key,
+      );
+      pendingDraft.current = null;
+      setComments((prev) => mergeComments(prev, [mapApiComment(postId, created)]));
       setActiveReply(null);
     },
     [postId],
   );
 
+  /** Throws on failure (e.g. 403 after the 15-minute edit window). */
   const editComment = useCallback(
     async (commentId: string, newContent: string) => {
-      const updated = await updatePostComment(Number(commentId), newContent);
-      const mapped = mapApiComment(postId, updated);
-      setComments((prev) => prev.map((item) => (item.id === commentId ? mapped : item)));
+      const updated = mapApiComment(postId, await updatePostComment(Number(commentId), newContent));
+      setComments((prev) => updateCommentInTree(prev, commentId, () => updated));
     },
     [postId],
   );
 
+  /** Throws on failure. */
   const deleteComment = useCallback(async (commentId: string) => {
     await deletePostComment(Number(commentId));
-    const markDeleted = (list: CommentItem[]): CommentItem[] =>
-      list.map((item) => ({
-        ...(item.id === commentId ? { ...item, content: "[Comment deleted]" } : item),
-        replies: item.replies ? markDeleted(item.replies) : [],
-      }));
-    setComments((prev) => markDeleted(prev));
+    setComments((prev) =>
+      updateCommentInTree(prev, commentId, (item) => ({ ...item, content: DELETED_COMMENT_TEXT })),
+    );
   }, []);
 
   const togglePinComment = useCallback((commentId: string) => {
@@ -234,6 +193,7 @@ export function useCommentThread(postId: string) {
 
   return {
     comments,
+    loadedCount: countComments(comments),
     activeReply,
     setReplyTarget,
     clearActiveReply,
@@ -243,8 +203,11 @@ export function useCommentThread(postId: string) {
     deleteComment,
     togglePinComment,
     isLoading,
-    hasMore: nextCursor !== null,
-    loadMore,
     error,
+    retry,
+    hasMore: nextCursor !== null,
+    isLoadingMore,
+    loadMoreError,
+    loadMore,
   };
 }
