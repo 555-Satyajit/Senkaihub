@@ -77,8 +77,8 @@ def _encode_webp(img: Image.Image, max_width: int, quality: int = 85) -> bytes:
     "/post-image",
     response={201: PostImageOut, 400: ErrorOut, 401: ErrorOut},
 )
-def upload_post_image(request, file: UploadedFile = File(...)):
-    """Compress an uploaded post image to WebP, generate a 480px thumbnail and LQIP blur, and store in R2."""
+def upload_post_image(request, file: File[UploadedFile]):
+    """Compress a post image to WebP with a 480px thumbnail and LQIP blur, and store in R2."""
     raw = file.read()
     if not raw or len(raw) > MAX_POST_IMAGE_BYTES:
         raise HttpError(400, "Image must be non-empty and under 10 MB.")
@@ -95,7 +95,9 @@ def upload_post_image(request, file: UploadedFile = File(...)):
         lqip.thumbnail((16, 16), Image.Resampling.LANCZOS)
         lqip_buf = io.BytesIO()
         lqip.save(lqip_buf, format="WEBP", quality=60)
-        blur_data_url = f"data:image/webp;base64,{base64.b64encode(lqip_buf.getvalue()).decode('ascii')}"
+        blur_data_url = (
+            f"data:image/webp;base64,{base64.b64encode(lqip_buf.getvalue()).decode('ascii')}"
+        )
     except Exception as exc:
         raise HttpError(400, "Invalid or unsupported image file.") from exc
 

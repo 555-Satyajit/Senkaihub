@@ -1,6 +1,7 @@
 from django.contrib import admin, messages
 from django.core.cache import cache
 from django.core.paginator import Paginator
+from django.db.models import Count, Q, Sum
 from django.http import HttpResponseRedirect
 from django.shortcuts import get_object_or_404
 from django.template.response import TemplateResponse
@@ -49,13 +50,24 @@ class PostAdmin(ModelAdmin):
     )
     list_filter = ("category", "is_spoiler", "created_at")
     search_fields = ("title", "caption", "author__username")
-    readonly_fields = ("public_id", "likes_count", "comments_count", "views_count", "created_at", "updated_at")
+    readonly_fields = (
+        "public_id",
+        "likes_count",
+        "comments_count",
+        "views_count",
+        "created_at",
+        "updated_at",
+    )
     inlines = [PollOptionInline]
 
     def get_urls(self):
         urls = super().get_urls()
         custom = [
-            path("monitoring/", self.admin_site.admin_view(self.monitoring_view), name="posts_monitoring"),
+            path(
+                "monitoring/",
+                self.admin_site.admin_view(self.monitoring_view),
+                name="posts_monitoring",
+            ),
             path(
                 "monitoring/user/<int:user_id>/",
                 self.admin_site.admin_view(self.user_monitoring_view),
@@ -66,7 +78,7 @@ class PostAdmin(ModelAdmin):
 
     def monitoring_view(self, request):
         from django.contrib.auth import get_user_model
-        from django.db.models import Count, Q, Sum
+
         from .services import _get_redis_client
         from .tasks import (
             flush_comment_soul_shards_task,
@@ -80,7 +92,8 @@ class PostAdmin(ModelAdmin):
             p_views = flush_post_views_task()
             self.message_user(
                 request,
-                f"Flushed: {p_shards} post shard sets, {c_shards} comment shard sets, {p_views} post view deltas.",
+                f"Flushed: {p_shards} post shard sets, {c_shards} comment shard sets, "
+                f"{p_views} post view deltas.",
                 level=messages.SUCCESS,
             )
             return HttpResponseRedirect(request.path)
@@ -108,8 +121,12 @@ class PostAdmin(ModelAdmin):
 
         users_qs = users_qs.annotate(
             posts_count=Count("posts", distinct=True),
-            active_comments=Count("post_comments", filter=Q(post_comments__is_deleted=False), distinct=True),
-            deleted_comments=Count("post_comments", filter=Q(post_comments__is_deleted=True), distinct=True),
+            active_comments=Count(
+                "post_comments", filter=Q(post_comments__is_deleted=False), distinct=True
+            ),
+            deleted_comments=Count(
+                "post_comments", filter=Q(post_comments__is_deleted=True), distinct=True
+            ),
             post_shards_received=Sum("posts__likes_count"),
             comment_shards_received=Sum("post_comments__like_count"),
             total_views=Sum("posts__views_count"),
@@ -159,7 +176,14 @@ class PostCommentAdmin(ModelAdmin):
     list_display = ("id", "post", "author", "is_deleted", "like_count", "reply_count", "created_at")
     list_filter = ("is_deleted", "created_at")
     search_fields = ("content", "author__username", "post__title")
-    readonly_fields = ("idempotency_key", "like_count", "reply_count", "created_at", "deleted_at", "edited_at")
+    readonly_fields = (
+        "idempotency_key",
+        "like_count",
+        "reply_count",
+        "created_at",
+        "deleted_at",
+        "edited_at",
+    )
     actions = ["soft_delete_comments", "restore_comments"]
 
     @admin.action(description="Soft-delete selected comments")

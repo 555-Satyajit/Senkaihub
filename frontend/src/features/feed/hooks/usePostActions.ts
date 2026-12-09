@@ -1,9 +1,11 @@
 "use client";
 
-import { useState, useCallback, useEffect } from "react";
+import { useState, useCallback } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { PostItem } from "../model/feed-types";
 import { deletePost, togglePostShard, updatePost, votePostPoll } from "../api/feed-api";
+
+type FeedCache = { items: PostItem[] };
 
 export function usePostActions(post: PostItem) {
   const queryClient = useQueryClient();
@@ -19,18 +21,30 @@ export function usePostActions(post: PostItem) {
   const [isDeleted, setIsDeleted] = useState(false);
   const [isAnimating, setIsAnimating] = useState(false);
 
-  useEffect(() => {
+  // Re-sync local state when the server copy of the post changes (adjust-state-on-prop-change).
+  const syncKey = [
+    post.id,
+    post.isSharded,
+    post.likesCount,
+    post.isBookmarked,
+    post.userVoteOptionId,
+    post.title,
+    post.caption,
+  ].join("|");
+  const [syncedKey, setSyncedKey] = useState(syncKey);
+  if (syncedKey !== syncKey) {
+    setSyncedKey(syncKey);
     setSharded(Boolean(post.isSharded));
     setShardsCount(post.likesCount);
     setIsBookmarked(Boolean(post.isBookmarked));
     setSelectedPollOption(post.userVoteOptionId ? String(post.userVoteOptionId) : null);
     setTitle(post.title || "");
     setCaption(post.caption || "");
-  }, [post.id, post.isSharded, post.likesCount, post.isBookmarked, post.userVoteOptionId, post.title, post.caption]);
+  }
 
   const syncCache = useCallback(
     (patch: Partial<PostItem>) => {
-      queryClient.setQueriesData<any>({ queryKey: ["feed"] }, (old: any) => {
+      queryClient.setQueriesData<FeedCache>({ queryKey: ["feed"] }, (old) => {
         if (!old?.items) return old;
         return {
           ...old,
@@ -106,11 +120,11 @@ export function usePostActions(post: PostItem) {
   const removePost = useCallback(async () => {
     await deletePost(post.id);
     setIsDeleted(true);
-    queryClient.setQueriesData<any>({ queryKey: ["feed"] }, (old: any) => {
+    queryClient.setQueriesData<FeedCache>({ queryKey: ["feed"] }, (old) => {
       if (!old?.items) return old;
       return {
         ...old,
-        items: old.items.filter((item: PostItem) => item.id !== post.id),
+        items: old.items.filter((item) => item.id !== post.id),
       };
     });
   }, [post.id, queryClient]);

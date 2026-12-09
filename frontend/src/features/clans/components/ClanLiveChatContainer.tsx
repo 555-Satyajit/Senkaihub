@@ -18,7 +18,13 @@ interface ClanLiveChatContainerProps {
   onMobileChatOpen?: (isOpen: boolean) => void;
 }
 
+type NewRoomInput = Pick<ClanChatRoom, "name" | "description"> & {
+  topic: string;
+  isPrivate: boolean;
+};
+
 export function ClanLiveChatContainer({
+  clanId,
   initialRooms,
   userRole = "Shadow Monarch (Leader)",
   currentUsername,
@@ -39,7 +45,16 @@ export function ClanLiveChatContainer({
     messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
   }, [activeRoom?.messages.length]);
 
-  const handleRoomCreated = (newRoom: ClanChatRoom) => {
+  const handleRoomCreated = (input: NewRoomInput) => {
+    const newRoom: ClanChatRoom = {
+      ...input,
+      id: `room-${Date.now()}`,
+      clanId,
+      createdByName: resolvedUsername,
+      createdAt: new Date().toISOString(),
+      activeMembersCount: 1,
+      messages: [],
+    };
     setRooms((prev) => [...prev, newRoom]);
     setActiveRoomId(newRoom.id);
     setMobileView("chat");
@@ -53,9 +68,13 @@ export function ClanLiveChatContainer({
 
     const newMsg: ChatMessage = {
       id: `msg-${Date.now()}`,
-      senderName: resolvedUsername,
-      senderAvatar: "",
-      senderRole: userRole,
+      roomId: activeRoom.id,
+      sender: {
+        username: resolvedUsername,
+        name: resolvedUsername,
+        avatar: user?.avatar_url ?? "",
+        role: userRole,
+      },
       content: text,
       timestamp: new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
     };
@@ -101,7 +120,7 @@ export function ClanLiveChatContainer({
               (r) =>
                 !roomSearch.trim() ||
                 r.name.toLowerCase().includes(roomSearch.toLowerCase()) ||
-                r.topic.toLowerCase().includes(roomSearch.toLowerCase()),
+                r.topic?.toLowerCase().includes(roomSearch.toLowerCase()),
             )
             .map((room) => {
               const isActive = room.id === activeRoom?.id;
@@ -170,21 +189,19 @@ export function ClanLiveChatContainer({
               </div>
               <div className="flex items-center gap-1.5 text-xs text-muted-foreground shrink-0">
                 <Users className="w-3.5 h-3.5" />
-                <span>{activeRoom.activeCount} invited</span>
+                <span>{activeRoom.activeMembersCount} invited</span>
               </div>
             </div>
 
             {/* Messages Stream using ChatMessageBubble */}
             <div className="flex-1 overflow-y-auto py-4 px-1 flex flex-col gap-2">
               {activeRoom.messages.map((msg, idx) => {
-                const senderObj = (msg as any).sender;
-                const sender = msg.senderName || senderObj?.name || senderObj?.username || "Member";
-                const senderAvatar = msg.senderAvatar || senderObj?.avatar || "";
-                const senderRole = msg.senderRole || senderObj?.role;
+                const sender = msg.sender.name || msg.sender.username || "Member";
+                const senderAvatar = msg.sender.avatar;
+                const senderRole = msg.sender.role;
                 const prev = idx > 0 ? activeRoom.messages[idx - 1] : null;
-                const prevObj = prev ? (prev as any).sender : null;
                 const prevSender = prev
-                  ? prev.senderName || prevObj?.name || prevObj?.username || "Member"
+                  ? prev.sender.name || prev.sender.username || "Member"
                   : null;
                 const isMe = sender === resolvedUsername;
                 const isGrouped = prevSender === sender;

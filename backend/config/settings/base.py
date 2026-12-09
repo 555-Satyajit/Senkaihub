@@ -3,6 +3,7 @@
 from pathlib import Path
 
 import environ
+from corsheaders.defaults import default_headers
 
 BASE_DIR = Path(__file__).resolve().parent.parent.parent
 
@@ -174,8 +175,6 @@ CELERY_BEAT_SCHEDULE = {
     },
 }
 
-from corsheaders.defaults import default_headers
-
 CORS_ALLOW_HEADERS = [*default_headers, "idempotency-key"]
 
 # Cloudflare R2 (S3-compatible). Empty values keep tests and CI offline; only apps.media.storage
@@ -223,9 +222,21 @@ UNFOLD = {
                 "items": [
                     {"title": "Posts", "icon": "article", "link": "/admin/posts/post/"},
                     {"title": "Post comments", "icon": "chat", "link": "/admin/posts/postcomment/"},
-                    {"title": "Post Categories", "icon": "category", "link": "/admin/posts/postcategory/"},
-                    {"title": "Soul shards", "icon": "local_fire_department", "link": "/admin/posts/soulshard/"},
-                    {"title": "Comment soul shards", "icon": "thumb_up", "link": "/admin/posts/commentsoulshard/"},
+                    {
+                        "title": "Post Categories",
+                        "icon": "category",
+                        "link": "/admin/posts/postcategory/",
+                    },
+                    {
+                        "title": "Soul shards",
+                        "icon": "local_fire_department",
+                        "link": "/admin/posts/soulshard/",
+                    },
+                    {
+                        "title": "Comment soul shards",
+                        "icon": "thumb_up",
+                        "link": "/admin/posts/commentsoulshard/",
+                    },
                 ],
             },
             {
@@ -233,16 +244,32 @@ UNFOLD = {
                 "separator": True,
                 "items": [
                     {"title": "Users", "icon": "person", "link": "/admin/users/user/"},
-                    {"title": "Media uploads", "icon": "image", "link": "/admin/media/mediaupload/"},
+                    {
+                        "title": "Media uploads",
+                        "icon": "image",
+                        "link": "/admin/media/mediaupload/",
+                    },
                 ],
             },
             {
                 "title": "Periodic Tasks",
                 "separator": True,
                 "items": [
-                    {"title": "Periodic tasks", "icon": "schedule", "link": "/admin/django_celery_beat/periodictask/"},
-                    {"title": "Intervals", "icon": "timer", "link": "/admin/django_celery_beat/intervalschedule/"},
-                    {"title": "Crontabs", "icon": "event_repeat", "link": "/admin/django_celery_beat/crontabschedule/"},
+                    {
+                        "title": "Periodic tasks",
+                        "icon": "schedule",
+                        "link": "/admin/django_celery_beat/periodictask/",
+                    },
+                    {
+                        "title": "Intervals",
+                        "icon": "timer",
+                        "link": "/admin/django_celery_beat/intervalschedule/",
+                    },
+                    {
+                        "title": "Crontabs",
+                        "icon": "event_repeat",
+                        "link": "/admin/django_celery_beat/crontabschedule/",
+                    },
                 ],
             },
         ],

@@ -14,7 +14,6 @@ export function useInfiniteFeed() {
 
   useEffect(() => {
     let active = true;
-    setIsLoading(true);
     fetchFeedPosts()
       .then((res) => {
         if (!active) return;
