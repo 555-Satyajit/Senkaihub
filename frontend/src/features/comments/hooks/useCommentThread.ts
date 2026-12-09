@@ -1,31 +1,128 @@
 "use client";
 
-import { useState, useCallback, useSyncExternalStore } from "react";
+import { useState, useCallback, useEffect } from "react";
 import { CommentItem, CommentReplyReference, CreateCommentPayload } from "../model/comment-types";
-import { sampleUserProfile } from "@/features/profile/model/profile-types";
-import { 
-  getCommentsSnapshot, 
-  getCommentsServerSnapshot, 
-  addCommentToStore, 
-  subscribeComments 
-} from "../model/comment-store";
+import {
+  ApiThreadComment,
+  createPostComment,
+  deletePostComment,
+  fetchPostComments,
+  toggleCommentShard,
+  updatePostComment,
+} from "../api/comment-api";
+
+function formatTimeAgo(iso: string): string {
+  const diffSec = Math.max(0, Math.floor((Date.now() - new Date(iso).getTime()) / 1000));
+  if (diffSec < 60) return "Just now";
+  const mins = Math.floor(diffSec / 60);
+  if (mins < 60) return `${mins}m ago`;
+  const hrs = Math.floor(mins / 60);
+  if (hrs < 24) return `${hrs}h ago`;
+  const days = Math.floor(hrs / 24);
+  return `${days}d ago`;
+}
+
+function mapApiComment(postId: string, c: ApiThreadComment): CommentItem {
+  return {
+    id: String(c.id),
+    postId,
+    author: {
+      name: c.author.display_name || c.author.username,
+      username: c.author.username,
+      avatar: c.author.avatar_url || "",
+      clan: "",
+    },
+    content: c.is_deleted ? "[Comment deleted]" : c.content,
+    createdAt: c.created_at,
+    timeAgo: formatTimeAgo(c.created_at),
+    shardsCount: c.like_count,
+    userVote: c.is_sharded ? "up" : null,
+    replyTo: c.reply_to
+      ? {
+          id: String(c.reply_to.id),
+          authorUsername: c.reply_to.author_username,
+          snippet: c.reply_to.is_deleted ? "[Comment deleted]" : c.reply_to.content,
+        }
+      : undefined,
+    parentId: c.reply_to ? String(c.reply_to.id) : null,
+    replies: [],
+  };
+}
+
+function groupCommentsIntoThreads(flat: CommentItem[]): CommentItem[] {
+  const byId = new Map<string, CommentItem>();
+  const cloned = flat.map((c) => {
+    const copy: CommentItem = { ...c, replies: [] };
+    byId.set(copy.id, copy);
+    return copy;
+  });
+
+  const roots: CommentItem[] = [];
+  for (const item of cloned) {
+    if (!item.parentId || !byId.has(item.parentId)) {
+      roots.push(item);
+      continue;
+    }
+    let root = byId.get(item.parentId)!;
+    const seen = new Set<string>([item.id]);
+    while (root.parentId && byId.has(root.parentId) && !seen.has(root.parentId)) {
+      seen.add(root.id);
+      root = byId.get(root.parentId)!;
+    }
+    root.replies!.push(item);
+  }
+  return roots;
+}
 
 export function useCommentThread(postId: string) {
-  const storeComments = useSyncExternalStore(
-    subscribeComments,
-    () => getCommentsSnapshot(postId),
-    getCommentsServerSnapshot
-  );
+  const [comments, setComments] = useState<CommentItem[]>([]);
+  const [nextCursor, setNextCursor] = useState<string | null>(null);
+  const [isLoading, setIsLoading] = useState(false);
+  const [error, setError] = useState<string | null>(null);
 
-  const [localOverrides, setLocalOverrides] = useState<CommentItem[] | null>(null);
-
-  const comments = localOverrides ?? storeComments;
-
-  // Active reply target
   const [activeReply, setActiveReply] = useState<{
     parentCommentId: string;
     reference: CommentReplyReference;
   } | null>(null);
+
+  useEffect(() => {
+    if (!postId) return;
+    let cancelled = false;
+    setIsLoading(true);
+    setError(null);
+
+    fetchPostComments(postId, null, 20)
+      .then((page) => {
+        if (cancelled) return;
+        setComments(groupCommentsIntoThreads(page.items.map((c) => mapApiComment(postId, c))));
+        setNextCursor(page.next_cursor);
+      })
+      .catch((err) => {
+        if (cancelled) return;
+        setError(err instanceof Error ? err.message : "Failed to load comments");
+      })
+      .finally(() => {
+        if (!cancelled) setIsLoading(false);
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [postId]);
+
+  const loadMore = useCallback(async () => {
+    if (!nextCursor || isLoading) return;
+    setIsLoading(true);
+    try {
+      const page = await fetchPostComments(postId, nextCursor, 20);
+      setComments((prev) => [...prev, ...page.items.map((c) => mapApiComment(postId, c))]);
+      setNextCursor(page.next_cursor);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Failed to load more comments");
+    } finally {
+      setIsLoading(false);
+    }
+  }, [postId, nextCursor, isLoading]);
 
   const clearActiveReply = useCallback(() => {
     setActiveReply(null);
@@ -35,150 +132,97 @@ export function useCommentThread(postId: string) {
     setActiveReply({ parentCommentId, reference });
   }, []);
 
-  // Upvote / Downvote (Soul Shards)
-  const handleVote = useCallback((commentId: string, direction: "up" | "down") => {
-    const updateInTree = (list: CommentItem[]): CommentItem[] => {
-      return list.map((item) => {
-        if (item.id === commentId) {
-          const currentVote = item.userVote;
-          let newVote: "up" | "down" | null = direction;
-          let diff = 0;
+  const handleVote = useCallback(async (commentId: string, _direction: "up" | "down") => {
+    const updateNode = (
+      list: CommentItem[],
+      updater: (item: CommentItem) => CommentItem,
+    ): CommentItem[] =>
+      list.map((item) => ({
+        ...(item.id === commentId ? updater(item) : item),
+        replies: item.replies ? updateNode(item.replies, updater) : [],
+      }));
 
-          if (currentVote === direction) {
-            newVote = null;
-            diff = direction === "up" ? -1 : 1;
-          } else if (currentVote === null) {
-            diff = direction === "up" ? 1 : -1;
-          } else {
-            diff = direction === "up" ? 2 : -2;
-          }
+    setComments((prev) =>
+      updateNode(prev, (item) => {
+        const nextUp = item.userVote !== "up";
+        return {
+          ...item,
+          userVote: nextUp ? "up" : null,
+          shardsCount: nextUp ? item.shardsCount + 1 : Math.max(0, item.shardsCount - 1),
+        };
+      }),
+    );
 
+    try {
+      const res = await toggleCommentShard(Number(commentId));
+      setComments((prev) =>
+        updateNode(prev, (item) => ({
+          ...item,
+          userVote: res.sharded ? "up" : null,
+          shardsCount: res.likes_count,
+        })),
+      );
+    } catch {
+      setComments((prev) =>
+        updateNode(prev, (item) => {
+          const revertUp = item.userVote !== "up";
           return {
             ...item,
-            userVote: newVote,
-            shardsCount: item.shardsCount + diff,
+            userVote: revertUp ? "up" : null,
+            shardsCount: revertUp ? item.shardsCount + 1 : Math.max(0, item.shardsCount - 1),
           };
-        }
-
-        if (item.replies && item.replies.length > 0) {
-          return {
-            ...item,
-            replies: updateInTree(item.replies),
-          };
-        }
-
-        return item;
-      });
-    };
-
-    setLocalOverrides((prev) => updateInTree(prev ?? storeComments));
-  }, [storeComments]);
-
-  // Add Comment / Reply
-  const addComment = useCallback((payload: CreateCommentPayload) => {
-    const authorUsername = sampleUserProfile?.handle?.replace(/^@/, "") || "altersky";
-    const authorName = sampleUserProfile?.name || "Altersky";
-    const authorAvatar = sampleUserProfile?.avatar || "https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?w=80&auto=format&fit=crop&q=80";
-    const authorClan = sampleUserProfile?.clanName || "Shadow Monarchs";
-
-    const newComment: CommentItem = {
-      id: `comm-${Date.now()}`,
-      postId: payload.postId,
-      author: {
-        name: authorName,
-        username: authorUsername,
-        avatar: authorAvatar,
-        clan: authorClan,
-        clanBadgeColor: "hsl(var(--primary))",
-      },
-      content: payload.content,
-      createdAt: new Date().toISOString(),
-      timeAgo: "Just now",
-      shardsCount: 1,
-      userVote: "up",
-      parentId: payload.parentId || null,
-      replyTo: payload.replyTo || undefined,
-      isSpoiler: payload.isSpoiler || false,
-      replies: [],
-    };
-
-    if (!payload.parentId) {
-      addCommentToStore(payload.postId, payload);
-    } else {
-      const insertReply = (list: CommentItem[]): CommentItem[] => {
-        return list.map((item) => {
-          if (item.id === payload.parentId) {
-            return {
-              ...item,
-              replies: [...(item.replies || []), newComment],
-            };
-          }
-          if (item.replies && item.replies.length > 0) {
-            return {
-              ...item,
-              replies: insertReply(item.replies),
-            };
-          }
-          return item;
-        });
-      };
-
-      setLocalOverrides((prev) => insertReply(prev ?? storeComments));
+        }),
+      );
     }
+  }, []);
 
-    setActiveReply(null);
-  }, [storeComments]);
-
-  // Edit Comment (for comment author)
-  const editComment = useCallback((commentId: string, newContent: string) => {
-    const updateContent = (list: CommentItem[]): CommentItem[] => {
-      return list.map((item) => {
-        if (item.id === commentId) {
-          return { ...item, content: newContent };
+  const addComment = useCallback(
+    async (payload: CreateCommentPayload) => {
+      const replyToId = payload.replyTo?.id ? Number(payload.replyTo.id) : null;
+      const created = await createPostComment(postId, payload.content, replyToId);
+      const mapped = mapApiComment(postId, created);
+      setComments((prev) => {
+        if (!mapped.parentId) return [...prev, mapped];
+        const flat: CommentItem[] = [];
+        for (const root of prev) {
+          flat.push({ ...root, replies: [] });
+          if (root.replies) flat.push(...root.replies);
         }
-        if (item.replies && item.replies.length > 0) {
-          return { ...item, replies: updateContent(item.replies) };
-        }
-        return item;
+        flat.push(mapped);
+        return groupCommentsIntoThreads(flat);
       });
-    };
+      setActiveReply(null);
+    },
+    [postId],
+  );
 
-    setLocalOverrides((prev) => updateContent(prev ?? storeComments));
-  }, [storeComments]);
+  const editComment = useCallback(
+    async (commentId: string, newContent: string) => {
+      const updated = await updatePostComment(Number(commentId), newContent);
+      const mapped = mapApiComment(postId, updated);
+      setComments((prev) => prev.map((item) => (item.id === commentId ? mapped : item)));
+    },
+    [postId],
+  );
 
-  // Delete / Remove Comment (for comment author OR post owner)
-  const deleteComment = useCallback((commentId: string) => {
-    const removeFromTree = (list: CommentItem[]): CommentItem[] => {
-      return list
-        .filter((item) => item.id !== commentId)
-        .map((item) => {
-          if (item.replies && item.replies.length > 0) {
-            return { ...item, replies: removeFromTree(item.replies) };
-          }
-          return item;
-        });
-    };
+  const deleteComment = useCallback(async (commentId: string) => {
+    await deletePostComment(Number(commentId));
+    const markDeleted = (list: CommentItem[]): CommentItem[] =>
+      list.map((item) => ({
+        ...(item.id === commentId ? { ...item, content: "[Comment deleted]" } : item),
+        replies: item.replies ? markDeleted(item.replies) : [],
+      }));
+    setComments((prev) => markDeleted(prev));
+  }, []);
 
-    setLocalOverrides((prev) => removeFromTree(prev ?? storeComments));
-  }, [storeComments]);
-
-  // Toggle Pin Comment (for post owner)
   const togglePinComment = useCallback((commentId: string) => {
-    const updatePin = (list: CommentItem[]): CommentItem[] => {
-      return list.map((item) => {
-        if (item.id === commentId) {
-          return { ...item, isPinned: !item.isPinned };
-        }
-        // Unpin others if pinning this one at top level
-        if (item.replies && item.replies.length > 0) {
-          return { ...item, replies: updatePin(item.replies) };
-        }
-        return item;
-      });
-    };
-
-    setLocalOverrides((prev) => updatePin(prev ?? storeComments));
-  }, [storeComments]);
+    setComments((prev) =>
+      prev.map((item) => ({
+        ...item,
+        isPinned: item.id === commentId ? !item.isPinned : false,
+      })),
+    );
+  }, []);
 
   return {
     comments,
@@ -190,5 +234,9 @@ export function useCommentThread(postId: string) {
     editComment,
     deleteComment,
     togglePinComment,
+    isLoading,
+    hasMore: nextCursor !== null,
+    loadMore,
+    error,
   };
 }

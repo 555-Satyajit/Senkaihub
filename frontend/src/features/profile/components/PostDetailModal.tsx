@@ -23,6 +23,7 @@ import { Badge } from "@/components/ui/badge";
 import { SoulShardIcon } from "@/components/icons/soul-shard-icon";
 import { CommentThreadContainer } from "@/features/comments";
 import { PostItem } from "@/features/feed/model/feed-types";
+import { usePostActions } from "@/features/feed/hooks/usePostActions";
 
 interface PostDetailModalProps {
   post: PostItem | null;
@@ -31,31 +32,30 @@ interface PostDetailModalProps {
 }
 
 export function PostDetailModal({ post, open, onOpenChange }: PostDetailModalProps) {
-  const [activePostId, setActivePostId] = useState(post?.id);
-  const [sharded, setSharded] = useState(false);
-  const [isBookmarked, setIsBookmarked] = useState(false);
+  const { sharded, shardsCount, isBookmarked, toggleShard, toggleBookmark } = usePostActions(
+    post ?? ({ id: "", likesCount: 0 } as PostItem),
+  );
   const [copiedLink, setCopiedLink] = useState(false);
-
-  // If post changed during render, update state directly during render (React recommended pattern)
-  if (post?.id && post.id !== activePostId) {
-    setActivePostId(post.id);
-    setSharded(false);
-    setIsBookmarked(false);
-    setCopiedLink(false);
-  }
 
   if (!post) return null;
 
-  const shardsCount = post.likesCount + (sharded ? 1 : 0);
-
-  const toggleShard = () => {
-    setSharded((prev) => !prev);
-  };
-
   const handleCopy = async () => {
+    if (typeof window === "undefined") return;
+    const url = `${window.location.origin}/post/${post.id}`;
+    if (typeof navigator !== "undefined" && navigator.share) {
+      try {
+        await navigator.share({
+          title: post.title || post.caption || "SenkaiHub Post",
+          url,
+        });
+        return;
+      } catch {
+        // User cancelled or share failed; fall back to copy
+      }
+    }
     if (typeof navigator !== "undefined" && navigator.clipboard) {
       try {
-        await navigator.clipboard.writeText(`${window.location.origin}/post/${post.id}`);
+        await navigator.clipboard.writeText(url);
         setCopiedLink(true);
         setTimeout(() => setCopiedLink(false), 2000);
       } catch {
@@ -79,14 +79,33 @@ export function PostDetailModal({ post, open, onOpenChange }: PostDetailModalPro
           onDoubleClick={toggleShard}
           className="relative md:col-span-7 xl:col-span-7 bg-background flex items-center justify-center overflow-hidden select-none cursor-pointer h-full min-h-[320px]"
         >
-          <Image
-            src={post.imageUrl}
-            alt={post.caption}
-            fill
-            sizes="(max-width: 768px) 100vw, 60vw"
-            className="object-contain"
-            priority
-          />
+          {post.imageUrl?.trim() ? (
+            <Image
+              src={post.imageUrl}
+              alt={post.title || post.caption || "Post media"}
+              fill
+              placeholder={post.blurDataUrl ? "blur" : "empty"}
+              blurDataURL={post.blurDataUrl || undefined}
+              unoptimized
+              sizes="(max-width: 768px) 100vw, 60vw"
+              className="object-contain"
+              priority
+            />
+          ) : (
+            <div className="flex flex-col items-center justify-center p-6 text-center gap-4 w-full max-w-md">
+              {post.poll && (
+                <span className="text-xs font-semibold uppercase tracking-wider text-primary">
+                  Poll
+                </span>
+              )}
+              <h3 className="text-lg font-bold text-foreground">
+                {post.title || post.caption || "Post"}
+              </h3>
+              {post.caption && post.title && (
+                <p className="text-sm text-muted-foreground">{post.caption}</p>
+              )}
+            </div>
+          )}
 
           {/* Top-Right Category Badge */}
           <Badge className="absolute top-4 right-4 bg-background/80 backdrop-blur-md px-3 py-1 text-xs font-semibold text-foreground border border-border/60">
@@ -148,26 +167,55 @@ export function PostDetailModal({ post, open, onOpenChange }: PostDetailModalPro
           {/* 2. Scrollable Body: Caption + Full Nested Comment Threads */}
           <div className="flex-1 p-4 sm:p-5 overflow-y-auto flex flex-col gap-4 custom-scrollbar">
             {/* Caption Block */}
-            <div className="flex items-start gap-3 pb-3 border-b border-border/30">
-              <Avatar className="w-8 h-8 rounded-full shrink-0 mt-0.5">
-                <AvatarImage src={post.author.avatar} alt={post.author.name} />
-                <AvatarFallback>{post.author.name.slice(0, 2)}</AvatarFallback>
-              </Avatar>
-              <div className="flex flex-col gap-1 min-w-0 flex-1">
-                <p className="text-xs sm:text-[13px] leading-relaxed text-foreground/90 break-words [overflow-wrap:anywhere]">
-                  <span className="font-bold text-foreground mr-1.5">{post.author.username}</span>
-                  {post.caption}
-                </p>
-                <div className="flex flex-wrap gap-1.5 mt-1">
-                  {post.hashtags.map((tag) => (
-                    <span key={tag} className="text-primary text-[11px] font-medium hover:underline cursor-pointer">
-                      {tag}
-                    </span>
-                  ))}
-                </div>
-                <span className="text-[11px] text-muted-foreground mt-0.5">{post.timeAgo}</span>
+            <div className="flex flex-col gap-1 pb-3 border-b border-border/30 min-w-0">
+              <p className="text-xs sm:text-[13px] leading-relaxed text-foreground/90 break-words [overflow-wrap:anywhere]">
+                {post.caption}
+              </p>
+              <div className="flex flex-wrap gap-1.5 mt-1">
+                {post.hashtags.map((tag) => (
+                  <span key={tag} className="text-primary text-[11px] font-medium hover:underline cursor-pointer">
+                    {tag}
+                  </span>
+                ))}
               </div>
+              <span className="text-[11px] text-muted-foreground mt-0.5">{post.timeAgo}</span>
             </div>
+
+            {post.poll && (
+              <div className="w-full flex flex-col gap-2 py-2 border-b border-border/40">
+                {post.poll.options.map((opt) => {
+                  const pct =
+                    post.poll!.totalVotes > 0
+                      ? Math.round((opt.votes / post.poll!.totalVotes) * 100)
+                      : 0;
+                  const isSelected = String(post.userVoteOptionId) === opt.id;
+                  return (
+                    <div
+                      key={opt.id}
+                      className={`relative overflow-hidden w-full px-3.5 py-2 rounded-lg border text-xs sm:text-sm font-medium flex items-center justify-between gap-2 ${
+                        isSelected
+                          ? "border-primary/60 text-foreground"
+                          : "border-border/50 text-foreground/90"
+                      }`}
+                    >
+                      <div
+                        className={`absolute inset-y-0 left-0 pointer-events-none ${
+                          isSelected ? "bg-primary/20" : "bg-secondary/60"
+                        }`}
+                        style={{ width: `${pct}%` }}
+                      />
+                      <span className="relative z-10">{opt.text}</span>
+                      <span className="relative z-10 text-muted-foreground font-semibold">
+                        {pct}% ({opt.votes})
+                      </span>
+                    </div>
+                  );
+                })}
+                <p className="text-[11px] text-muted-foreground">
+                  {post.poll.totalVotes.toLocaleString()} votes
+                </p>
+              </div>
+            )}
 
             {/* Complete Reddit-Style Thread Container with nested replies, voting, quotes, spoilers */}
             <div className="w-full">
@@ -215,7 +263,7 @@ export function PostDetailModal({ post, open, onOpenChange }: PostDetailModalPro
               <Button
                 variant="ghost"
                 size="icon"
-                onClick={() => setIsBookmarked(!isBookmarked)}
+                onClick={toggleBookmark}
                 aria-label={isBookmarked ? "Remove bookmark" : "Bookmark post"}
                 aria-pressed={isBookmarked}
                 className={`w-8 h-8 rounded-lg cursor-pointer ${

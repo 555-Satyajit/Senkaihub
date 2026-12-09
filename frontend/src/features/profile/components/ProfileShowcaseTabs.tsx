@@ -53,6 +53,7 @@ export function ProfileShowcaseTabs({
 
   const filteredPosts = posts.filter((p) => {
     if (categoryFilter === "all") return true;
+    if (categoryFilter === "Polls") return Boolean(p.poll);
     return p.category.toLowerCase().includes(categoryFilter.toLowerCase());
   });
 
@@ -156,7 +157,7 @@ export function ProfileShowcaseTabs({
         <div className="flex flex-col gap-3 sm:gap-4">
           {/* Quick Sub-filters */}
           <div className="flex items-center gap-1.5 sm:gap-2 overflow-x-auto no-scrollbar py-1">
-            {["all", "Fan Art", "Discussion", "Cosplay"].map((filterKey) => (
+            {["all", "Fan Art", "Discussion", "Cosplay", "Polls"].map((filterKey) => (
               <button
                 key={filterKey}
                 type="button"

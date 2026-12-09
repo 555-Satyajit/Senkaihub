@@ -55,6 +55,7 @@ export function CommentItemCard({
   onTogglePin,
 }: CommentItemCardProps) {
   const [showReplies, setShowReplies] = useState(false);
+  const [visibleRepliesCount, setVisibleRepliesCount] = useState(10);
   const [isReplying, setIsReplying] = useState(false);
   const [isEditing, setIsEditing] = useState(false);
   const [editContent, setEditContent] = useState(comment.content);
@@ -67,6 +68,11 @@ export function CommentItemCard({
   // Permissions
   const isAuthor = comment.author.username === currentUsername;
   const isPostOwner = postOwnerUsername === currentUsername;
+  const isDeleted = comment.content === "[Comment deleted]";
+  const canEdit =
+    isAuthor &&
+    !isDeleted &&
+    Date.now() - new Date(comment.createdAt).getTime() <= 15 * 60 * 1000;
 
   const handleInlineSubmit = (payload: CreateCommentPayload) => {
     onAddComment(payload);
@@ -99,7 +105,7 @@ export function CommentItemCard({
       </Link>
 
       {/* Main Comment Body */}
-      <div className="flex-1 min-w-0 flex flex-col gap-1">
+      <div id={`comment-${comment.id}`} className="flex-1 min-w-0 flex flex-col gap-1 rounded-lg transition-all duration-300">
         {/* Header: @username, Clan badge, Time + 3-Dots Dropdown */}
         <div className="flex items-center justify-between gap-2">
           <div className="flex items-center gap-1.5 flex-wrap">
@@ -202,7 +208,7 @@ export function CommentItemCard({
               )}
 
               {/* Author edit if post owner is also comment author */}
-              {isAuthor && isPostOwner && (
+              {canEdit && isPostOwner && (
                 <DropdownMenuItem
                   onClick={() => setIsEditing(true)}
                   className="flex items-center gap-2 text-xs py-2 px-2.5 cursor-pointer rounded-lg hover:bg-secondary/80"
@@ -228,7 +234,19 @@ export function CommentItemCard({
 
         {/* WhatsApp Quoted Preview Banner */}
         {comment.replyTo && (
-          <div className="my-1 pl-2.5 py-1 border-l-2 border-primary bg-primary/10 rounded-r-lg text-xs flex flex-col gap-0.5">
+          <button
+            type="button"
+            onClick={() => {
+              const target = document.getElementById(`comment-${comment.replyTo!.id}`);
+              if (!target) return;
+              target.scrollIntoView({ behavior: "smooth", block: "center" });
+              target.classList.add("ring-2", "ring-primary/60", "bg-primary/10", "p-1.5");
+              setTimeout(() => {
+                target.classList.remove("ring-2", "ring-primary/60", "bg-primary/10", "p-1.5");
+              }, 1500);
+            }}
+            className="w-full text-left my-1 pl-2.5 py-1 border-l-2 border-primary bg-primary/10 hover:bg-primary/15 rounded-r-lg text-xs flex flex-col gap-0.5 transition-colors cursor-pointer"
+          >
             <div className="flex items-center gap-1 font-semibold text-primary text-[11px]">
               <CornerDownRight className="w-3 h-3" />
               Replying to @{comment.replyTo.authorUsername}
@@ -236,7 +254,7 @@ export function CommentItemCard({
             <div className="text-muted-foreground text-[11px] line-clamp-1 italic">
               &ldquo;{comment.replyTo.snippet}&rdquo;
             </div>
-          </div>
+          </button>
         )}
 
         {/* Comment Text or Inline Edit Mode */}
@@ -374,7 +392,7 @@ export function CommentItemCard({
             {/* Nested Replies Stream */}
             {showReplies && (
               <div className="flex flex-col gap-3 pt-2">
-                {comment.replies!.map((reply) => (
+                {comment.replies!.slice(0, visibleRepliesCount).map((reply) => (
                   <CommentItemCard
                     key={reply.id}
                     comment={reply}
@@ -388,6 +406,16 @@ export function CommentItemCard({
                     onTogglePin={onTogglePin}
                   />
                 ))}
+                {visibleRepliesCount < replyCount && (
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    onClick={() => setVisibleRepliesCount((c) => c + 20)}
+                    className="self-start h-8 px-3 rounded-full text-xs font-semibold text-primary hover:bg-primary/10"
+                  >
+                    Show more replies ({replyCount - visibleRepliesCount} remaining)
+                  </Button>
+                )}
               </div>
             )}
           </div>

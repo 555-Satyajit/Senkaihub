@@ -3,6 +3,7 @@
 import { useState, useRef, useEffect } from "react";
 import { Smile, AlertTriangle } from "lucide-react";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
+import { useCurrentUser } from "@/features/auth";
 import { Button } from "@/components/ui/button";
 import { CommentReplyReference, CreateCommentPayload } from "../model/comment-types";
 
@@ -28,6 +29,7 @@ export function CommentInputBar({
   placeholder = "Add a comment...",
   initialContent = "",
 }: CommentInputBarProps) {
+  const { user: currentUser } = useCurrentUser();
   const [content, setContent] = useState(initialContent);
   const [isFocused, setIsFocused] = useState(false);
   const [isSpoiler, setIsSpoiler] = useState(false);
@@ -82,8 +84,12 @@ export function CommentInputBar({
     <div className="w-full flex items-start gap-3 sm:gap-4 my-2">
       {/* Avatar */}
       <Avatar className={`${isInlineReply ? "w-6 h-6 sm:w-7 sm:h-7" : "w-9 h-9 sm:w-10 sm:h-10"} rounded-full overflow-hidden shrink-0 mt-0.5`}>
-        <AvatarImage src="https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?w=80&auto=format&fit=crop&q=80" alt="Current user" />
-        <AvatarFallback className="text-xs">U</AvatarFallback>
+        {currentUser?.avatar_url && (
+          <AvatarImage src={currentUser.avatar_url} alt={currentUser.username} />
+        )}
+        <AvatarFallback className="text-xs">
+          {(currentUser?.username || "U").slice(0, 1).toUpperCase()}
+        </AvatarFallback>
       </Avatar>
 
       {/* YouTube Style Animated Underline Input */}

@@ -50,6 +50,7 @@ export function ProfileHeaderCard({
             src={profile.bannerImage}
             alt={`${profile.name} banner`}
             fill
+            unoptimized
             className="object-cover"
             priority
           />

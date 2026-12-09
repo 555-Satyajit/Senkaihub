@@ -190,3 +190,53 @@ cd frontend; pnpm test -- --run
   * **Retries & Idempotency:** The task retries R2 network errors up to 3 times with backoff, then marks the upload `failed`. Confirming twice queues one task. If the broker is unreachable when queueing, the upload goes back to `pending`; the frontend's status poll sees that and confirms again. A task delivered twice never deletes the banner the other delivery made ready.
   * **Image Handling:** Malformed EXIF is reported as `invalid_image`. CMYK images with an ICC profile are converted to sRGB through it and saved with an sRGB profile; RGB profiles are kept, and profiles that don't describe RGB output are dropped.
   * **Media Base URL:** `NEXT_PUBLIC_MEDIA_BASE_URL` may include a path (e.g. `https://cdn.example.com/media`); the Next.js image allowlist becomes `<path>/banners/**`.
+
+---
+
+## Step 11: Create Post, Media Upload & Categories
+* **Endpoints:**
+  * Categories: `GET /api/posts/categories`
+  * Upload post image: `POST /api/media/post-image` (`multipart/form-data` with `file`)
+  * Create post: `POST /api/posts/` with `{ "title", "caption", "category_slug", "clan_name", "image_url", "is_spoiler", "spoiler_threshold", "poll_options", "poll_duration" }` (optional `Idempotency-Key` header)
+* **Status Codes:**
+  * Categories: `200 OK` (returns `list[PostCategoryOut]`)
+  * Upload post image: `201 Created` (`{ "url": "<R2_PUBLIC_BASE_URL>/posts/<user_id>/<uuid>.webp" }`), `400` (empty/oversized >10 MB or unsupported image), `401`
+  * Create post: `201 Created` (returns `PostOut` with `public_id` `uuid.uuid4`, `poll_options`, `created_at`), `400` (invalid/inactive category or non-R2 `image_url`), `401`, `403` (missing/invalid CSRF), `422` (empty title, >2000 char caption, missing `spoiler_threshold` when `is_spoiler=true`, or invalid poll options)
+* **Where it lives:**
+  * **Backend:** `backend/apps/posts/` (`models.py` defines `PostCategory`, `Post`, `PollOption`; `admin.py` registers `PostCategory` & `Post` in Unfold; `selectors.py` caches active categories; `services.py` runs `create_post` inside `transaction.atomic()`; `api.py` handles `Idempotency-Key`), `backend/apps/media/api.py` (`upload_post_image`)
+  * **Frontend:** `frontend/src/features/create-post/api/create-post-api.ts` (`fetchPostCategories`, `uploadPostImage`, `createPost`), `frontend/src/features/create-post/containers/CreatePostContainer.tsx`
+* **How it works & Security (Interview-Grade):**
+  * **Admin-Configured Categories & Valkey Cache:** `PostCategory` rows are managed in Django Admin (Unfold) with `is_active` and `order`, and served via `GET /api/posts/categories`. Results are cached in Valkey (`posts:active_categories`, 5 min TTL); saving or deleting a category in Admin immediately deletes the cache key so changes appear without waiting for expiry.
+  * **Image Compression & R2 Storage:** `POST /api/media/post-image` reads the uploaded file (capped at 10 MB), opens it with Pillow, applies EXIF orientation (`ImageOps.exif_transpose`), converts non-RGB/RGBA modes to RGB, downscales images wider than 1600 px using Lanczos resampling, and encodes to WebP (quality 85). The result is stored in Cloudflare R2 at `posts/<user_id>/<uuid>.webp` with `Cache-Control: public, max-age=31536000, immutable`. `create_post` validates that any non-empty `image_url` starts with `R2_PUBLIC_BASE_URL`, rejecting arbitrary external URLs.
+  * **ACID Atomicity & Idempotency:** `create_post` wraps `Post.objects.create` and `PollOption.objects.bulk_create` inside `transaction.atomic()` so a post and its poll options never partially save. Clients send a per-submit `Idempotency-Key` header (`crypto.randomUUID()`), which `create_post_endpoint` caches in Valkey (`posts:idem:<user_id>:<key>`, 60s TTL) so double-clicks or network retries return the original `201` response without creating duplicate rows.
+  * **Validation & Edge Cases:** `title` is required (trimmed, 1–120 chars) and `public_id` is generated via `uuid.uuid4`. At least one of `caption` (<= 2000 chars), `image_url`, or `poll_options` must be non-empty. `clan_name` is nullable (`""` = Public Feed). Polls require 2–4 unique non-empty options (<= 80 chars each) and a duration in `{"1 day", "3 days", "7 days"}`. When `is_spoiler=true`, `spoiler_threshold` is required (<= 60 chars); otherwise it is cleared to `""`.
+
+
+---
+
+## Step 12: Feed, Soul Shards, Polls & Comments
+* **Endpoints:**
+  * Feed: `GET /api/posts/?cursor=<ts|id>&category_slug=<slug>&clan_name=<name>&limit=10`
+  * Post detail: `GET /api/posts/{public_id}`
+  * Toggle Soul Shard: `POST /api/posts/{public_id}/shard`
+  * Vote on poll: `POST /api/posts/{public_id}/vote` with `{ "option_id": <int> }`
+  * Toggle bookmark: `POST /api/posts/{public_id}/bookmark`
+  * List comments (cursor-paginated): `GET /api/posts/{public_id}/comments?cursor=<token>&limit=20`
+  * Add comment / WhatsApp-style reply: `POST /api/posts/{public_id}/comments` (optional `Idempotency-Key: <uuid>` header) with `{ "content": "<1..1000 chars>", "reply_to_id": <int|null> }`
+  * Edit comment: `PATCH /api/posts/comments/{comment_id}` with `{ "content": "<1..1000 chars>" }`
+  * Soft-delete comment (tombstone): `DELETE /api/posts/comments/{comment_id}` -> `204 No Content`
+  * Toggle comment Soul Shard: `POST /api/posts/comments/{comment_id}/shard` -> `{ "sharded": bool, "likes_count": int }`
+  * Record post view (24h deduplicated): `POST /api/posts/{public_id}/view` -> `204 No Content`
+  * Edit post (author-only): `PATCH /api/posts/{public_id}` with `{ "title"?: str, "caption"?: str, "is_spoiler"?: bool }`
+  * Delete post (author-only): `DELETE /api/posts/{public_id}` -> `204 No Content`
+* **Status Codes:**
+  * Feed: `200 OK` (`{ items, next_cursor }`), `400` (invalid cursor)
+  * Post detail: `200 OK` (`PostDetailOut`), `404` (not found or private-account post viewed by non-follower)
+  * Interactions (`shard`, `vote`, `bookmark`, `comments`): `200 OK` (`201 Created` for comments), `401` (unauthenticated), `404` (hidden/missing post or poll option), `422` (empty or >1000 char comment)
+* **Where it lives:**
+  * **Backend:** `backend/apps/posts/` (`models.py` adds `SoulShard`, `PollVote`, `PostBookmark`, `PostComment`; `selectors.py` handles cursor pagination, zero-N+1 queries, and private-account filtering; `services.py` handles atomic `F()` counter updates; `api.py` exposes the endpoints)
+  * **Frontend:** `frontend/src/features/feed/api/feed-api.ts`, `frontend/src/features/feed/hooks/useInfiniteFeed.ts`, `frontend/src/features/feed/components/FeedPostCard.tsx`
+* **How it works & Security (Interview-Grade):**
+  * **Cursor Pagination & Zero N+1:** `list_feed_posts` paginates by `(created_at, id)` instead of `OFFSET` so deep scrolling stays fast and new posts never shift pages. It uses `select_related("author", "category")` + `prefetch_related("poll_options")` and batch-queries `SoulShard`, `PostBookmark`, and `PollVote` for the viewer in 3 flat `IN` queries.
+  * **Private Account Visibility:** Posts from `author.is_private=True` are filtered out for anonymous users and non-followers on both `GET /api/posts/` and `GET /api/posts/{public_id}` (returning `404` instead of `403` to avoid leaking existence).
+  * **ACID Counters & Concurrency:** `SoulShard`, `PollVote`, and `PostBookmark` enforce `UniqueConstraint(post, user)` at the database level. `toggle_soul_shard`, `vote_poll` (`select_for_update()`), and `add_comment` update `likes_count`, `votes_count`, and `comments_count` atomically with `F() + 1` / `F() - 1` inside `transaction.atomic()`.

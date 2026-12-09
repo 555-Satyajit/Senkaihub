@@ -1,10 +1,12 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { useRouter } from "next/navigation";
 import { useIsHydrated } from "@/hooks/use-is-hydrated";
 import { useCurrentUser } from "@/features/auth";
 import { useBannerUpload } from "@/features/media";
+import { PostItem } from "@/features/feed/model/feed-types";
+import { fetchFeedPosts } from "@/features/feed/api/feed-api";
 import { ProfileHeaderCard } from "../components/ProfileHeaderCard";
 import { ProfileLevelProgress } from "../components/ProfileLevelProgress";
 import { ProfileShowcaseTabs } from "../components/ProfileShowcaseTabs";
@@ -45,6 +47,20 @@ export function ProfileContainer({ username }: ProfileContainerProps) {
   const [followWarning, setFollowWarning] = useState<string | null>(null);
   const [isEditDialogOpen, setIsEditDialogOpen] = useState(false);
   const bannerUpload = useBannerUpload();
+  const [userPosts, setUserPosts] = useState<PostItem[]>([]);
+
+  useEffect(() => {
+    if (!target) return;
+    let active = true;
+    fetchFeedPosts(null, target)
+      .then((res) => {
+        if (active) setUserPosts(res.items);
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, [target]);
 
   const handleEditDialogChange = (open: boolean) => {
     // Each edit starts without a leftover upload; an unsaved one is cleaned up server-side.
@@ -105,7 +121,13 @@ export function ProfileContainer({ username }: ProfileContainerProps) {
   return (
     <div className="w-full flex flex-col gap-6 max-w-[1100px] mx-auto pb-10">
       <ProfileHeaderCard
-        profile={profile}
+        profile={{
+          ...profile,
+          stats: {
+            ...profile.stats,
+            soulShards: userPosts.reduce((sum, p) => sum + p.likesCount, 0),
+          },
+        }}
         isOwnProfile={isOwn}
         onEditProfile={() => handleEditDialogChange(true)}
         isFollowing={apiProfile.is_following}
@@ -125,7 +147,7 @@ export function ProfileContainer({ username }: ProfileContainerProps) {
       )}
 
       <ProfileShowcaseTabs
-        posts={profile.posts}
+        posts={userPosts.length > 0 ? userPosts : profile.posts}
         achievements={profile.achievements}
         username={apiProfile.username}
       />

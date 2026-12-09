@@ -10,28 +10,28 @@ interface ClanCardProps {
 
 export function ClanCard({ clan }: ClanCardProps) {
   return (
-    <div className="bg-card rounded-[20px] overflow-hidden flex flex-col border border-border/40 hover:border-border/80 transition-all shadow-md group select-none">
+    <div className="bg-card rounded-2xl overflow-hidden flex flex-col border border-border/50 hover:border-primary/40 transition-all shadow-sm hover:shadow-lg group select-none">
       {/* 1. Card Media Banner (Clickable to Clan Citadel) */}
-      <Link href={`/clan/${clan.id}`} className="relative w-full h-[140px] bg-secondary overflow-hidden block cursor-pointer">
+      <Link href={`/clan/${clan.id}`} className="relative w-full h-40 sm:h-44 bg-secondary overflow-hidden block cursor-pointer">
         <Image
           src={clan.bannerUrl}
           alt={clan.name}
           fill
           className="object-cover group-hover:scale-105 transition-transform duration-300"
         />
-        <div className="absolute inset-0 bg-gradient-to-t from-card/90 via-card/20 to-transparent" />
+        <div className="absolute inset-0 bg-gradient-to-t from-card via-card/25 to-transparent" />
         
         {/* Member count pill overlay */}
-        <div className="absolute top-3 right-3 bg-card/85 backdrop-blur-md px-2.5 py-1 rounded-md text-[10px] font-semibold text-foreground flex items-center gap-1 border border-border/50">
-          <Users className="w-3 h-3 text-primary" />
+        <div className="absolute top-3 right-3 bg-card/90 backdrop-blur-md px-3 py-1 rounded-full text-xs font-semibold text-foreground flex items-center gap-1.5 border border-border/50">
+          <Users className="w-3.5 h-3.5 text-primary" />
           <span>{clan.memberCount}</span>
         </div>
       </Link>
 
       {/* 2. Floating Overlapping Crest / Leader Avatar */}
-      <div className="px-4 relative flex items-center justify-between -mt-7 z-10">
+      <div className="px-5 relative flex items-center justify-between -mt-8 z-10">
         <Link href={`/clan/${clan.id}`} className="relative cursor-pointer">
-          <div className="relative w-[54px] h-[54px] rounded-full overflow-hidden border-[4px] border-card shadow-lg bg-secondary">
+          <div className="relative w-14 h-14 rounded-full overflow-hidden border-4 border-card shadow-lg bg-secondary">
             <Image
               src={clan.crestUrl}
               alt={clan.name}
@@ -39,8 +39,7 @@ export function ClanCard({ clan }: ClanCardProps) {
               className="object-cover"
             />
           </div>
-          {/* Faction emblem icon badge */}
-          <div className="absolute -top-1 -right-1 w-5 h-5 rounded-full overflow-hidden border-2 border-white shadow bg-primary flex items-center justify-center text-primary-foreground">
+          <div className="absolute -top-0.5 -right-0.5 w-5 h-5 rounded-full border-2 border-card shadow bg-primary flex items-center justify-center text-primary-foreground">
             <Shield className="w-2.5 h-2.5" />
           </div>
         </Link>
@@ -48,7 +47,7 @@ export function ClanCard({ clan }: ClanCardProps) {
         <Link href={`/clan/${clan.id}`}>
           <Button
             size="sm"
-            className="rounded-lg text-primary-foreground font-semibold px-3 h-7 text-[11px] shadow-sm border-0 hover:brightness-110 active:scale-95 cursor-pointer"
+            className="rounded-xl text-primary-foreground font-semibold px-4 h-8 text-xs shadow-sm border-0 hover:brightness-110 active:scale-95 cursor-pointer"
             style={{ background: "var(--gradient-btn)" }}
           >
             Enter Citadel
@@ -57,7 +56,7 @@ export function ClanCard({ clan }: ClanCardProps) {
       </div>
 
       {/* 3. Clan Details */}
-      <div className="px-4 pt-2.5 pb-4 flex flex-col flex-1 justify-between gap-3">
+      <div className="px-5 pt-3 pb-5 flex flex-col flex-1 justify-between gap-3">
         <div>
           {/* Name & Tier */}
           <Link href={`/clan/${clan.id}`} className="block group-hover:text-primary transition-colors cursor-pointer">

@@ -9,6 +9,7 @@ import {
 } from "lucide-react";
 import { ClanBannerGuildIcon } from "@/components/icons/clan-banner-guild-icon";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
+import { useCurrentUser } from "@/features/auth";
 
 interface NavItem {
   icon?: React.ElementType;
@@ -27,6 +28,9 @@ const mobileNavItems: NavItem[] = [
 
 export function MobileBottomNav() {
   const pathname = usePathname();
+  const { user } = useCurrentUser();
+  if (pathname?.startsWith("/clan/")) return null;
+  const avatarInitial = (user?.username || "U").slice(0, 1).toUpperCase();
 
   return (
     <nav 
@@ -69,8 +73,10 @@ export function MobileBottomNav() {
                   >
                     {item.isAvatar ? (
                       <Avatar className="w-9 h-9 rounded-full ring-2 ring-primary-foreground/40">
-                        <AvatarImage src="https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=100&auto=format&fit=crop&q=80" alt="Profile" />
-                        <AvatarFallback className="text-[10px] bg-secondary text-foreground">KV</AvatarFallback>
+                        {user?.avatar_url && (
+                          <AvatarImage src={user.avatar_url} alt={user.username} />
+                        )}
+                        <AvatarFallback className="text-[10px] bg-secondary text-foreground">{avatarInitial}</AvatarFallback>
                       </Avatar>
                     ) : (
                       Icon && (
@@ -112,8 +118,10 @@ export function MobileBottomNav() {
               <div className="w-10 h-7 flex items-center justify-center">
                 {item.isAvatar ? (
                   <Avatar className="w-6 h-6 rounded-full after:border-0">
-                    <AvatarImage src="https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=80&auto=format&fit=crop&q=80" alt="Profile" />
-                    <AvatarFallback className="text-[9px] bg-secondary text-foreground">KV</AvatarFallback>
+                    {user?.avatar_url && (
+                      <AvatarImage src={user.avatar_url} alt={user.username} />
+                    )}
+                    <AvatarFallback className="text-[9px] bg-secondary text-foreground">{avatarInitial}</AvatarFallback>
                   </Avatar>
                 ) : (
                   Icon && (

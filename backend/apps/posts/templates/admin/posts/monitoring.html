@@ -1,0 +1,115 @@
+{% extends "admin/base_site.html" %}
+{% block content %}
+<div class="max-w-6xl mx-auto my-6 flex flex-col gap-6">
+  <div class="flex flex-wrap justify-between items-center gap-4">
+    <div>
+      <h1 class="text-2xl font-bold tracking-tight">SenkaiHub Live Monitoring</h1>
+      <p class="text-sm opacity-70">Valkey write-behind queues &amp; per-user activity</p>
+    </div>
+    <form method="post">
+      {% csrf_token %}
+      <button type="submit" class="bg-red-600 hover:bg-red-700 text-white px-4 py-2 rounded-lg text-sm font-semibold cursor-pointer">
+        Flush Dirty Queues Now
+      </button>
+    </form>
+  </div>
+
+  <div class="grid grid-cols-2 md:grid-cols-4 gap-4">
+    <div class="p-4 rounded-xl border border-base-200 dark:border-base-800 bg-white dark:bg-base-900">
+      <div class="text-xs opacity-70">Valkey Status</div>
+      <div class="text-xl font-bold mt-1">{{ valkey_stats.connected|yesno:"Connected,Disconnected" }}</div>
+    </div>
+    <div class="p-4 rounded-xl border border-base-200 dark:border-base-800 bg-white dark:bg-base-900">
+      <div class="text-xs opacity-70">Dirty Post Shards</div>
+      <div class="text-xl font-bold mt-1">{{ valkey_stats.dirty_posts }}</div>
+    </div>
+    <div class="p-4 rounded-xl border border-base-200 dark:border-base-800 bg-white dark:bg-base-900">
+      <div class="text-xs opacity-70">Dirty Comment Shards</div>
+      <div class="text-xl font-bold mt-1">{{ valkey_stats.dirty_comments }}</div>
+    </div>
+    <div class="p-4 rounded-xl border border-base-200 dark:border-base-800 bg-white dark:bg-base-900">
+      <div class="text-xs opacity-70">Dirty Post Views</div>
+      <div class="text-xl font-bold mt-1">{{ valkey_stats.dirty_views }}</div>
+    </div>
+    <div class="p-4 rounded-xl border border-base-200 dark:border-base-800 bg-white dark:bg-base-900">
+      <div class="text-xs opacity-70">Total Users</div>
+      <div class="text-xl font-bold mt-1">{{ db_stats.users }}</div>
+    </div>
+    <div class="p-4 rounded-xl border border-base-200 dark:border-base-800 bg-white dark:bg-base-900">
+      <div class="text-xs opacity-70">Total Posts</div>
+      <div class="text-xl font-bold mt-1">{{ db_stats.posts }}</div>
+    </div>
+    <div class="p-4 rounded-xl border border-base-200 dark:border-base-800 bg-white dark:bg-base-900">
+      <div class="text-xs opacity-70">Active / Deleted Comments</div>
+      <div class="text-xl font-bold mt-1">{{ db_stats.comments_active }} / {{ db_stats.comments_deleted }}</div>
+    </div>
+    <div class="p-4 rounded-xl border border-base-200 dark:border-base-800 bg-white dark:bg-base-900">
+      <div class="text-xs opacity-70">Post / Comment Shards</div>
+      <div class="text-xl font-bold mt-1">{{ db_stats.post_shards }} / {{ db_stats.comment_shards }}</div>
+    </div>
+  </div>
+
+  <div class="rounded-xl border border-base-200 dark:border-base-800 bg-white dark:bg-base-900 overflow-hidden">
+    <div class="px-4 py-3 border-b border-base-200 dark:border-base-800 flex flex-wrap justify-between items-center gap-3">
+      <span class="font-semibold text-sm">User-wise Breakdown</span>
+      <form method="get" class="flex items-center gap-2">
+        <input
+          type="text"
+          name="q"
+          value="{{ q }}"
+          placeholder="Search username or email..."
+          class="px-3 py-1.5 text-sm rounded-lg border border-base-300 dark:border-base-700 bg-transparent"
+        />
+        <button type="submit" class="px-3 py-1.5 text-sm rounded-lg bg-base-200 dark:bg-base-800 font-medium cursor-pointer">
+          Search
+        </button>
+      </form>
+    </div>
+    <div class="overflow-x-auto">
+      <table class="w-full text-left text-sm">
+        <thead class="text-xs uppercase opacity-70 border-b border-base-200 dark:border-base-800">
+          <tr>
+            <th class="px-4 py-3">User</th>
+            <th class="px-4 py-3">Posts</th>
+            <th class="px-4 py-3">Comments (Active / Del)</th>
+            <th class="px-4 py-3">Post Shards</th>
+            <th class="px-4 py-3">Comment Shards</th>
+            <th class="px-4 py-3">Total Views</th>
+          </tr>
+        </thead>
+        <tbody class="divide-y divide-base-200 dark:divide-base-800">
+          {% for u in page_obj %}
+          <tr>
+            <td class="px-4 py-3 font-medium">
+              <a href="user/{{ u.id }}/" class="text-primary-600 hover:underline">@{{ u.username }}</a>
+            </td>
+            <td class="px-4 py-3">{{ u.posts_count }}</td>
+            <td class="px-4 py-3">{{ u.active_comments }} / {{ u.deleted_comments }}</td>
+            <td class="px-4 py-3">{{ u.post_shards_received|default:0 }}</td>
+            <td class="px-4 py-3">{{ u.comment_shards_received|default:0 }}</td>
+            <td class="px-4 py-3">{{ u.total_views|default:0 }}</td>
+          </tr>
+          {% empty %}
+          <tr>
+            <td colspan="6" class="px-4 py-6 text-center opacity-70">No users found.</td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    {% if page_obj.paginator.num_pages > 1 %}
+    <div class="px-4 py-3 border-t border-base-200 dark:border-base-800 flex items-center justify-between text-sm">
+      <span>Page {{ page_obj.number }} of {{ page_obj.paginator.num_pages }}</span>
+      <div class="flex gap-2">
+        {% if page_obj.has_previous %}
+        <a href="?q={{ q|urlencode }}&page={{ page_obj.previous_page_number }}" class="px-3 py-1 rounded border border-base-300 dark:border-base-700">Previous</a>
+        {% endif %}
+        {% if page_obj.has_next %}
+        <a href="?q={{ q|urlencode }}&page={{ page_obj.next_page_number }}" class="px-3 py-1 rounded border border-base-300 dark:border-base-700">Next</a>
+        {% endif %}
+      </div>
+    </div>
+    {% endif %}
+  </div>
+</div>
+{% endblock %}

@@ -3,6 +3,7 @@
 from ninja import NinjaAPI
 
 from apps.media.api import router as media_router
+from apps.posts.api import router as posts_router
 from apps.users.api import router as users_router
 from common.errors import register_exception_handlers
 from common.health import router as health_router
@@ -18,3 +19,4 @@ register_exception_handlers(api)
 api.add_router("/health", health_router)
 api.add_router("/users", users_router)
 api.add_router("/media", media_router)
+api.add_router("/posts", posts_router)

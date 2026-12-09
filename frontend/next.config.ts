@@ -15,6 +15,11 @@ function mediaPattern(): RemotePattern[] {
       hostname: url.hostname,
       pathname: `${basePath}/banners/**`,
     },
+    {
+      protocol: url.protocol === "http:" ? "http" : "https",
+      hostname: url.hostname,
+      pathname: `${basePath}/posts/**`,
+    },
   ];
 }
 
@@ -24,6 +29,10 @@ const nextConfig: NextConfig = {
       {
         protocol: "https",
         hostname: "images.unsplash.com",
+      },
+      {
+        protocol: "https",
+        hostname: "*.r2.dev",
       },
       ...mediaPattern(),
     ],

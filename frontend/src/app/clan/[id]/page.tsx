@@ -32,14 +32,16 @@ export default async function ClanPage({ params }: ClanPageProps) {
   }
 
   return (
-    <div className="flex min-h-screen bg-background text-foreground pb-[calc(4.5rem+env(safe-area-inset-bottom,0px))] md:pb-0">
+    <div className="flex min-h-screen bg-background text-foreground">
       {/* 1. Left Vertical Nav Bar */}
       <SidebarNav accountAction={<AccountActionContainer />} />
 
       {/* Main Content Area */}
       <div className="flex-1 flex flex-col min-w-0">
-        {/* 2. Top Header Navigation */}
-        <TopHeader />
+        {/* 2. Top Header Navigation (Desktop only) */}
+        <div className="hidden md:block">
+          <TopHeader />
+        </div>
 
         {/* 3. Clan Citadel Canvas */}
         <main className="flex-1 px-3 py-4 sm:px-6 sm:py-6 lg:px-8 xl:px-10 max-w-[1720px] w-full mx-auto">

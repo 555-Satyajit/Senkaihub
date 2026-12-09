@@ -34,6 +34,7 @@ INSTALLED_APPS = [
     # Local
     "apps.users",
     "apps.media",
+    "apps.posts",
 ]
 
 MIDDLEWARE = [
@@ -167,7 +168,15 @@ CELERY_BEAT_SCHEDULE = {
         "task": "apps.media.tasks.purge_discarded_banners_task",
         "schedule": 3600,  # seconds; retries R2 deletes that failed when a banner was discarded
     },
+    "flush-soul-shards": {
+        "task": "apps.posts.tasks.flush_soul_shards_task",
+        "schedule": 5,  # seconds; batch-flushes Valkey Soul Shard sets to PostgreSQL
+    },
 }
+
+from corsheaders.defaults import default_headers
+
+CORS_ALLOW_HEADERS = [*default_headers, "idempotency-key"]
 
 # Cloudflare R2 (S3-compatible). Empty values keep tests and CI offline; only apps.media.storage
 # talks to R2. R2_PUBLIC_BASE_URL is the bucket's public address (r2.dev or a custom domain).
@@ -193,6 +202,51 @@ UNFOLD = {
     "SITE_SYMBOL": "shield",
     "SHOW_HISTORY": True,
     "SHOW_VIEW_ON_SITE": True,
+    "SIDEBAR": {
+        "show_search": True,
+        "show_all_applications": True,
+        "navigation": [
+            {
+                "title": "Monitoring",
+                "separator": True,
+                "items": [
+                    {
+                        "title": "Live Monitoring",
+                        "icon": "monitoring",
+                        "link": "/admin/posts/post/monitoring/",
+                    },
+                ],
+            },
+            {
+                "title": "Posts",
+                "separator": True,
+                "items": [
+                    {"title": "Posts", "icon": "article", "link": "/admin/posts/post/"},
+                    {"title": "Post comments", "icon": "chat", "link": "/admin/posts/postcomment/"},
+                    {"title": "Post Categories", "icon": "category", "link": "/admin/posts/postcategory/"},
+                    {"title": "Soul shards", "icon": "local_fire_department", "link": "/admin/posts/soulshard/"},
+                    {"title": "Comment soul shards", "icon": "thumb_up", "link": "/admin/posts/commentsoulshard/"},
+                ],
+            },
+            {
+                "title": "Users & Media",
+                "separator": True,
+                "items": [
+                    {"title": "Users", "icon": "person", "link": "/admin/users/user/"},
+                    {"title": "Media uploads", "icon": "image", "link": "/admin/media/mediaupload/"},
+                ],
+            },
+            {
+                "title": "Periodic Tasks",
+                "separator": True,
+                "items": [
+                    {"title": "Periodic tasks", "icon": "schedule", "link": "/admin/django_celery_beat/periodictask/"},
+                    {"title": "Intervals", "icon": "timer", "link": "/admin/django_celery_beat/intervalschedule/"},
+                    {"title": "Crontabs", "icon": "event_repeat", "link": "/admin/django_celery_beat/crontabschedule/"},
+                ],
+            },
+        ],
+    },
     "COLORS": {
         "primary": {
             "50": "255 241 242",

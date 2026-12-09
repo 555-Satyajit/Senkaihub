@@ -1,0 +1,145 @@
+from datetime import datetime
+from typing import Optional
+from uuid import UUID
+
+from ninja import Schema
+
+
+class PostCategoryOut(Schema):
+    id: int
+    name: str
+    slug: str
+
+
+class PollOptionOut(Schema):
+    id: int
+    text: str
+    votes_count: int = 0
+    order: int
+
+
+class PostAuthorOut(Schema):
+    username: str
+    display_name: str
+    avatar_url: str
+
+
+class ReplyToPreviewOut(Schema):
+    id: int
+    author_username: str
+    content: str
+    is_deleted: bool
+
+
+class CommentOut(Schema):
+    id: int
+    author: PostAuthorOut
+    content: str
+    is_deleted: bool = False
+    edited_at: datetime | None = None
+    reply_count: int = 0
+    like_count: int = 0
+    is_sharded: bool = False
+    reply_to: ReplyToPreviewOut | None = None
+    created_at: datetime
+
+
+class CommentCreateIn(Schema):
+    content: str
+    reply_to_id: int | None = None
+
+
+class CommentUpdateIn(Schema):
+    content: str
+
+
+class CommentPageOut(Schema):
+    items: list[CommentOut]
+    next_cursor: str | None = None
+
+
+class PostUpdateIn(Schema):
+    title: str | None = None
+    caption: str | None = None
+    is_spoiler: bool | None = None
+
+
+class PollVoteIn(Schema):
+    option_id: int
+
+
+class PollVoteOut(Schema):
+    option_id: int
+    total_votes: int
+    options: list[PollOptionOut]
+
+
+class ShardToggleOut(Schema):
+    sharded: bool
+    likes_count: int
+
+
+class BookmarkToggleOut(Schema):
+    bookmarked: bool
+
+
+class FeedPostOut(Schema):
+    public_id: UUID
+    author: PostAuthorOut
+    title: str
+    caption: str
+    category: PostCategoryOut
+    clan_name: str
+    image_url: str
+    thumbnail_url: str = ""
+    blur_data_url: str = ""
+    is_spoiler: bool
+    spoiler_threshold: str
+    poll_duration: str
+    poll_options: list[PollOptionOut]
+    likes_count: int
+    comments_count: int
+    views_count: int = 0
+    is_sharded: bool = False
+    is_bookmarked: bool = False
+    user_vote_option_id: Optional[int] = None
+    created_at: datetime
+
+
+class PostDetailOut(FeedPostOut):
+    comments: list[CommentOut]
+
+
+class PaginatedFeedOut(Schema):
+    items: list[FeedPostOut]
+    next_cursor: Optional[str] = None
+
+
+class PostCreateIn(Schema):
+    title: str
+    caption: str = ""
+    category_slug: str
+    clan_name: Optional[str] = None
+    image_url: Optional[str] = None
+    thumbnail_url: Optional[str] = None
+    blur_data_url: str = ""
+    is_spoiler: bool = False
+    spoiler_threshold: str = ""
+    poll_options: Optional[list[str]] = None
+    poll_duration: str = "1 day"
+
+
+class PostOut(Schema):
+    public_id: UUID
+    title: str
+    caption: str
+    category: PostCategoryOut
+    clan_name: str
+    image_url: str
+    thumbnail_url: str = ""
+    blur_data_url: str = ""
+    is_spoiler: bool
+    spoiler_threshold: str
+    poll_duration: str
+    poll_options: list[PollOptionOut]
+    created_at: datetime

@@ -18,9 +18,22 @@ export type PostCategory =
   | "Manga & Theory"
   | "Discussion";
 
+export interface PostPollOption {
+  id: string;
+  text: string;
+  votes: number;
+}
+
+export interface PostPoll {
+  options: PostPollOption[];
+  duration: string;
+  totalVotes: number;
+}
+
 export interface PostItem {
   id: string;
   author: PostAuthor;
+  title?: string;
   animeTitle: string;
   animeEpisode?: string;
   spoilerSafeFor?: string; // e.g. "Safe for Ep. 12+"
@@ -28,7 +41,13 @@ export interface PostItem {
   caption: string;
   hashtags: string[];
   imageUrl: string;
+  thumbnailUrl?: string;
+  blurDataUrl?: string;
+  poll?: PostPoll;
   likesCount: number;
+  isSharded?: boolean;
+  isBookmarked?: boolean;
+  userVoteOptionId?: number | null;
   commentsCount: number;
   clanPointsEarned: number;
   timeAgo: string;

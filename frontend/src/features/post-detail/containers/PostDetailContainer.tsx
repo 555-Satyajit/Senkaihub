@@ -6,14 +6,18 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { 
   ArrowLeft, 
+  Send, 
   Share2, 
   Bookmark, 
   Eye, 
-  ShieldAlert 
+  ShieldAlert,
+  BarChart2
 } from "lucide-react";
 import { PostItem } from "@/features/feed/model/feed-types";
+import { usePostActions } from "@/features/feed/hooks/usePostActions";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
+import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import { FeedRightSidebar } from "@/features/feed/components/FeedRightSidebar";
 import { CommentThreadContainer } from "@/features/comments";
 import { SoulShardIcon } from "@/components/icons/soul-shard-icon";
@@ -32,22 +36,9 @@ const sparks = [
 
 export function PostDetailContainer({ post }: PostDetailContainerProps) {
   const router = useRouter();
-  const [sharded, setSharded] = useState(false);
-  const [shardsCount, setShardsCount] = useState(post.likesCount);
-  const [isAnimating, setIsAnimating] = useState(false);
+  const { sharded, shardsCount, isAnimating, toggleShard } = usePostActions(post);
+  const [isImagePreviewOpen, setIsImagePreviewOpen] = useState(false);
   const lastTapRef = useRef(0);
-
-  const toggleShard = () => {
-    if (sharded) {
-      setSharded(false);
-      setShardsCount((prev) => prev - 1);
-    } else {
-      setSharded(true);
-      setShardsCount((prev) => prev + 1);
-      setIsAnimating(true);
-      setTimeout(() => setIsAnimating(false), 600);
-    }
-  };
 
   const handleTouchEnd = () => {
     const now = Date.now();
@@ -58,6 +49,7 @@ export function PostDetailContainer({ post }: PostDetailContainerProps) {
       lastTapRef.current = now;
     }
   };
+  const [selectedPollOption, setSelectedPollOption] = useState<string | null>(null);
 
   return (
     <div className="flex flex-col gap-4">
@@ -149,16 +141,19 @@ export function PostDetailContainer({ post }: PostDetailContainerProps) {
             </div>
 
             {/* 2. Media with Double-Click / Double-Tap Shard Ignition */}
+            {post.imageUrl?.trim() && (
             <div 
+              onClick={() => setIsImagePreviewOpen(true)}
               onDoubleClick={toggleShard}
               onTouchEnd={handleTouchEnd}
               className="relative w-full aspect-square sm:aspect-[4/3] md:h-[460px] xl:h-[520px] rounded-2xl overflow-hidden bg-secondary select-none cursor-pointer group"
             >
               <Image
                 src={post.imageUrl}
-                alt={post.caption}
+                alt={post.title || post.caption || "Post media"}
                 fill
                 priority
+                unoptimized
                 className="object-cover group-hover:scale-[1.01] transition-transform duration-300"
               />
 
@@ -181,12 +176,92 @@ export function PostDetailContainer({ post }: PostDetailContainerProps) {
                 </Badge>
               )}
             </div>
+            )}
+
+            {/* Title, Caption, Poll & Hashtags */}
+            <div className="flex flex-col gap-2">
+              {post.title && (
+                <h1 className="font-heading font-bold text-lg md:text-xl text-foreground leading-snug">
+                  {post.title}
+                </h1>
+              )}
+
+              {post.caption && (
+                <p className="text-xs md:text-sm leading-relaxed text-foreground/85">
+                  {post.caption}
+                </p>
+              )}
+
+              {post.poll && post.poll.options.length > 0 && (
+                <div className="flex flex-col gap-2.5 my-1.5 p-3.5 rounded-xl bg-secondary/30 border border-border/60">
+                  <div className="flex items-center justify-between text-xs font-semibold text-foreground">
+                    <span className="inline-flex items-center gap-1.5 text-primary">
+                      <BarChart2 className="w-3.5 h-3.5" />
+                      Poll
+                    </span>
+                    <span className="text-[11px] font-normal text-muted-foreground">
+                      {post.poll.duration} left
+                    </span>
+                  </div>
+                  {post.poll.options.map((opt) => {
+                    const totalVotes = post.poll!.totalVotes + (selectedPollOption ? 1 : 0);
+                    const optVotes = opt.votes + (selectedPollOption === opt.id ? 1 : 0);
+                    const pct = totalVotes > 0 ? Math.round((optVotes / totalVotes) * 100) : 0;
+                    const isSelected = selectedPollOption === opt.id;
+
+                    return (
+                      <button
+                        key={opt.id}
+                        type="button"
+                        onClick={() => setSelectedPollOption(opt.id)}
+                        className={`relative overflow-hidden w-full min-h-[40px] px-3.5 py-2 rounded-lg border text-left text-xs md:text-sm font-medium transition-colors cursor-pointer flex items-center justify-between gap-2 ${
+                          isSelected
+                            ? "border-primary/60 text-foreground"
+                            : "border-border/50 text-foreground/90 hover:bg-secondary/50"
+                        }`}
+                      >
+                        {selectedPollOption && (
+                          <span
+                            className={`absolute inset-y-0 left-0 transition-all duration-300 ${
+                              isSelected ? "bg-primary/20" : "bg-secondary/50"
+                            }`}
+                            style={{ width: `${pct}%` }}
+                            aria-hidden="true"
+                          />
+                        )}
+                        <span className="relative z-10 truncate">{opt.text}</span>
+                        {selectedPollOption && (
+                          <span className="relative z-10 text-xs font-semibold tabular-nums text-muted-foreground shrink-0">
+                            {pct}%
+                          </span>
+                        )}
+                      </button>
+                    );
+                  })}
+                  <div className="flex items-center justify-between text-[11px] text-muted-foreground pt-0.5 px-0.5">
+                    <span>
+                      {(post.poll.totalVotes + (selectedPollOption ? 1 : 0)).toLocaleString()} votes
+                    </span>
+                  </div>
+                </div>
+              )}
+
+              {post.hashtags.length > 0 && (
+                <div className="flex flex-wrap gap-1.5">
+                  {post.hashtags.map((tag) => (
+                    <span key={tag} className="text-primary font-medium hover:underline cursor-pointer text-xs">
+                      {tag}
+                    </span>
+                  ))}
+                </div>
+              )}
+            </div>
 
             {/* 3. Action Bar: Feed-identical Soul Shard Button */}
             <div className="flex items-center justify-between pt-1 gap-2">
               <div className="flex items-center gap-2 min-w-0">
                 {/* Soul Shard Pill matching feed */}
-                <div className="relative">
+                <div className="relative flex items-center gap-2">
                   <Button
                     variant="ghost"
                     size="sm"
@@ -229,6 +304,35 @@ export function PostDetailContainer({ post }: PostDetailContainerProps) {
                       </div>
                     )}
                   </Button>
+
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    onClick={async () => {
+                      const url =
+                        typeof window !== "undefined"
+                          ? `${window.location.origin}/post/${post.id}`
+                          : `/post/${post.id}`;
+                      if (typeof navigator !== "undefined" && navigator.share) {
+                        try {
+                          await navigator.share({
+                            title: post.title || post.caption || "SenkaiHub Post",
+                            url,
+                          });
+                          return;
+                        } catch {
+                          // User cancelled or share failed; fall back to copy
+                        }
+                      }
+                      if (typeof navigator !== "undefined" && navigator.clipboard) {
+                        await navigator.clipboard.writeText(url).catch(() => {});
+                      }
+                    }}
+                    className="h-9 px-3 rounded-xl flex items-center gap-1.5 text-xs font-semibold text-foreground hover:bg-secondary/60 transition-colors cursor-pointer"
+                  >
+                    <Send className="w-4 h-4" />
+                    <span>Share</span>
+                  </Button>
                 </div>
               </div>
 
@@ -236,19 +340,6 @@ export function PostDetailContainer({ post }: PostDetailContainerProps) {
               <div className="flex items-center gap-1.5 text-xs text-muted-foreground font-medium">
                 <Eye aria-hidden="true" focusable="false" className="w-4 h-4 text-accent stroke-[2]" />
                 <span className="font-semibold text-foreground/80">{post.viewsCount} views</span>
-              </div>
-            </div>
-
-            {/* Caption */}
-            <div className="text-xs md:text-sm leading-relaxed text-foreground/90">
-              <span className="font-bold mr-2 text-foreground">{post.author.username}</span>
-              {post.caption}
-              <div className="flex flex-wrap gap-1.5 mt-1.5">
-                {post.hashtags.map((tag) => (
-                  <span key={tag} className="text-primary font-medium hover:underline cursor-pointer text-xs">
-                    {tag}
-                  </span>
-                ))}
               </div>
             </div>
           </div>
@@ -268,6 +359,25 @@ export function PostDetailContainer({ post }: PostDetailContainerProps) {
           <FeedRightSidebar />
         </aside>
       </div>
+
+      {post.imageUrl?.trim() && (
+        <Dialog open={isImagePreviewOpen} onOpenChange={setIsImagePreviewOpen}>
+          <DialogContent className="max-w-4xl w-[95vw] p-2 sm:p-4 bg-background/95 border-border/60 rounded-2xl">
+            <DialogTitle className="sr-only">
+              {post.title || post.caption || "Full image preview"}
+            </DialogTitle>
+            <div className="relative w-full h-[75vh] max-h-[800px]">
+              <Image
+                src={post.imageUrl}
+                alt={post.title || post.caption || "Full image preview"}
+                fill
+                className="object-contain"
+                unoptimized
+              />
+            </div>
+          </DialogContent>
+        </Dialog>
+      )}
     </div>
   );
 }

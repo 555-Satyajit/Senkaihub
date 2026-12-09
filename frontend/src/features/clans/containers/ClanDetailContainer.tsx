@@ -41,6 +41,7 @@ export function ClanDetailContainer({ clan }: ClanDetailContainerProps) {
   const [clanData, setClanData] = useState<ClanDetail>(clan);
   const [isCommandSuiteOpen, setIsCommandSuiteOpen] = useState(false);
   const [isJoined, setIsJoined] = useState(false);
+  const [isMobileChatOpen, setIsMobileChatOpen] = useState(false);
 
   // Quick check if current simulated user is the Sovereign / Leader
   const isLeader = true; // Enabled for the clan owner to manage their Citadel
@@ -61,8 +62,8 @@ export function ClanDetailContainer({ clan }: ClanDetailContainerProps) {
 
   return (
     <div className="flex flex-col gap-5 w-full">
-      {/* Top Nav Back button */}
-      <div className="flex items-center justify-between">
+      {/* Top Nav Back button (hidden on mobile when inside a Council room) */}
+      <div className={`${isMobileChatOpen && activeTab === "chat" ? "hidden md:flex" : "flex"} items-center justify-between`}>
         <Button
           variant="ghost"
           size="sm"
@@ -83,9 +84,10 @@ export function ClanDetailContainer({ clan }: ClanDetailContainerProps) {
         </Button>
       </div>
 
-      {/* 1. Full-Bleed Clan Citadel Cover Banner & Info */}
-      <div className="rounded-3xl bg-card border border-border/70 overflow-hidden shadow-xl flex flex-col">
-        <div className="relative w-full h-44 sm:h-64 bg-secondary overflow-hidden">
+      {/* 1. Open Clan Citadel Cover Banner & Info (shown on Feed tab only) */}
+      {activeTab === "feed" && (
+      <div className="flex flex-col">
+        <div className="relative w-full h-44 sm:h-60 rounded-2xl bg-secondary overflow-hidden">
           <Image
             src={clanData.bannerUrl}
             alt={clanData.name}
@@ -93,10 +95,10 @@ export function ClanDetailContainer({ clan }: ClanDetailContainerProps) {
             priority
             className="object-cover"
           />
-          <div className="absolute inset-0 bg-gradient-to-t from-card via-card/30 to-black/30" />
+          <div className="absolute inset-0 bg-gradient-to-t from-background via-background/20 to-black/25" />
 
           {/* War Tier Overlay Badge */}
-          <div className="absolute top-4 left-6 z-10">
+          <div className="absolute top-4 left-4 z-10">
             <Badge className="bg-primary/90 text-primary-foreground text-xs font-bold px-3 py-1 rounded-full shadow-lg border-0">
               {clanData.tier}
             </Badge>
@@ -104,7 +106,7 @@ export function ClanDetailContainer({ clan }: ClanDetailContainerProps) {
         </div>
 
         {/* Floating Mascot Crest & Clan Actions */}
-        <div className="px-6 sm:px-8 pb-6 flex flex-col gap-4 -mt-12 sm:-mt-14 relative z-10">
+        <div className="px-2 sm:px-4 pb-4 flex flex-col gap-4 -mt-10 sm:-mt-12 relative z-10">
           <div className="flex items-end justify-between gap-4 flex-wrap">
             <div className="flex items-end gap-4">
               <div className="relative w-20 h-20 sm:w-24 sm:h-24 rounded-2xl overflow-hidden border-[4px] border-card bg-secondary shadow-2xl shrink-0">
@@ -156,42 +158,32 @@ export function ClanDetailContainer({ clan }: ClanDetailContainerProps) {
             </p>
           )}
 
-          {/* Quick Stats Grid */}
-          <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 pt-2">
-            <div className="p-3 rounded-xl bg-secondary/30 border border-border/50 flex flex-col">
-              <span className="text-[10px] text-muted-foreground font-semibold uppercase tracking-wider">War Points</span>
-              <span className="text-sm font-bold text-primary mt-0.5">{clanData.vpBounty}</span>
-            </div>
-
-            <div className="p-3 rounded-xl bg-secondary/30 border border-border/50 flex flex-col">
-              <span className="text-[10px] text-muted-foreground font-semibold uppercase tracking-wider">Warriors</span>
-              <span className="text-sm font-bold text-foreground mt-0.5">{clanData.memberCount}</span>
-            </div>
-
-            <div className="p-3 rounded-xl bg-secondary/30 border border-border/50 flex flex-col">
-              <span className="text-[10px] text-muted-foreground font-semibold uppercase tracking-wider">Rating</span>
-              <span className="text-sm font-bold text-accent flex items-center gap-1 mt-0.5">
-                <Star className="w-3.5 h-3.5 fill-accent" />
-                {clanData.rating} ({clanData.reviewCount})
-              </span>
-            </div>
-
-            <div className="p-3 rounded-xl bg-secondary/30 border border-border/50 flex flex-col">
-              <span className="text-[10px] text-muted-foreground font-semibold uppercase tracking-wider">Status</span>
-              <span className="text-sm font-bold text-green-400 mt-0.5">Active War Phase</span>
-            </div>
+          {/* Plain 1-line Reddit/X-style stats (no box, no border) */}
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground">
+            <span><strong className="text-foreground">{clanData.memberCount}</strong> hunters</span>
+            <span>·</span>
+            <span><strong className="text-primary">{clanData.vpBounty}</strong></span>
+            <span>·</span>
+            <span className="inline-flex items-center gap-1 text-accent font-medium">
+              <Star className="w-3 h-3 fill-accent" />
+              {clanData.rating} ({clanData.reviewCount})
+            </span>
+            <span>·</span>
+            <span className="inline-flex items-center gap-1.5 text-green-400 font-medium">
+              <span className="w-1.5 h-1.5 rounded-full bg-green-400" />
+              Active War
+            </span>
           </div>
         </div>
       </div>
-
-      {/* 2. Interactive Navigation Tabs - Citadel Chronicle (Clan Feed) is First! */}
-      <div className="flex items-center gap-1.5 sm:gap-2 border-b border-border/50 pb-2 overflow-x-auto scrollbar-none w-full max-w-full">
+      )}
+      <div className="hidden md:flex items-center gap-4 sm:gap-6 border-b border-border/50 overflow-x-auto scrollbar-none w-full max-w-full">
         {/* TAB 1: Chronicle (Feed) */}
         <button
           onClick={() => setActiveTab("feed")}
-          className={`flex items-center gap-1.5 sm:gap-2 px-3 sm:px-4 py-2 rounded-xl text-xs sm:text-sm font-bold transition-all whitespace-nowrap shrink-0 ${activeTab === "feed"
-              ? "bg-primary text-primary-foreground shadow-md"
-              : "text-muted-foreground hover:text-foreground hover:bg-secondary/60"
+          className={`flex items-center gap-1.5 pb-2.5 border-b-2 text-xs sm:text-sm font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer ${activeTab === "feed"
+              ? "border-primary text-foreground"
+              : "border-transparent text-muted-foreground hover:text-foreground"
             }`}
         >
           <LayoutGrid className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
@@ -245,27 +237,6 @@ export function ClanDetailContainer({ clan }: ClanDetailContainerProps) {
       {/* PRIMARY TAB: CLAN FEED - 100% Full Width (No Sidebars) */}
       {activeTab === "feed" && (
         <div className="flex flex-col gap-5 w-full">
-          {/* Quick post bar for clan members spanning full width */}
-          <div className="p-4 rounded-2xl bg-card border border-border/60 shadow-sm flex items-center justify-between gap-3 w-full">
-            <div className="flex items-center gap-3 min-w-0">
-              <div className="w-9 h-9 rounded-full overflow-hidden bg-secondary relative shrink-0">
-                <Image src={clan.leader.avatar} alt="Avatar" fill className="object-cover" />
-              </div>
-              <span className="text-xs text-muted-foreground truncate">
-                Share war art, cosplay, or raid strategy with {clan.name}...
-              </span>
-            </div>
-            <Link href="/create-post" className="shrink-0">
-              <Button
-                size="sm"
-                className="rounded-lg text-primary-foreground text-xs font-semibold px-4 h-8 shadow-sm hover:brightness-110 active:scale-95"
-                style={{ background: "var(--gradient-btn)" }}
-              >
-                <Plus className="w-3.5 h-3.5 mr-1" />
-                Post
-              </Button>
-            </Link>
-          </div>
 
           {/* Clan Post Stream spanning 100% Full Width */}
           <div className="flex flex-col gap-5 w-full">
@@ -283,6 +254,7 @@ export function ClanDetailContainer({ clan }: ClanDetailContainerProps) {
           initialRooms={clan.chatRooms}
           userRole={clan.leader.title}
           currentUsername={clan.leader.username}
+          onMobileChatOpen={setIsMobileChatOpen}
         />
       )}
 
@@ -293,7 +265,7 @@ export function ClanDetailContainer({ clan }: ClanDetailContainerProps) {
 
       {/* TAB 4: ROSTER */}
       {activeTab === "members" && (
-        <div className="p-6 rounded-2xl bg-card border border-border/70 shadow-xl flex flex-col gap-4">
+        <div className="flex flex-col gap-3 pb-20 md:pb-4">
           <div className="flex items-center justify-between pb-3 border-b border-border/50">
             <h3 className="font-heading font-bold text-base text-foreground">
               Clan Roster ({clan.members.length} Warriors)
@@ -342,6 +314,51 @@ export function ClanDetailContainer({ clan }: ClanDetailContainerProps) {
         onClose={() => setIsCommandSuiteOpen(false)}
         onUpdateClan={handleUpdateClan}
       />
+
+      {/* Clan Mobile Bottom Nav (hidden when inside a Council room on mobile) */}
+      {!(isMobileChatOpen && activeTab === "chat") && (
+      <nav
+        aria-label="Clan Navigation"
+        className="md:hidden fixed bottom-0 left-0 right-0 z-[60] bg-card border-t border-border/60 pb-[env(safe-area-inset-bottom)] shadow-[0_-8px_30px_rgba(0,0,0,0.6)]"
+      >
+        <div className="flex items-center justify-around h-[68px] max-w-lg mx-auto relative px-4">
+          {[
+            { id: "feed" as const, label: "Feed", icon: LayoutGrid },
+            { id: "chat" as const, label: "Council", icon: MessageSquare },
+            { id: "wars" as const, label: "Wars", icon: Swords },
+            { id: "members" as const, label: "Members", icon: Users },
+          ].map((item) => {
+            const Icon = item.icon;
+            const isActive = activeTab === item.id;
+            return (
+              <button
+                key={item.id}
+                type="button"
+                onClick={() => setActiveTab(item.id)}
+                className="relative flex flex-col items-center justify-center flex-1 h-full cursor-pointer group"
+              >
+                {isActive ? (
+                  <div className="flex flex-col items-center -mt-6">
+                    <div
+                      className="w-11 h-11 rounded-full flex items-center justify-center text-primary-foreground shadow-lg shadow-primary/40 transition-transform active:scale-95"
+                      style={{ background: "var(--gradient-btn)" }}
+                    >
+                      <Icon className="w-5 h-5" />
+                    </div>
+                    <span className="text-[10px] font-bold text-primary mt-1">{item.label}</span>
+                  </div>
+                ) : (
+                  <div className="flex flex-col items-center gap-1 text-muted-foreground group-hover:text-foreground transition-colors">
+                    <Icon className="w-5 h-5" />
+                    <span className="text-[10px] font-medium">{item.label}</span>
+                  </div>
+                )}
+              </button>
+            );
+          })}
+        </div>
+      </nav>
+      )}
     </div>
   );
 }

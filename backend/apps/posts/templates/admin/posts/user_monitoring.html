@@ -1,0 +1,86 @@
+{% extends "admin/base_site.html" %}
+{% block content %}
+<div class="max-w-6xl mx-auto my-6 flex flex-col gap-6">
+  <div class="flex flex-wrap justify-between items-center gap-3">
+    <div>
+      <a href="../../" class="text-xs opacity-70 hover:underline">&larr; Back to Monitoring</a>
+      <h1 class="text-2xl font-bold tracking-tight mt-1">@{{ target_user.username }} — Posts &amp; Comments</h1>
+    </div>
+    <form method="get" class="flex items-center gap-2">
+      <input
+        type="text"
+        name="q"
+        value="{{ q }}"
+        placeholder="Search post title or caption..."
+        class="px-3 py-1.5 text-sm rounded-lg border border-base-300 dark:border-base-700 bg-transparent"
+      />
+      <button type="submit" class="px-3 py-1.5 text-sm rounded-lg bg-base-200 dark:bg-base-800 font-medium cursor-pointer">
+        Search
+      </button>
+    </form>
+  </div>
+
+  {% for p in page_obj %}
+  <div class="rounded-xl border border-base-200 dark:border-base-800 bg-white dark:bg-base-900 overflow-hidden">
+    <div class="px-4 py-3 border-b border-base-200 dark:border-base-800 flex flex-wrap justify-between items-center gap-2">
+      <div class="flex items-center gap-3">
+        <a href="/admin/posts/post/{{ p.id }}/change/" class="font-semibold text-primary-600 hover:underline">{{ p.title }}</a>
+        <span class="text-xs opacity-70">{{ p.category.name }}</span>
+      </div>
+      <div class="flex items-center gap-4 text-xs opacity-80">
+        <span>Shards: <strong>{{ p.likes_count }}</strong></span>
+        <span>Comments: <strong>{{ p.comments_count }}</strong></span>
+        <span>Views: <strong>{{ p.views_count }}</strong></span>
+        <span>{{ p.created_at }}</span>
+      </div>
+    </div>
+    <div class="overflow-x-auto">
+      <table class="w-full text-left text-sm">
+        <thead class="text-xs uppercase opacity-70 border-b border-base-200 dark:border-base-800">
+          <tr>
+            <th class="px-4 py-2">ID</th>
+            <th class="px-4 py-2">Author</th>
+            <th class="px-4 py-2">Content</th>
+            <th class="px-4 py-2">Shards</th>
+            <th class="px-4 py-2">Status</th>
+            <th class="px-4 py-2">Created</th>
+          </tr>
+        </thead>
+        <tbody class="divide-y divide-base-200 dark:divide-base-800">
+          {% for c in p.comments.all %}
+          <tr>
+            <td class="px-4 py-2">
+              <a href="/admin/posts/postcomment/{{ c.id }}/change/" class="text-primary-600 hover:underline">#{{ c.id }}</a>
+            </td>
+            <td class="px-4 py-2">@{{ c.author.username }}</td>
+            <td class="px-4 py-2">{{ c.content|truncatechars:80 }}</td>
+            <td class="px-4 py-2">{{ c.like_count }}</td>
+            <td class="px-4 py-2">{{ c.is_deleted|yesno:"Deleted,Active" }}</td>
+            <td class="px-4 py-2">{{ c.created_at }}</td>
+          </tr>
+          {% empty %}
+          <tr><td colspan="6" class="px-4 py-4 text-center opacity-60 text-xs">No comments on this post.</td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+  {% empty %}
+  <div class="p-6 rounded-xl border border-base-200 dark:border-base-800 text-center opacity-70">No posts found.</div>
+  {% endfor %}
+
+  {% if page_obj.paginator.num_pages > 1 %}
+  <div class="flex items-center justify-between text-sm pt-2">
+    <span>Page {{ page_obj.number }} of {{ page_obj.paginator.num_pages }}</span>
+    <div class="flex gap-2">
+      {% if page_obj.has_previous %}
+      <a href="?q={{ q|urlencode }}&page={{ page_obj.previous_page_number }}" class="px-3 py-1 rounded border border-base-300 dark:border-base-700">Previous</a>
+      {% endif %}
+      {% if page_obj.has_next %}
+      <a href="?q={{ q|urlencode }}&page={{ page_obj.next_page_number }}" class="px-3 py-1 rounded border border-base-300 dark:border-base-700">Next</a>
+      {% endif %}
+    </div>
+  </div>
+  {% endif %}
+</div>
+{% endblock %}

@@ -9,7 +9,7 @@ import { SoulShardIcon } from "@/components/icons/soul-shard-icon";
 import { useInfiniteFeed } from "../hooks/useInfiniteFeed";
 
 export function FeedContainer() {
-  const { posts, isLoadingMore, hasMore, loadMore } = useInfiniteFeed();
+  const { posts, isLoading, isLoadingMore, hasMore, loadMore } = useInfiniteFeed();
   const sentinelRef = useRef<HTMLDivElement | null>(null);
 
   // Modern IntersectionObserver for zero-lag scroll detection
@@ -47,14 +47,24 @@ export function FeedContainer() {
           <HeroBannerCard />
         </div>
 
+        {/* Initial Loading Skeletons */}
+        {isLoading && (
+          <div className="flex flex-col gap-5 md:gap-6">
+            <FeedPostSkeleton />
+            <FeedPostSkeleton />
+            <FeedPostSkeleton />
+          </div>
+        )}
+
         {/* Dynamic Post Feed */}
-        {posts.map((post) => (
+        {!isLoading && posts.map((post) => (
           <FeedPostCard key={post.id} post={post} />
         ))}
 
         {/* Loading Skeleton during batch fetch */}
         {isLoadingMore && (
-          <div className="flex flex-col gap-5">
+          <div className="flex flex-col gap-5 md:gap-6">
+            <FeedPostSkeleton />
             <FeedPostSkeleton />
           </div>
         )}

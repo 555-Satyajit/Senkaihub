@@ -1,6 +1,7 @@
 "use client";
 
 import { useCommentThread } from "../hooks/useCommentThread";
+import { useCurrentUser } from "@/features/auth";
 import { CommentItemCard } from "../components/CommentItemCard";
 import { CommentInputBar } from "../components/CommentInputBar";
 import { Menu } from "lucide-react";
@@ -15,8 +16,10 @@ interface CommentThreadContainerProps {
 export function CommentThreadContainer({ 
   postId,
   postOwnerUsername = "akirakenji_art",
-  currentUsername = "current_user",
+  currentUsername,
 }: CommentThreadContainerProps) {
+  const { user } = useCurrentUser();
+  const resolvedUsername = currentUsername ?? user?.username ?? "";
   const {
     comments,
     handleVote,
@@ -68,7 +71,7 @@ export function CommentThreadContainer({
               key={comment.id}
               comment={comment}
               depth={0}
-              currentUsername={currentUsername}
+              currentUsername={resolvedUsername}
               postOwnerUsername={postOwnerUsername}
               onVote={handleVote}
               onAddComment={addComment}

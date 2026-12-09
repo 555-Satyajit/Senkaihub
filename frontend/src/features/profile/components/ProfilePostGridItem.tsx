@@ -31,13 +31,29 @@ export function ProfilePostGridItem({ post, onSelectPost }: ProfilePostGridItemP
       className="group relative aspect-square w-full h-auto p-0 rounded-sm sm:rounded-[18px] overflow-hidden bg-card border border-border/30 sm:border-border/40 hover:border-primary/60 transition-all duration-300 shadow-sm sm:shadow-md select-none cursor-pointer focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 focus-visible:ring-offset-background"
     >
       {/* Background Media */}
-      <Image
-        src={post.imageUrl}
-        alt={post.caption}
-        fill
-        sizes="(max-width: 640px) 50vw, (max-width: 1024px) 33vw, 25vw"
-        className="object-cover group-hover:scale-105 transition-transform duration-300"
-      />
+      {post.thumbnailUrl?.trim() || post.imageUrl?.trim() ? (
+        <Image
+          src={post.thumbnailUrl?.trim() || post.imageUrl}
+          alt={post.title || post.caption || "Post media"}
+          fill
+          placeholder={post.blurDataUrl ? "blur" : "empty"}
+          blurDataURL={post.blurDataUrl || undefined}
+          unoptimized
+          sizes="(max-width: 640px) 50vw, (max-width: 1024px) 33vw, 25vw"
+          className="object-cover group-hover:scale-105 transition-transform duration-300"
+        />
+      ) : (
+        <div className="absolute inset-0 flex flex-col justify-center items-center p-4 text-center bg-secondary/40 gap-1.5">
+          {post.poll && (
+            <span className="text-[10px] font-semibold uppercase tracking-wider text-primary">
+              Poll
+            </span>
+          )}
+          <span className="text-xs sm:text-sm font-semibold text-foreground line-clamp-2">
+            {post.title || post.caption || "Post"}
+          </span>
+        </div>
+      )}
 
       {/* Hover Overlay: Dark Glass with Soul Shards and Comments */}
       <div className="absolute inset-0 bg-black/60 backdrop-blur-[2px] opacity-0 group-hover:opacity-100 group-focus-visible:opacity-100 transition-opacity duration-200 flex flex-col justify-between p-3.5 z-20 pointer-events-none">
