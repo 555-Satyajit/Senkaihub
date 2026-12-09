@@ -69,10 +69,12 @@ export function CommentItemCard({
   const isAuthor = comment.author.username === currentUsername;
   const isPostOwner = postOwnerUsername === currentUsername;
   const isDeleted = comment.content === "[Comment deleted]";
+  // Captured once at mount so render stays pure; the server still enforces the 15-minute window.
+  const [mountedAt] = useState(() => Date.now());
   const canEdit =
     isAuthor &&
     !isDeleted &&
-    Date.now() - new Date(comment.createdAt).getTime() <= 15 * 60 * 1000;
+    mountedAt - new Date(comment.createdAt).getTime() <= 15 * 60 * 1000;
 
   const handleInlineSubmit = (payload: CreateCommentPayload) => {
     onAddComment(payload);

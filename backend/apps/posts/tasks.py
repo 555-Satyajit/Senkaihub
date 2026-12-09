@@ -63,7 +63,9 @@ def flush_comment_soul_shards_task() -> int:
 
         with transaction.atomic():
             existing_ids = set(
-                CommentSoulShard.objects.filter(comment_id=comment_id).values_list("user_id", flat=True)
+                CommentSoulShard.objects.filter(comment_id=comment_id).values_list(
+                    "user_id", flat=True
+                )
             )
             to_add = user_ids - existing_ids
             to_remove = existing_ids - user_ids
@@ -74,7 +76,9 @@ def flush_comment_soul_shards_task() -> int:
                     ignore_conflicts=True,
                 )
             if to_remove:
-                CommentSoulShard.objects.filter(comment_id=comment_id, user_id__in=to_remove).delete()
+                CommentSoulShard.objects.filter(
+                    comment_id=comment_id, user_id__in=to_remove
+                ).delete()
 
             PostComment.objects.filter(pk=comment_id).update(like_count=len(user_ids))
         flushed += 1

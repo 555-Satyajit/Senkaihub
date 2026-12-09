@@ -77,7 +77,7 @@ function groupCommentsIntoThreads(flat: CommentItem[]): CommentItem[] {
 export function useCommentThread(postId: string) {
   const [comments, setComments] = useState<CommentItem[]>([]);
   const [nextCursor, setNextCursor] = useState<string | null>(null);
-  const [isLoading, setIsLoading] = useState(false);
+  const [isLoading, setIsLoading] = useState(Boolean(postId));
   const [error, setError] = useState<string | null>(null);
 
   const [activeReply, setActiveReply] = useState<{
@@ -85,11 +85,19 @@ export function useCommentThread(postId: string) {
     reference: CommentReplyReference;
   } | null>(null);
 
+  // Reset when switching posts (adjust-state-on-prop-change); the effect below refetches.
+  const [threadPostId, setThreadPostId] = useState(postId);
+  if (threadPostId !== postId) {
+    setThreadPostId(postId);
+    setComments([]);
+    setNextCursor(null);
+    setIsLoading(Boolean(postId));
+    setError(null);
+  }
+
   useEffect(() => {
     if (!postId) return;
     let cancelled = false;
-    setIsLoading(true);
-    setError(null);
 
     fetchPostComments(postId, null, 20)
       .then((page) => {

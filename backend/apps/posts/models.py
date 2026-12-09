@@ -87,7 +87,9 @@ class SoulShard(models.Model):
     """A user's Soul Shard (like) on a post."""
 
     post = models.ForeignKey(Post, on_delete=models.CASCADE, related_name="shards")
-    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="shards")
+    user = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="shards"
+    )
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:
@@ -95,13 +97,18 @@ class SoulShard(models.Model):
             models.UniqueConstraint(fields=["post", "user"], name="unique_post_shard"),
         ]
 
+    def __str__(self) -> str:
+        return f"Shard by user {self.user_id} on post {self.post_id}"
+
 
 class PollVote(models.Model):
     """A user's vote on a post's poll (one vote per user per post)."""
 
     post = models.ForeignKey(Post, on_delete=models.CASCADE, related_name="poll_votes")
     option = models.ForeignKey(PollOption, on_delete=models.CASCADE, related_name="votes")
-    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="poll_votes")
+    user = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="poll_votes"
+    )
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:
@@ -109,12 +116,17 @@ class PollVote(models.Model):
             models.UniqueConstraint(fields=["post", "user"], name="unique_post_poll_vote"),
         ]
 
+    def __str__(self) -> str:
+        return f"Vote by user {self.user_id} for option {self.option_id}"
+
 
 class PostBookmark(models.Model):
     """A user's saved/bookmarked post."""
 
     post = models.ForeignKey(Post, on_delete=models.CASCADE, related_name="bookmarks")
-    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="bookmarks")
+    user = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="bookmarks"
+    )
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:
@@ -122,12 +134,17 @@ class PostBookmark(models.Model):
             models.UniqueConstraint(fields=["post", "user"], name="unique_post_bookmark"),
         ]
 
+    def __str__(self) -> str:
+        return f"Bookmark by user {self.user_id} on post {self.post_id}"
+
 
 class PostComment(models.Model):
     """A comment on a post (supports WhatsApp-style quote replies)."""
 
     post = models.ForeignKey(Post, on_delete=models.CASCADE, related_name="comments")
-    author = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="post_comments")
+    author = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="post_comments"
+    )
     reply_to = models.ForeignKey(
         "self",
         null=True,
@@ -157,15 +174,23 @@ class PostComment(models.Model):
             ),
         ]
 
+    def __str__(self) -> str:
+        return f"Comment {self.pk} on post {self.post_id}"
+
 
 class CommentSoulShard(models.Model):
     """A Soul Shard (like) on a PostComment, unique per user+comment."""
 
     comment = models.ForeignKey(PostComment, on_delete=models.CASCADE, related_name="soul_shards")
-    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="comment_soul_shards")
+    user = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="comment_soul_shards"
+    )
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:
         constraints = [
             models.UniqueConstraint(fields=["comment", "user"], name="uq_comment_soul_shard"),
         ]
+
+    def __str__(self) -> str:
+        return f"Shard by user {self.user_id} on comment {self.comment_id}"

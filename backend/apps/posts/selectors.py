@@ -1,5 +1,4 @@
-from datetime import datetime, timezone
-from typing import Optional
+from datetime import UTC, datetime
 from uuid import UUID
 
 from django.core.cache import cache
@@ -9,7 +8,15 @@ from ninja.errors import HttpError
 from apps.users.models import Follow
 
 from .admin import CATEGORIES_CACHE_KEY
-from .models import CommentSoulShard, PollVote, Post, PostBookmark, PostCategory, PostComment, SoulShard
+from .models import (
+    CommentSoulShard,
+    PollVote,
+    Post,
+    PostBookmark,
+    PostCategory,
+    PostComment,
+    SoulShard,
+)
 
 CATEGORIES_CACHE_TTL = 300  # 5 minutes
 
@@ -74,10 +81,10 @@ def _serialize_feed_post(
 def list_feed_posts(
     *,
     viewer,
-    cursor: Optional[str] = None,
-    category_slug: Optional[str] = None,
-    clan_name: Optional[str] = None,
-    author_username: Optional[str] = None,
+    cursor: str | None = None,
+    category_slug: str | None = None,
+    clan_name: str | None = None,
+    author_username: str | None = None,
     limit: int = 10,
 ) -> dict:
     """Return cursor-paginated feed posts with zero N+1 queries."""
@@ -99,7 +106,7 @@ def list_feed_posts(
     if cursor:
         try:
             ts_str, id_str = cursor.split("|", 1)
-            cursor_dt = datetime.fromtimestamp(float(ts_str), tz=timezone.utc)
+            cursor_dt = datetime.fromtimestamp(float(ts_str), tz=UTC)
             cursor_id = int(id_str)
             qs = qs.filter(Q(created_at__lt=cursor_dt) | Q(created_at=cursor_dt, id__lt=cursor_id))
         except (ValueError, TypeError) as exc:
@@ -121,18 +128,26 @@ def list_feed_posts(
 
     if viewer and viewer.is_authenticated and post_ids:
         sharded_ids = set(
-            SoulShard.objects.filter(user=viewer, post_id__in=post_ids).values_list("post_id", flat=True)
+            SoulShard.objects.filter(user=viewer, post_id__in=post_ids).values_list(
+                "post_id", flat=True
+            )
         )
         bookmarked_ids = set(
-            PostBookmark.objects.filter(user=viewer, post_id__in=post_ids).values_list("post_id", flat=True)
+            PostBookmark.objects.filter(user=viewer, post_id__in=post_ids).values_list(
+                "post_id", flat=True
+            )
         )
         vote_map = dict(
-            PollVote.objects.filter(user=viewer, post_id__in=post_ids).values_list("post_id", "option_id")
+            PollVote.objects.filter(user=viewer, post_id__in=post_ids).values_list(
+                "post_id", "option_id"
+            )
         )
 
     return {
         "items": [
-            _serialize_feed_post(p, sharded_ids=sharded_ids, bookmarked_ids=bookmarked_ids, vote_map=vote_map)
+            _serialize_feed_post(
+                p, sharded_ids=sharded_ids, bookmarked_ids=bookmarked_ids, vote_map=vote_map
+            )
             for p in posts
         ],
         "next_cursor": next_cursor,
@@ -160,11 +175,17 @@ def get_post_detail(*, viewer, public_id: UUID) -> dict:
             sharded_ids.add(post.id)
         if PostBookmark.objects.filter(user=viewer, post=post).exists():
             bookmarked_ids.add(post.id)
-        vote = PollVote.objects.filter(user=viewer, post=post).values_list("option_id", flat=True).first()
+        vote = (
+            PollVote.objects.filter(user=viewer, post=post)
+            .values_list("option_id", flat=True)
+            .first()
+        )
         if vote is not None:
             vote_map[post.id] = vote
 
-    data = _serialize_feed_post(post, sharded_ids=sharded_ids, bookmarked_ids=bookmarked_ids, vote_map=vote_map)
+    data = _serialize_feed_post(
+        post, sharded_ids=sharded_ids, bookmarked_ids=bookmarked_ids, vote_map=vote_map
+    )
     data["comments"] = [
         serialize_comment(c)
         for c in post.comments.select_related("author", "reply_to", "reply_to__author").all()[:50]
@@ -205,8 +226,10 @@ def list_post_comments(
     """Return keyset-paginated comments for a post with short-TTL versioned caching."""
     import base64
     from datetime import datetime
+
     from django.core.cache import cache
     from django.db.models import Q
+
     from .services import _get_visible_post_or_404
 
     post = _get_visible_post_or_404(viewer, public_id)
@@ -229,17 +252,16 @@ def list_post_comments(
             ts_str, id_str = raw.rsplit("|", 1)
             cursor_ts = datetime.fromisoformat(ts_str)
             cursor_id = int(id_str)
-            qs = qs.filter(
-                Q(created_at__gt=cursor_ts) | Q(created_at=cursor_ts, id__gt=cursor_id)
-            )
-        except (ValueError, UnicodeDecodeError):
-            raise HttpError(400, "Invalid comment cursor.")
+            qs = qs.filter(Q(created_at__gt=cursor_ts) | Q(created_at=cursor_ts, id__gt=cursor_id))
+        except (ValueError, UnicodeDecodeError) as exc:
+            raise HttpError(400, "Invalid comment cursor.") from exc
 
     rows = list(qs[: limit + 1])
     has_more = len(rows) > limit
     page_rows = rows[:limit]
 
     from .services import _get_redis_client
+
     r = _get_redis_client()
 
     sharded_ids: set[int] = set()

@@ -1,4 +1,4 @@
-from typing import Optional
+import contextlib
 from uuid import UUID
 
 from django.core.cache import cache
@@ -55,10 +55,10 @@ def get_categories(request: HttpRequest):
 @router.get("/", response=PaginatedFeedOut)
 def get_feed(
     request: HttpRequest,
-    cursor: Optional[str] = None,
-    category_slug: Optional[str] = None,
-    clan_name: Optional[str] = None,
-    author_username: Optional[str] = None,
+    cursor: str | None = None,
+    category_slug: str | None = None,
+    clan_name: str | None = None,
+    author_username: str | None = None,
     limit: int = 10,
 ):
     """Return cursor-paginated feed posts."""
@@ -144,10 +144,8 @@ def create_comment(request: HttpRequest, public_id: UUID, payload: CommentCreate
     raw_key = request.headers.get("Idempotency-Key")
     idempotency_key = None
     if raw_key:
-        try:
+        with contextlib.suppress(ValueError):
             idempotency_key = UUID(raw_key)
-        except ValueError:
-            pass
     c = add_comment(
         request.user,
         public_id,
@@ -181,7 +179,9 @@ def shard_comment(request: HttpRequest, comment_id: int):
 @router.post("/{public_id}/view", response={204: None})
 def track_post_view(request: HttpRequest, public_id: UUID):
     """Record a deduplicated (24h) post view."""
-    ip = request.META.get("HTTP_X_FORWARDED_FOR", "").split(",")[0].strip() or request.META.get("REMOTE_ADDR", "")
+    ip = request.META.get("HTTP_X_FORWARDED_FOR", "").split(",")[0].strip() or request.META.get(
+        "REMOTE_ADDR", ""
+    )
     record_post_view(request.user, public_id, ip_address=ip)
     return Status(204, None)
 

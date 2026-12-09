@@ -1,4 +1,5 @@
 import json
+
 import pytest
 from django.contrib.auth import get_user_model
 from django.test import Client
@@ -10,7 +11,9 @@ User = get_user_model()
 
 @pytest.fixture
 def category(db):
-    return PostCategory.objects.create(name="Fan Art & Illustrations", slug="fan-art", is_active=True, order=1)
+    return PostCategory.objects.create(
+        name="Fan Art & Illustrations", slug="fan-art", is_active=True, order=1
+    )
 
 
 @pytest.fixture
@@ -37,11 +40,13 @@ def test_create_text_post_success(authed_client, category):
     client, user = authed_client
     res = client.post(
         "/api/posts/",
-        data=json.dumps({
-            "title": "My First Post",
-            "caption": "Some thoughts on Solo Leveling.",
-            "category_slug": category.slug,
-        }),
+        data=json.dumps(
+            {
+                "title": "My First Post",
+                "caption": "Some thoughts on Solo Leveling.",
+                "category_slug": category.slug,
+            }
+        ),
         content_type="application/json",
     )
     assert res.status_code == 201
@@ -56,16 +61,18 @@ def test_create_post_with_poll_and_spoiler(authed_client, category):
     client, _ = authed_client
     res = client.post(
         "/api/posts/",
-        data=json.dumps({
-            "title": "Best Hashira?",
-            "caption": "Vote below!",
-            "category_slug": category.slug,
-            "clan_name": "Shadow Monarchs",
-            "is_spoiler": True,
-            "spoiler_threshold": "Episode 12",
-            "poll_options": ["Tengen", "Shinobu", "Muichiro"],
-            "poll_duration": "3 days",
-        }),
+        data=json.dumps(
+            {
+                "title": "Best Hashira?",
+                "caption": "Vote below!",
+                "category_slug": category.slug,
+                "clan_name": "Shadow Monarchs",
+                "is_spoiler": True,
+                "spoiler_threshold": "Episode 12",
+                "poll_options": ["Tengen", "Shinobu", "Muichiro"],
+                "poll_duration": "3 days",
+            }
+        ),
         content_type="application/json",
     )
     assert res.status_code == 201

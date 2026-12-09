@@ -121,13 +121,7 @@ export function ProfileContainer({ username }: ProfileContainerProps) {
   return (
     <div className="w-full flex flex-col gap-6 max-w-[1100px] mx-auto pb-10">
       <ProfileHeaderCard
-        profile={{
-          ...profile,
-          stats: {
-            ...profile.stats,
-            soulShards: userPosts.reduce((sum, p) => sum + p.likesCount, 0),
-          },
-        }}
+        profile={profile}
         isOwnProfile={isOwn}
         onEditProfile={() => handleEditDialogChange(true)}
         isFollowing={apiProfile.is_following}
