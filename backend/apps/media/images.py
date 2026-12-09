@@ -89,3 +89,35 @@ def to_webp_banner(data: bytes) -> tuple[bytes, int, int]:
     # Only the color profile is kept; EXIF (GPS, camera) and XMP are dropped.
     banner.save(out, "WEBP", quality=WEBP_QUALITY, method=6, icc_profile=icc_profile)
     return out.getvalue(), width, height
+
+
+POST_IMAGE_WIDTH = 1600
+POST_THUMB_WIDTH = 480
+BLUR_SIZE = 16
+
+
+def _webp(image: Image.Image, max_width: int, quality: int) -> bytes:
+    if image.width > max_width:
+        height = max(1, image.height * max_width // image.width)
+        image = image.resize((max_width, height), Image.Resampling.LANCZOS)
+    out = BytesIO()
+    image.save(out, "WEBP", quality=quality, method=4)
+    return out.getvalue()
+
+
+def to_post_webps(data: bytes) -> tuple[bytes, bytes, bytes]:
+    """Full-size (≤1600px) and thumbnail (≤480px) WebPs plus a 16px blur placeholder.
+
+    Uses the same decoder guards as banners (format allowlist, pixel cap, bomb check).
+    EXIF (GPS, camera) is dropped because it is never passed to save().
+    """
+    image = _open(data)
+    if image.mode not in ("RGB", "RGBA"):
+        image = image.convert("RGBA" if "A" in image.getbands() else "RGB")
+    blur = image.copy()
+    blur.thumbnail((BLUR_SIZE, BLUR_SIZE), Image.Resampling.LANCZOS)
+    return (
+        _webp(image, POST_IMAGE_WIDTH, 85),
+        _webp(image, POST_THUMB_WIDTH, 80),
+        _webp(blur, BLUR_SIZE, 60),
+    )

@@ -1,0 +1,87 @@
+"""Valkey write-behind state for Soul Shards and post views.
+
+Each shard set holds the ids of users who sharded a post or comment, plus a sentinel member.
+The sentinel keeps the set alive when the last user unshards: Valkey deletes empty sets, and a
+missing set would be re-seeded from PostgreSQL before the flush task has caught up.
+"""
+
+from django.core.cache import cache
+
+SEEDED = "seeded"  # sentinel member; never a user id
+DIRTY_POSTS = "shards:dirty_posts"
+DIRTY_COMMENTS = "shards:dirty_comments"
+DIRTY_VIEWS = "views:dirty_posts"
+
+
+def get_client():
+    """Return the raw Valkey client if the cache is Valkey-backed, else None (LocMem in tests)."""
+    try:
+        if hasattr(cache, "_cache") and hasattr(cache._cache, "get_client"):
+            return cache._cache.get_client()
+        from django_redis import get_redis_connection
+
+        return get_redis_connection("default")
+    except Exception:
+        return None
+
+
+def post_key(post_id: int) -> str:
+    return f"shards:post:{post_id}:users"
+
+
+def comment_key(comment_id: int) -> str:
+    return f"shards:comment:{comment_id}:users"
+
+
+def view_delta_key(post_id: int) -> str:
+    return f"views:post:{post_id}:delta"
+
+
+def _text(value) -> str:
+    return value.decode() if isinstance(value, bytes) else str(value)
+
+
+def toggle(r, key: str, user_id: int, load_user_ids) -> tuple[bool, int]:
+    """Flip user_id's membership; seed from load_user_ids() the first time. Returns (on, count)."""
+    if not r.exists(key):
+        r.sadd(key, SEEDED, *[str(uid) for uid in load_user_ids()])
+    else:
+        r.sadd(key, SEEDED)  # sets created before the sentinel existed
+    uid = str(user_id)
+    if r.srem(key, uid):
+        sharded = False
+    else:
+        r.sadd(key, uid)
+        sharded = True
+    return sharded, int(r.scard(key)) - 1
+
+
+def live_state(r, keys: dict[int, str], viewer_id: int | None) -> dict[int, tuple[int, bool]]:
+    """(count, viewer_has_sharded) for every id whose set is seeded, in one round trip."""
+    ids = list(keys)
+    if not ids:
+        return {}
+    pipe = r.pipeline()
+    for obj_id in ids:
+        key = keys[obj_id]
+        pipe.exists(key)
+        pipe.scard(key)
+        pipe.sismember(key, SEEDED)
+        pipe.sismember(key, str(viewer_id) if viewer_id else "")
+    results = pipe.execute()
+    state: dict[int, tuple[int, bool]] = {}
+    for i, obj_id in enumerate(ids):
+        exists, card, has_sentinel, is_member = results[i * 4 : i * 4 + 4]
+        if exists:
+            count = int(card) - (1 if has_sentinel else 0)
+            state[obj_id] = (count, bool(viewer_id) and bool(is_member))
+    return state
+
+
+def members(r, key: str) -> set[int]:
+    """User ids in a shard set, without the sentinel."""
+    return {int(_text(m)) for m in r.smembers(key) if _text(m) != SEEDED}
+
+
+def pop_dirty(r, dirty_key: str, count: int) -> list[int]:
+    return [int(_text(raw)) for raw in (r.spop(dirty_key, count) or [])]
