@@ -1,9 +1,11 @@
+import base64
 import logging
 import uuid
 from datetime import timedelta
 
 from django.conf import settings
 from django.contrib.auth import get_user_model
+from django.core.cache import cache
 from django.db import transaction
 from django.utils import timezone
 
@@ -245,3 +247,45 @@ def discard_banner_url(owner, url: str) -> None:
         upload = selectors.ready_banner_for_url(owner, url)
         if upload is not None:
             _discard([upload])
+
+
+POST_IMAGES_PER_HOUR = 30
+MAX_POST_IMAGE_BYTES = 10 * 1024 * 1024
+
+
+def _check_post_image_quota(owner) -> None:
+    """Per-user hourly cap on post image uploads (each one is decoded and re-encoded here)."""
+    key = f"media:post_images:{owner.pk}"
+    if cache.add(key, 1, timeout=3600):
+        return
+    try:
+        count = cache.incr(key)
+    except ValueError:  # expired between add() and incr()
+        cache.set(key, 1, timeout=3600)
+        return
+    if count > POST_IMAGES_PER_HOUR:
+        raise RuleViolation(
+            "too_many_uploads", "You've uploaded a lot of images. Try again later.", status=429
+        )
+
+
+def store_post_image(owner, data: bytes) -> dict:
+    """Convert an uploaded post image to WebP (full + thumbnail + blur) and store it in R2."""
+    if not data or len(data) > MAX_POST_IMAGE_BYTES:
+        raise RuleViolation("file_too_large", "Images must be non-empty and under 10 MB.")
+    _check_post_image_quota(owner)
+    try:
+        full, thumb, blur = images.to_post_webps(data)
+    except images.InvalidImage as exc:
+        raise RuleViolation(exc.code, error_message(exc.code)) from None
+
+    file_id = uuid.uuid4().hex
+    full_key = f"posts/{owner.id}/{file_id}.webp"
+    thumb_key = f"posts/{owner.id}/{file_id}_thumb.webp"
+    storage.upload(full_key, full, content_type="image/webp", cache_control=BANNER_CACHE_CONTROL)
+    storage.upload(thumb_key, thumb, content_type="image/webp", cache_control=BANNER_CACHE_CONTROL)
+    return {
+        "url": storage.public_url(full_key),
+        "thumbnail_url": storage.public_url(thumb_key),
+        "blur_data_url": f"data:image/webp;base64,{base64.b64encode(blur).decode('ascii')}",
+    }

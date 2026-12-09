@@ -1,17 +1,29 @@
 from django.contrib import admin, messages
 from django.core.cache import cache
 from django.core.paginator import Paginator
-from django.db.models import Count, Q, Sum
+from django.db.models import Count, IntegerField, OuterRef, Q, Subquery, Sum
+from django.db.models.functions import Coalesce
 from django.http import HttpResponseRedirect
 from django.shortcuts import get_object_or_404
 from django.template.response import TemplateResponse
 from django.urls import path
-from django.utils import timezone
 from unfold.admin import ModelAdmin, TabularInline
 
+from . import shard_store
 from .models import CommentSoulShard, PollOption, Post, PostCategory, PostComment, SoulShard
 
 CATEGORIES_CACHE_KEY = "posts:active_categories"
+
+
+def _author_sum(model, author_field: str, value_field: str):
+    """Per-user SUM(model.value_field) as an independent subquery (0 when the user has none)."""
+    total = (
+        model.objects.filter(**{author_field: OuterRef("pk")})
+        .values(author_field)
+        .annotate(total=Sum(value_field))
+        .values("total")
+    )
+    return Coalesce(Subquery(total, output_field=IntegerField()), 0)
 
 
 @admin.register(PostCategory)
@@ -79,7 +91,6 @@ class PostAdmin(ModelAdmin):
     def monitoring_view(self, request):
         from django.contrib.auth import get_user_model
 
-        from .services import _get_redis_client
         from .tasks import (
             flush_comment_soul_shards_task,
             flush_post_views_task,
@@ -98,12 +109,12 @@ class PostAdmin(ModelAdmin):
             )
             return HttpResponseRedirect(request.path)
 
-        r = _get_redis_client()
+        r = shard_store.get_client()
         valkey_stats = {
             "connected": r is not None,
-            "dirty_posts": r.scard("shards:dirty_posts") if r else 0,
-            "dirty_comments": r.scard("shards:dirty_comments") if r else 0,
-            "dirty_views": r.scard("views:dirty_posts") if r else 0,
+            "dirty_posts": r.scard(shard_store.DIRTY_POSTS) if r else 0,
+            "dirty_comments": r.scard(shard_store.DIRTY_COMMENTS) if r else 0,
+            "dirty_views": r.scard(shard_store.DIRTY_VIEWS) if r else 0,
         }
         User = get_user_model()
         db_stats = {
@@ -127,9 +138,10 @@ class PostAdmin(ModelAdmin):
             deleted_comments=Count(
                 "post_comments", filter=Q(post_comments__is_deleted=True), distinct=True
             ),
-            post_shards_received=Sum("posts__likes_count"),
-            comment_shards_received=Sum("post_comments__like_count"),
-            total_views=Sum("posts__views_count"),
+            # Subqueries: summing across two joined relations would multiply each total.
+            post_shards_received=_author_sum(Post, "author", "likes_count"),
+            comment_shards_received=_author_sum(PostComment, "author", "like_count"),
+            total_views=_author_sum(Post, "author", "views_count"),
         ).order_by("-posts_count", "username")
 
         paginator = Paginator(users_qs, 20)
@@ -184,19 +196,15 @@ class PostCommentAdmin(ModelAdmin):
         "deleted_at",
         "edited_at",
     )
-    actions = ["soft_delete_comments", "restore_comments"]
+    # No "restore" action: tombstoning wipes the content, so a restore would show an empty comment.
+    actions = ["soft_delete_comments"]
 
     @admin.action(description="Soft-delete selected comments")
     def soft_delete_comments(self, request, queryset):
-        updated = queryset.filter(is_deleted=False).update(
-            is_deleted=True, deleted_at=timezone.now(), content=""
-        )
-        self.message_user(request, f"Soft-deleted {updated} comment(s).")
+        from .services import moderator_soft_delete_comments
 
-    @admin.action(description="Restore selected comments")
-    def restore_comments(self, request, queryset):
-        updated = queryset.filter(is_deleted=True).update(is_deleted=False, deleted_at=None)
-        self.message_user(request, f"Restored {updated} comment(s).")
+        updated = moderator_soft_delete_comments(queryset.values_list("id", flat=True))
+        self.message_user(request, f"Soft-deleted {updated} comment(s).")
 
 
 @admin.register(SoulShard)

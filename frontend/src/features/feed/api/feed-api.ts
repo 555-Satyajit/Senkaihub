@@ -1,12 +1,6 @@
 import { PostItem, PostCategory } from "../model/feed-types";
 
-const API_BASE = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000";
-
-function getCookie(name: string): string {
-  if (typeof document === "undefined") return "";
-  const match = document.cookie.match(new RegExp(`(^| )${name}=([^;]+)`));
-  return match ? decodeURIComponent(match[2]) : "";
-}
+import { API_BASE_URL as API_BASE, csrfHeaders } from "@/lib/api/client";
 
 export interface ApiFeedPost {
   public_id: string;
@@ -60,7 +54,6 @@ export function mapApiPostToPostItem(p: ApiFeedPost): PostItem {
       avatar: p.author.avatar_url || "",
       clan: p.clan_name || "Public Feed",
       clanBadgeColor: "hsl(var(--primary))",
-      verified: true,
     },
     title: p.title,
     animeTitle: p.category.name,
@@ -91,8 +84,6 @@ export function mapApiPostToPostItem(p: ApiFeedPost): PostItem {
     clanPointsEarned: 0,
     timeAgo: new Date(p.created_at).toLocaleDateString(),
     viewsCount: String(p.views_count ?? 0),
-    topLikedBy: { username: p.author.username, avatar: p.author.avatar_url || "" },
-    otherLikesCount: Math.max(0, p.likes_count - 1),
   };
 }
 
@@ -127,7 +118,7 @@ export async function togglePostShard(publicId: string): Promise<{ sharded: bool
   const res = await fetch(`${API_BASE}/api/posts/${publicId}/shard`, {
     method: "POST",
     credentials: "include",
-    headers: { "X-CSRFToken": getCookie("csrftoken") },
+    headers: await csrfHeaders(),
   });
   if (!res.ok) throw new Error("Failed to toggle shard");
   return res.json();
@@ -142,7 +133,7 @@ export async function votePostPoll(
     credentials: "include",
     headers: {
       "Content-Type": "application/json",
-      "X-CSRFToken": getCookie("csrftoken"),
+      ...(await csrfHeaders()),
     },
     body: JSON.stringify({ option_id: optionId }),
   });
@@ -150,28 +141,27 @@ export async function votePostPoll(
   return res.json();
 }
 
-export async function addPostComment(publicId: string, content: string): Promise<ApiComment> {
-  const res = await fetch(`${API_BASE}/api/posts/${publicId}/comments`, {
+export async function togglePostBookmark(publicId: string): Promise<{ bookmarked: boolean }> {
+  const res = await fetch(`${API_BASE}/api/posts/${publicId}/bookmark`, {
     method: "POST",
     credentials: "include",
-    headers: {
-      "Content-Type": "application/json",
-      "X-CSRFToken": getCookie("csrftoken"),
-    },
-    body: JSON.stringify({ content }),
+    headers: await csrfHeaders(),
   });
-  if (!res.ok) throw new Error("Failed to add comment");
+  if (!res.ok) throw new Error("Failed to update bookmark");
   return res.json();
 }
 
+/** Fire-and-forget: a failed view ping must never surface to the user. */
 export async function recordPostView(postId: string): Promise<void> {
-  await fetch(`${API_BASE}/api/posts/${postId}/view`, {
-    method: "POST",
-    credentials: "include",
-    headers: {
-      "X-CSRFToken": getCookie("csrftoken"),
-    },
-  }).catch(() => {});
+  try {
+    await fetch(`${API_BASE}/api/posts/${postId}/view`, {
+      method: "POST",
+      credentials: "include",
+      headers: await csrfHeaders(),
+    });
+  } catch {
+    // ignore
+  }
 }
 
 export async function updatePost(
@@ -183,7 +173,7 @@ export async function updatePost(
     credentials: "include",
     headers: {
       "Content-Type": "application/json",
-      "X-CSRFToken": getCookie("csrftoken"),
+      ...(await csrfHeaders()),
     },
     body: JSON.stringify(data),
   });
@@ -198,9 +188,7 @@ export async function deletePost(postId: string): Promise<void> {
   const res = await fetch(`${API_BASE}/api/posts/${postId}`, {
     method: "DELETE",
     credentials: "include",
-    headers: {
-      "X-CSRFToken": getCookie("csrftoken"),
-    },
+    headers: await csrfHeaders(),
   });
   if (!res.ok) {
     const err = await res.json().catch(() => ({}));

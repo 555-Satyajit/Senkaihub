@@ -4,6 +4,7 @@ import { useState, useRef, useEffect } from "react";
 import { ArrowLeft, Lock, Search, Users } from "lucide-react";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
 import { ClanChatRoom, ChatMessage } from "../model/clan-detail-types";
 import { CreateChatRoomDialog } from "./CreateChatRoomDialog";
 import { ChatMessageBubble } from "@/features/chat/components/ChatMessageBubble";
@@ -105,12 +106,13 @@ export function ClanLiveChatContainer({
 
         <div className="relative mb-3">
           <Search className="w-4 h-4 text-muted-foreground absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
-          <input
-            type="text"
+          <Input
+            type="search"
             value={roomSearch}
             onChange={(e) => setRoomSearch(e.target.value)}
             placeholder="Search council rooms..."
-            className="w-full pl-9 pr-3.5 py-2.5 rounded-2xl bg-secondary/50 border border-border/50 text-sm text-foreground placeholder:text-muted-foreground focus:outline-none focus:border-primary/60"
+            aria-label="Search council rooms"
+            className="w-full h-auto pl-9 pr-3.5 py-2.5 rounded-2xl bg-secondary/50 border-border/50 text-sm"
           />
         </div>
 
