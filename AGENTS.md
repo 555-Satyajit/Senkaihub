@@ -1,33 +1,33 @@
-# SenkaiHub Frontend Development Rules
+# SenkaiHub Agent Rules
 
-These rules are permanent project guidelines and must be followed on every task.
+These rules are permanent project guidelines and must be followed on every task. This file is always loaded, so it stays short; detail lives in the files it points to.
 
-## 1. Component & UI Architecture
-- **Strictly use shadcn/ui components**: Always check `frontend/src/components/ui/` first.
-- **Auto-install missing shadcn components**: If a component is needed and not yet present in `src/components/ui/`, install it using the shadcn CLI:
-  ```bash
-  cd frontend
-  pnpm dlx shadcn@canary add <component-name>
-  ```
-- Do not build custom ad-hoc primitives when an official shadcn component exists (e.g., Tooltip, Sheet, Separator, Accordion, ScrollArea, Select, Slider, Switch, etc.).
+## 1. Workflow (every task)
+1. `/start-task` → branch from `origin/main`, plan, **wait for approval**.
+2. Implement, lowest layer first.
+3. `/run-checks` → must end with `RESULT: ALL PASSED`.
+4. `/ship-pr` → self-review, docs sync, commit, push branch, open PR.
+5. CI red? `/fix-ci`.
 
-## 2. Design Tokens & Styling
-- **Zero hardcoded arbitrary colors**: Never use arbitrary hex colors like `bg-[#1a1b22]` or inline `color: #fff`.
-- **Strict CSS variable & theme usage**: All colors, borders, rings, and backgrounds MUST come from the design tokens defined in `src/app/globals.css`:
-  - `bg-background` (`--background`)
-  - `bg-card` / `text-card-foreground` (`--card`)
-  - `bg-secondary` (`--secondary`)
-  - `bg-muted` / `text-muted-foreground` (`--muted`)
-  - `border-border` (`--border`)
-  - `text-primary` / `bg-primary` (`--primary` - Crimson Flame)
-  - `text-accent` / `bg-accent` (`--accent` - Solar Flame Gold)
-- Use standard radii tokens (`rounded-lg`, `rounded-md`, `rounded-sm`).
+Hard rules:
+- Never commit or push to `main`. Never `--no-verify`. Never force-push without asking.
+- One feature per branch and PR. Split anything over ~500 changed lines.
+- A task is **not done** until `scripts/check.sh` ends with `RESULT: ALL PASSED` and you quote that line.
+- Never silence a check (`noqa`, `eslint-disable`, `@ts-ignore`, `any`, skipped tests) without the user's OK.
 
-## 3. Mandatory Skills & Workflows
-- **`modern-web-guidance`**: Execute first for modern web development best practices (HTML semantics, accessibility, layout).
-- **`senkaihub-code-standards`**: Adhere strictly to the layered architecture:
-  - `api/` -> `model/` -> `hooks/` -> `containers/` -> `components/`.
-  - Presentational components in `components/` accept props and return JSX with no embedded fetch calls.
+## 2. Area rules (read before editing that area)
+- `frontend/**` → `.agents/rules/frontend.md` (shadcn/ui only, design tokens only, layering, React patterns)
+- `backend/**` → `.agents/rules/backend.md` (layering, `RuleViolation`, concurrency, caching, Celery, ruff)
+- Architecture and templates → skill `senkaihub-code-standards` (`api/` → `model/` → `hooks/` → `containers/` → `components/`; presentational components take props and never fetch).
+- UI, HTML, CSS, or client JS work → use skill `modern-web-guidance` first.
+
+## 3. Token economy
+- Search (grep / code search) before opening files. Open only files you will change and their direct imports; read large files by line range.
+- Do not re-read a file you just wrote. Do not paste whole files or long logs into replies.
+- Use `scripts/check.sh` (compact output) instead of raw tool commands; `grep` `.check-logs/<step>.log` for detail.
+- Load skill `references/` files only when the summary is not enough.
+- Replies: what changed, what passed, what is left. No restating the plan.
+- One task per conversation. Start a new conversation for the next task.
 
 ## 4. Documentation Sync (Strict — Applies to Every Task)
 Before a task is considered done, check whether it affects the docs below and update them **in the same change**. Do not wait to be asked.
