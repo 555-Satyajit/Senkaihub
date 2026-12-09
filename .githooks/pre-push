@@ -1,0 +1,17 @@
+#!/usr/bin/env bash
+# Blocks direct pushes to main/master and runs the fast checks before any push.
+# Enable once per clone:  git config core.hooksPath .githooks
+# Emergency skip (avoid):  git push --no-verify
+
+ROOT="$(git rev-parse --show-toplevel)"
+
+while read -r _local_ref _local_sha remote_ref _remote_sha; do
+  case "$remote_ref" in
+    refs/heads/main|refs/heads/master)
+      echo "pre-push: direct pushes to ${remote_ref#refs/heads/} are blocked. Push a branch and open a PR." >&2
+      exit 1
+      ;;
+  esac
+done
+
+exec "$ROOT/scripts/check.sh"
