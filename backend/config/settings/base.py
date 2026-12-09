@@ -153,6 +153,9 @@ STATIC_ROOT = BASE_DIR / "staticfiles"
 NINJA_PAGINATION_CLASS = "ninja.pagination.PageNumberPagination"
 NINJA_PAGINATION_PER_PAGE = 20
 NINJA_MAX_PER_PAGE_SIZE = 100
+# Reverse proxies in front of Django. Client IPs (throttling, anonymous view dedup) are read
+# from X-Forwarded-For only this many hops deep; 0 means use REMOTE_ADDR and ignore the header.
+NINJA_NUM_PROXIES = env.int("TRUSTED_PROXY_COUNT", default=0)
 
 CELERY_BROKER_URL = env("VALKEY_BROKER_URL")
 # Unacked tasks are redelivered after this many seconds; raise it before adding longer tasks.
@@ -169,9 +172,18 @@ CELERY_BEAT_SCHEDULE = {
         "task": "apps.media.tasks.purge_discarded_banners_task",
         "schedule": 3600,  # seconds; retries R2 deletes that failed when a banner was discarded
     },
+    # Valkey write-behind flushes (apps.posts.tasks). Each run drains up to 1000 dirty ids.
     "flush-soul-shards": {
         "task": "apps.posts.tasks.flush_soul_shards_task",
-        "schedule": 5,  # seconds; batch-flushes Valkey Soul Shard sets to PostgreSQL
+        "schedule": 10,
+    },
+    "flush-comment-soul-shards": {
+        "task": "apps.posts.tasks.flush_comment_soul_shards_task",
+        "schedule": 10,
+    },
+    "flush-post-views": {
+        "task": "apps.posts.tasks.flush_post_views_task",
+        "schedule": 30,
     },
 }
 

@@ -4,6 +4,8 @@ DEBUG = False
 
 # Dokploy terminates TLS at its proxy and forwards the original scheme.
 SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")
+# The same proxy appends the client IP to X-Forwarded-For (see NINJA_NUM_PROXIES in base.py).
+NINJA_NUM_PROXIES = env.int("TRUSTED_PROXY_COUNT", default=1)  # noqa: F405
 SECURE_SSL_REDIRECT = env.bool("DJANGO_SECURE_SSL_REDIRECT", default=True)  # noqa: F405
 SECURE_HSTS_SECONDS = env.int("DJANGO_SECURE_HSTS_SECONDS", default=60 * 60 * 24 * 365)  # noqa: F405
 SECURE_HSTS_INCLUDE_SUBDOMAINS = True

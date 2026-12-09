@@ -10,6 +10,9 @@ from django.db.models.functions import Greatest
 from django.utils import timezone
 from ninja.errors import HttpError
 
+from apps.media import storage
+
+from . import shard_store
 from .models import (
     CommentSoulShard,
     PollOption,
@@ -23,6 +26,19 @@ from .models import (
 from .schemas import PostCreateIn, PostUpdateIn
 
 ALLOWED_POLL_DURATIONS = {"1 day", "3 days", "7 days"}
+POLL_DURATION_DAYS = {"1 day": 1, "3 days": 3, "7 days": 7}
+# A 16px WebP placeholder is ~200 bytes; anything far larger is not a placeholder.
+MAX_BLUR_DATA_URL_LENGTH = 4096
+POST_IDEMPOTENCY_TTL = 24 * 60 * 60  # seconds a replayed Idempotency-Key returns the same post
+POST_IDEMPOTENCY_LOCK_TTL = 30
+
+
+def _is_own_post_media(url: str, author) -> bool:
+    """True if url is a public R2 URL for an image this author uploaded via /media/post-image."""
+    if not settings.R2_PUBLIC_BASE_URL:
+        return True  # storage not configured (local dev / tests without R2)
+    key = storage.key_from_public_url(url)
+    return key is not None and key.startswith(f"posts/{author.id}/")
 
 
 def create_post(author, data: PostCreateIn) -> Post:
@@ -37,12 +53,15 @@ def create_post(author, data: PostCreateIn) -> Post:
 
     image_url = (data.image_url or "").strip()
     thumbnail_url = (data.thumbnail_url or "").strip()
-    r2_base = getattr(settings, "R2_PUBLIC_BASE_URL", "").rstrip("/\\")
-    if image_url and r2_base and not image_url.startswith(r2_base):
-        raise HttpError(400, "Image URL must belong to the configured media bucket.")
-    if thumbnail_url and r2_base and not thumbnail_url.startswith(r2_base):
-        raise HttpError(400, "Thumbnail URL must belong to the configured media bucket.")
+    if image_url and not _is_own_post_media(image_url, author):
+        raise HttpError(400, "Image URL must be one of your uploads in the media bucket.")
+    if thumbnail_url and not _is_own_post_media(thumbnail_url, author):
+        raise HttpError(400, "Thumbnail URL must be one of your uploads in the media bucket.")
     blur_data_url = (data.blur_data_url or "").strip()
+    if blur_data_url and (
+        not blur_data_url.startswith("data:image/") or len(blur_data_url) > MAX_BLUR_DATA_URL_LENGTH
+    ):
+        raise HttpError(422, "Invalid blur placeholder.")
 
     cleaned_poll_options: list[str] = []
     if data.poll_options is not None:
@@ -98,6 +117,39 @@ def create_post(author, data: PostCreateIn) -> Post:
     return post
 
 
+def create_post_once(author, data: PostCreateIn, idempotency_key: str = "") -> Post:
+    """Create a post; replays of the same Idempotency-Key return the first post instead.
+
+    A short cache lock makes the check-then-create atomic, so two concurrent requests with the
+    same key cannot both create a post.
+    """
+    key = idempotency_key.strip()[:100]
+    if not key:
+        return create_post(author, data)
+
+    done_key = f"posts:idem:{author.id}:{key}"
+    lock_key = f"{done_key}:lock"
+
+    def replayed() -> Post | None:
+        post_id = cache.get(done_key)
+        if post_id is None:
+            return None
+        return Post.objects.filter(pk=post_id, author=author).first()
+
+    if (post := replayed()) is not None:
+        return post
+    if not cache.add(lock_key, 1, timeout=POST_IDEMPOTENCY_LOCK_TTL):
+        raise HttpError(409, "A request with this Idempotency-Key is already in progress.")
+    try:
+        if (post := replayed()) is not None:
+            return post
+        post = create_post(author, data)
+        cache.set(done_key, post.pk, timeout=POST_IDEMPOTENCY_TTL)
+        return post
+    finally:
+        cache.delete(lock_key)
+
+
 def _get_visible_post_or_404(user, public_id: UUID) -> Post:
     from .selectors import _visibility_q
 
@@ -107,22 +159,10 @@ def _get_visible_post_or_404(user, public_id: UUID) -> Post:
     return post
 
 
-def _get_redis_client():
-    """Return raw redis/valkey client if configured, else None (e.g. LocMemCache in tests)."""
-    try:
-        if hasattr(cache, "_cache") and hasattr(cache._cache, "get_client"):
-            return cache._cache.get_client()
-        from django_redis import get_redis_connection
-
-        return get_redis_connection("default")
-    except Exception:
-        return None
-
-
 def toggle_soul_shard(user, public_id: UUID) -> dict:
     """Toggle a user's Soul Shard using Valkey write-behind (zero DB row locks on hot path)."""
     post = _get_visible_post_or_404(user, public_id)
-    r = _get_redis_client()
+    r = shard_store.get_client()
     if r is None:
         with transaction.atomic():
             shard, created = SoulShard.objects.get_or_create(post=post, user=user)
@@ -138,24 +178,13 @@ def toggle_soul_shard(user, public_id: UUID) -> dict:
             post.refresh_from_db(fields=["likes_count"])
         return {"sharded": sharded, "likes_count": post.likes_count}
 
-    users_key = f"shards:post:{post.id}:users"
-    dirty_key = "shards:dirty_posts"
-
-    if not r.exists(users_key):
-        existing_ids = list(SoulShard.objects.filter(post=post).values_list("user_id", flat=True))
-        if existing_ids:
-            r.sadd(users_key, *[str(uid) for uid in existing_ids])
-
-    uid_str = str(user.id)
-    if r.sismember(users_key, uid_str):
-        r.srem(users_key, uid_str)
-        sharded = False
-    else:
-        r.sadd(users_key, uid_str)
-        sharded = True
-
-    r.sadd(dirty_key, str(post.id))
-    likes_count = int(r.scard(users_key))
+    sharded, likes_count = shard_store.toggle(
+        r,
+        shard_store.post_key(post.id),
+        user.id,
+        lambda: SoulShard.objects.filter(post=post).values_list("user_id", flat=True),
+    )
+    r.sadd(shard_store.DIRTY_POSTS, str(post.id))
     return {"sharded": sharded, "likes_count": likes_count}
 
 
@@ -165,13 +194,21 @@ def vote_poll(user, public_id: UUID, option_id: int) -> dict:
     option = PollOption.objects.filter(id=option_id, post=post).first()
     if option is None:
         raise HttpError(404, "Poll option not found.")
+    closes_at = poll_closes_at(post)
+    if closes_at is not None and timezone.now() >= closes_at:
+        raise HttpError(409, "This poll has closed.")
 
     with transaction.atomic():
-        existing = PollVote.objects.select_for_update().filter(post=post, user=user).first()
+        existing = _locked_vote(post, user)
         if existing is None:
-            PollVote.objects.create(post=post, option=option, user=user)
-            PollOption.objects.filter(pk=option.pk).update(votes_count=F("votes_count") + 1)
-        elif existing.option_id != option.id:
+            try:
+                with transaction.atomic():  # savepoint: a concurrent first vote may win the insert
+                    PollVote.objects.create(post=post, option=option, user=user)
+            except IntegrityError:
+                existing = _locked_vote(post, user)
+            else:
+                PollOption.objects.filter(pk=option.pk).update(votes_count=F("votes_count") + 1)
+        if existing is not None and existing.option_id != option.id:
             PollOption.objects.filter(pk=existing.option_id, votes_count__gt=0).update(
                 votes_count=F("votes_count") - 1
             )
@@ -182,6 +219,16 @@ def vote_poll(user, public_id: UUID, option_id: int) -> dict:
     options = list(PollOption.objects.filter(post=post).order_by("order", "id"))
     total_votes = sum(o.votes_count for o in options)
     return {"option_id": option.id, "total_votes": total_votes, "options": options}
+
+
+def poll_closes_at(post: Post):
+    """When voting ends on this post's poll, or None if it has no poll duration."""
+    days = POLL_DURATION_DAYS.get(post.poll_duration)
+    return post.created_at + timedelta(days=days) if days else None
+
+
+def _locked_vote(post: Post, user) -> PollVote | None:
+    return PollVote.objects.select_for_update().filter(post=post, user=user).first()
 
 
 def toggle_bookmark(user, public_id: UUID) -> dict:
@@ -254,7 +301,6 @@ def add_comment(
             return existing
 
     check_comment_rate_limit(user.id)
-    check_duplicate_comment_content(user.id, post.id, text)
 
     try:
         with transaction.atomic():
@@ -276,6 +322,9 @@ def add_comment(
                     raise HttpError(404, "Parent comment not found on this post.")
                 if parent.is_deleted:
                     raise HttpError(409, "Cannot reply to a deleted comment.")
+
+            # After parent validation, so a rejected reply doesn't block a corrected retry.
+            check_duplicate_comment_content(user.id, post.id, text)
 
             comment = PostComment.objects.create(
                 post=post,
@@ -359,15 +408,18 @@ def soft_delete_comment(user, comment_id: int) -> None:
 
 def toggle_comment_soul_shard(user, comment_id: int) -> dict:
     """Toggle a user's Soul Shard on a comment (Valkey write-behind, DB fallback without Redis)."""
+    from .selectors import _visibility_q
+
     comment = (
         PostComment.objects.only("id", "post_id", "is_deleted", "like_count")
         .filter(id=comment_id, is_deleted=False)
+        .filter(post__in=Post.objects.filter(_visibility_q(user)))
         .first()
     )
     if comment is None:
         raise HttpError(404, "Comment not found.")
 
-    r = _get_redis_client()
+    r = shard_store.get_client()
     if r is None:
         with transaction.atomic():
             shard, created = CommentSoulShard.objects.get_or_create(comment=comment, user=user)
@@ -386,26 +438,15 @@ def toggle_comment_soul_shard(user, comment_id: int) -> dict:
         _bump_post_comments_cache_version(comment.post_id)
         return {"sharded": sharded, "likes_count": likes_count}
 
-    users_key = f"shards:comment:{comment.id}:users"
-    dirty_key = "shards:dirty_comments"
-
-    if not r.exists(users_key):
-        existing_ids = list(
-            CommentSoulShard.objects.filter(comment_id=comment.id).values_list("user_id", flat=True)
-        )
-        if existing_ids:
-            r.sadd(users_key, *[str(uid) for uid in existing_ids])
-
-    uid_str = str(user.id)
-    if r.sismember(users_key, uid_str):
-        r.srem(users_key, uid_str)
-        sharded = False
-    else:
-        r.sadd(users_key, uid_str)
-        sharded = True
-
-    r.sadd(dirty_key, str(comment.id))
-    likes_count = r.scard(users_key)
+    sharded, likes_count = shard_store.toggle(
+        r,
+        shard_store.comment_key(comment.id),
+        user.id,
+        lambda: CommentSoulShard.objects.filter(comment_id=comment.id).values_list(
+            "user_id", flat=True
+        ),
+    )
+    r.sadd(shard_store.DIRTY_COMMENTS, str(comment.id))
     _bump_post_comments_cache_version(comment.post_id)
     return {"sharded": sharded, "likes_count": likes_count}
 
@@ -419,7 +460,7 @@ def record_post_view(user, public_id: UUID, ip_address: str = "") -> None:
         ip_hash = hashlib.sha256((ip_address or "anon").encode("utf-8")).hexdigest()[:16]
         viewer_key = f"ip:{ip_hash}"
 
-    r = _get_redis_client()
+    r = shard_store.get_client()
     if r is None:
         dedup_key = f"view:{post.id}:{viewer_key}"
         if cache.add(dedup_key, 1, timeout=86400):
@@ -428,8 +469,8 @@ def record_post_view(user, public_id: UUID, ip_address: str = "") -> None:
 
     dedup_key = f"view:{post.id}:{viewer_key}"
     if r.set(dedup_key, "1", nx=True, ex=86400):
-        r.incr(f"views:post:{post.id}:delta")
-        r.sadd("views:dirty_posts", str(post.id))
+        r.incr(shard_store.view_delta_key(post.id))
+        r.sadd(shard_store.DIRTY_VIEWS, str(post.id))
 
 
 def update_post(user, public_id: UUID, data: PostUpdateIn) -> Post:
@@ -468,3 +509,29 @@ def delete_post(user, public_id: UUID) -> None:
     deleted, _ = Post.objects.filter(public_id=public_id, author=user).delete()
     if deleted == 0:
         raise HttpError(404, "Post not found.")
+
+
+def moderator_soft_delete_comments(comment_ids) -> int:
+    """Tombstone comments as a moderator, keeping Post.comments_count and caches in sync."""
+    now = timezone.now()
+    with transaction.atomic():
+        targets = list(
+            PostComment.objects.select_for_update()
+            .filter(id__in=comment_ids, is_deleted=False)
+            .values_list("id", "post_id")
+        )
+        if not targets:
+            return 0
+        PostComment.objects.filter(id__in=[cid for cid, _ in targets]).update(
+            is_deleted=True, deleted_at=now, content=""
+        )
+        per_post: dict[int, int] = {}
+        for _, post_id in targets:
+            per_post[post_id] = per_post.get(post_id, 0) + 1
+        for post_id, removed in per_post.items():
+            Post.objects.filter(pk=post_id).update(
+                comments_count=Greatest(F("comments_count") - removed, 0)
+            )
+    for post_id in per_post:
+        _bump_post_comments_cache_version(post_id)
+    return len(targets)
