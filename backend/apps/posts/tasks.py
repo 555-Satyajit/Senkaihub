@@ -1,109 +1,135 @@
+import logging
+
 from celery import shared_task
+from django.contrib.auth import get_user_model
 from django.db import transaction
 from django.db.models import F
 
+from . import shard_store
 from .models import CommentSoulShard, Post, PostComment, SoulShard
-from .services import _get_redis_client
+
+logger = logging.getLogger(__name__)
+
+BATCH_SIZE = 100
+# Drain up to this many dirty ids per run, so a backlog clears instead of growing.
+MAX_PER_RUN = 1000
+
+
+def _drain(r, dirty_key: str):
+    """Yield dirty ids in batches until the set is empty or MAX_PER_RUN is reached."""
+    taken = 0
+    while taken < MAX_PER_RUN:
+        batch = shard_store.pop_dirty(r, dirty_key, BATCH_SIZE)
+        if not batch:
+            return
+        taken += len(batch)
+        yield from batch
+
+
+def _sync_shards(r, *, obj_id, users_key, parent_model, shard_model, fk, count_field) -> bool:
+    """Make the DB shard rows and counter for one post/comment match its Valkey set.
+
+    Runs in its own transaction, so one failing id cannot roll back or drop the rest of the batch.
+    Returns False if the sync failed and the id must be re-queued.
+    """
+    try:
+        with transaction.atomic():
+            if not parent_model.objects.filter(pk=obj_id).exists():
+                r.delete(users_key)  # deleted since it was sharded; nothing to persist
+                return True
+            user_ids = shard_store.members(r, users_key)
+            # Users who deleted their account since sharding would fail the foreign key.
+            user_ids = set(
+                get_user_model().objects.filter(id__in=user_ids).values_list("id", flat=True)
+            )
+            existing_ids = set(
+                shard_model.objects.filter(**{fk: obj_id}).values_list("user_id", flat=True)
+            )
+            to_add = user_ids - existing_ids
+            to_remove = existing_ids - user_ids
+            if to_add:
+                shard_model.objects.bulk_create(
+                    [shard_model(**{fk: obj_id, "user_id": uid}) for uid in to_add],
+                    ignore_conflicts=True,
+                )
+            if to_remove:
+                shard_model.objects.filter(**{fk: obj_id, "user_id__in": to_remove}).delete()
+            parent_model.objects.filter(pk=obj_id).update(**{count_field: len(user_ids)})
+        return True
+    except Exception:
+        logger.exception("Shard flush failed for %s %s; re-queued", parent_model.__name__, obj_id)
+        return False
+
+
+def _flush_shards(r, dirty_key, key_for, **model_args) -> int:
+    failed = []
+    flushed = 0
+    for obj_id in _drain(r, dirty_key):
+        if _sync_shards(r, obj_id=obj_id, users_key=key_for(obj_id), **model_args):
+            flushed += 1
+        else:
+            failed.append(str(obj_id))
+    if failed:
+        r.sadd(dirty_key, *failed)  # after draining, so this run doesn't pick them up again
+    return flushed
 
 
 @shared_task(ignore_result=True)
 def flush_soul_shards_task() -> int:
-    """Flush dirty Soul Shard sets from Valkey to PostgreSQL in batches."""
-    r = _get_redis_client()
+    """Flush dirty post Soul Shard sets from Valkey to PostgreSQL."""
+    r = shard_store.get_client()
     if r is None:
         return 0
-
-    dirty_ids = r.spop("shards:dirty_posts", 100)
-    if not dirty_ids:
-        return 0
-
-    flushed = 0
-    for raw_pid in dirty_ids:
-        post_id = int(raw_pid)
-        users_key = f"shards:post:{post_id}:users"
-        user_ids = {int(uid) for uid in r.smembers(users_key)}
-
-        with transaction.atomic():
-            existing_ids = set(
-                SoulShard.objects.filter(post_id=post_id).values_list("user_id", flat=True)
-            )
-            to_add = user_ids - existing_ids
-            to_remove = existing_ids - user_ids
-
-            if to_add:
-                SoulShard.objects.bulk_create(
-                    [SoulShard(post_id=post_id, user_id=uid) for uid in to_add],
-                    ignore_conflicts=True,
-                )
-            if to_remove:
-                SoulShard.objects.filter(post_id=post_id, user_id__in=to_remove).delete()
-
-            Post.objects.filter(pk=post_id).update(likes_count=len(user_ids))
-        flushed += 1
-
-    return flushed
+    return _flush_shards(
+        r,
+        shard_store.DIRTY_POSTS,
+        shard_store.post_key,
+        parent_model=Post,
+        shard_model=SoulShard,
+        fk="post_id",
+        count_field="likes_count",
+    )
 
 
 @shared_task(ignore_result=True)
 def flush_comment_soul_shards_task() -> int:
-    """Flush dirty comment Soul Shard sets from Valkey to PostgreSQL in batches."""
-    r = _get_redis_client()
+    """Flush dirty comment Soul Shard sets from Valkey to PostgreSQL."""
+    r = shard_store.get_client()
     if r is None:
         return 0
-
-    dirty_ids = r.spop("shards:dirty_comments", 100)
-    if not dirty_ids:
-        return 0
-
-    flushed = 0
-    for raw_cid in dirty_ids:
-        comment_id = int(raw_cid)
-        users_key = f"shards:comment:{comment_id}:users"
-        user_ids = {int(uid) for uid in r.smembers(users_key)}
-
-        with transaction.atomic():
-            existing_ids = set(
-                CommentSoulShard.objects.filter(comment_id=comment_id).values_list(
-                    "user_id", flat=True
-                )
-            )
-            to_add = user_ids - existing_ids
-            to_remove = existing_ids - user_ids
-
-            if to_add:
-                CommentSoulShard.objects.bulk_create(
-                    [CommentSoulShard(comment_id=comment_id, user_id=uid) for uid in to_add],
-                    ignore_conflicts=True,
-                )
-            if to_remove:
-                CommentSoulShard.objects.filter(
-                    comment_id=comment_id, user_id__in=to_remove
-                ).delete()
-
-            PostComment.objects.filter(pk=comment_id).update(like_count=len(user_ids))
-        flushed += 1
-
-    return flushed
+    return _flush_shards(
+        r,
+        shard_store.DIRTY_COMMENTS,
+        shard_store.comment_key,
+        parent_model=PostComment,
+        shard_model=CommentSoulShard,
+        fk="comment_id",
+        count_field="like_count",
+    )
 
 
 @shared_task(ignore_result=True)
 def flush_post_views_task() -> int:
-    """Flush dirty post view deltas from Valkey to PostgreSQL in batches."""
-    r = _get_redis_client()
+    """Flush dirty post view deltas from Valkey to PostgreSQL."""
+    r = shard_store.get_client()
     if r is None:
         return 0
 
-    dirty_ids = r.spop("views:dirty_posts", 100)
-    if not dirty_ids:
-        return 0
-
     flushed = 0
-    for raw_pid in dirty_ids:
-        post_id = int(raw_pid)
-        raw_delta = r.getdel(f"views:post:{post_id}:delta")
+    failed = []
+    for post_id in _drain(r, shard_store.DIRTY_VIEWS):
+        raw_delta = r.getdel(shard_store.view_delta_key(post_id))
         delta = int(raw_delta) if raw_delta else 0
-        if delta > 0:
+        if delta <= 0:
+            continue
+        try:
             Post.objects.filter(pk=post_id).update(views_count=F("views_count") + delta)
-            flushed += 1
-
+        except Exception:
+            logger.exception("View flush failed for post %s; re-queued", post_id)
+            r.incrby(shard_store.view_delta_key(post_id), delta)
+            failed.append(str(post_id))
+            continue
+        flushed += 1
+    if failed:
+        r.sadd(shard_store.DIRTY_VIEWS, *failed)
     return flushed

@@ -7,6 +7,7 @@ from ninja.errors import HttpError
 
 from apps.users.models import Follow
 
+from . import shard_store
 from .admin import CATEGORIES_CACHE_KEY
 from .models import (
     CommentSoulShard,
@@ -78,6 +79,23 @@ def _serialize_feed_post(
     }
 
 
+def _viewer_id(viewer) -> int | None:
+    return viewer.id if viewer and getattr(viewer, "is_authenticated", False) else None
+
+
+def _overlay_live_post_shards(items: list[dict], posts: list[Post], viewer) -> None:
+    """Replace DB shard counts/flags with pending Valkey state (the flush lags behind toggles)."""
+    r = shard_store.get_client()
+    if r is None or not posts:
+        return
+    state = shard_store.live_state(
+        r, {p.id: shard_store.post_key(p.id) for p in posts}, _viewer_id(viewer)
+    )
+    for post, item in zip(posts, items, strict=True):
+        if post.id in state:
+            item["likes_count"], item["is_sharded"] = state[post.id]
+
+
 def list_feed_posts(
     *,
     viewer,
@@ -143,15 +161,14 @@ def list_feed_posts(
             )
         )
 
-    return {
-        "items": [
-            _serialize_feed_post(
-                p, sharded_ids=sharded_ids, bookmarked_ids=bookmarked_ids, vote_map=vote_map
-            )
-            for p in posts
-        ],
-        "next_cursor": next_cursor,
-    }
+    items = [
+        _serialize_feed_post(
+            p, sharded_ids=sharded_ids, bookmarked_ids=bookmarked_ids, vote_map=vote_map
+        )
+        for p in posts
+    ]
+    _overlay_live_post_shards(items, posts, viewer)
+    return {"items": items, "next_cursor": next_cursor}
 
 
 def get_post_detail(*, viewer, public_id: UUID) -> dict:
@@ -159,7 +176,7 @@ def get_post_detail(*, viewer, public_id: UUID) -> dict:
     post = (
         Post.objects.filter(_visibility_q(viewer), public_id=public_id)
         .select_related("author", "category")
-        .prefetch_related("poll_options", "comments__author")
+        .prefetch_related("poll_options")
         .distinct()
         .first()
     )
@@ -186,6 +203,7 @@ def get_post_detail(*, viewer, public_id: UUID) -> dict:
     data = _serialize_feed_post(
         post, sharded_ids=sharded_ids, bookmarked_ids=bookmarked_ids, vote_map=vote_map
     )
+    _overlay_live_post_shards([data], [post], viewer)
     data["comments"] = [
         serialize_comment(c)
         for c in post.comments.select_related("author", "reply_to", "reply_to__author").all()[:50]
@@ -223,22 +241,59 @@ def list_post_comments(
     cursor: str | None = None,
     limit: int = 20,
 ) -> dict:
-    """Return keyset-paginated comments for a post with short-TTL versioned caching."""
-    import base64
-    from datetime import datetime
+    """Return keyset-paginated comments for a post.
 
-    from django.core.cache import cache
-    from django.db.models import Q
-
+    The page itself is the same for every viewer, so it is cached briefly under a versioned key;
+    live shard counts and the viewer's own `is_sharded` flags are overlaid on every request.
+    """
     from .services import _get_visible_post_or_404
 
     post = _get_visible_post_or_404(viewer, public_id)
     limit = max(1, min(limit, 50))
     ver = cache.get(f"post_comments_ver:{post.id}", 1)
     cache_key = f"post_comments:{post.id}:v{ver}:{cursor or 'start'}:{limit}"
-    cached = cache.get(cache_key)
-    if cached is not None:
-        return cached
+    page = cache.get(cache_key)
+    if page is None:
+        page = _load_comment_page(post, cursor, limit)
+        cache.set(cache_key, page, timeout=15)
+    return {
+        "items": _overlay_viewer_comment_shards(page["items"], viewer),
+        "next_cursor": page["next_cursor"],
+    }
+
+
+def _overlay_viewer_comment_shards(items: list[dict], viewer) -> list[dict]:
+    """Copy cached comment dicts with live like counts and this viewer's is_sharded flags."""
+    items = [dict(item) for item in items]
+    if not items:
+        return items
+    viewer_id = _viewer_id(viewer)
+    ids = [item["id"] for item in items]
+    r = shard_store.get_client()
+    live = (
+        shard_store.live_state(r, {cid: shard_store.comment_key(cid) for cid in ids}, viewer_id)
+        if r is not None
+        else {}
+    )
+    db_sharded: set[int] = set()
+    db_ids = [cid for cid in ids if cid not in live]
+    if viewer_id and db_ids:
+        db_sharded = set(
+            CommentSoulShard.objects.filter(user_id=viewer_id, comment_id__in=db_ids).values_list(
+                "comment_id", flat=True
+            )
+        )
+    for item in items:
+        if item["id"] in live:
+            item["like_count"], item["is_sharded"] = live[item["id"]]
+        else:
+            item["is_sharded"] = item["id"] in db_sharded
+    return items
+
+
+def _load_comment_page(post: Post, cursor: str | None, limit: int) -> dict:
+    """One viewer-independent page of comments (is_sharded is filled in per request)."""
+    import base64
 
     qs = (
         PostComment.objects.filter(post=post)
@@ -260,48 +315,10 @@ def list_post_comments(
     has_more = len(rows) > limit
     page_rows = rows[:limit]
 
-    from .services import _get_redis_client
-
-    r = _get_redis_client()
-
-    sharded_ids: set[int] = set()
-    live_counts: dict[int, int] = {}
-    is_authed = bool(viewer and getattr(viewer, "is_authenticated", False))
-
-    if page_rows:
-        db_missing_ids: list[int] = []
-        if r is not None:
-            for c in page_rows:
-                ukey = f"shards:comment:{c.id}:users"
-                if r.exists(ukey):
-                    live_counts[c.id] = r.scard(ukey)
-                    if is_authed and r.sismember(ukey, str(viewer.id)):
-                        sharded_ids.add(c.id)
-                else:
-                    db_missing_ids.append(c.id)
-        else:
-            db_missing_ids = [c.id for c in page_rows]
-
-        if is_authed and db_missing_ids:
-            sharded_ids.update(
-                CommentSoulShard.objects.filter(
-                    user=viewer, comment_id__in=db_missing_ids
-                ).values_list("comment_id", flat=True)
-            )
-
-    items = []
-    for c in page_rows:
-        serialized = serialize_comment(c, is_sharded=(c.id in sharded_ids))
-        if c.id in live_counts:
-            serialized["like_count"] = live_counts[c.id]
-        items.append(serialized)
-
     next_cursor = None
-    if has_more and rows[:limit]:
-        last = rows[limit - 1]
+    if has_more and page_rows:
+        last = page_rows[-1]
         token = f"{last.created_at.isoformat()}|{last.id}"
         next_cursor = base64.urlsafe_b64encode(token.encode("utf-8")).decode("ascii")
 
-    result = {"items": items, "next_cursor": next_cursor}
-    cache.set(cache_key, result, timeout=15)
-    return result
+    return {"items": [serialize_comment(c) for c in page_rows], "next_cursor": next_cursor}

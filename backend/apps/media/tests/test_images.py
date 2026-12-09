@@ -22,6 +22,11 @@ def _srgb() -> bytes:
     return ImageCms.ImageCmsProfile(ImageCms.createProfile("sRGB")).tobytes()
 
 
+def _description(profile: bytes) -> str:
+    # Generated profiles embed their creation time, so compare what they are, not their bytes.
+    return ImageCms.getProfileDescription(ImageCms.ImageCmsProfile(BytesIO(profile)))
+
+
 # Pillow can't build a CMYK profile, so this test needs one from the system (Ghostscript's).
 CMYK_PROFILE = Path("/usr/share/color/icc/ghostscript/default_cmyk.icc")
 
@@ -95,6 +100,6 @@ def test_converts_cmyk_through_its_profile_to_srgb():
     image = Image.new("CMYK", (1600, 400), (0, 255, 255, 0))  # pure magenta + yellow: red
     data, _, _ = to_webp_banner(_with_profile(image, CMYK_PROFILE.read_bytes()))
     out = _open(data)
-    assert out.info["icc_profile"] == _srgb()
+    assert _description(out.info["icc_profile"]) == _description(_srgb())
     red, green, blue = out.convert("RGB").getpixel((800, 200))
     assert red > 180 and green < 80 and blue < 80

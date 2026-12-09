@@ -1,10 +1,10 @@
 import contextlib
 from uuid import UUID
 
-from django.core.cache import cache
 from django.http import HttpRequest
 from ninja import Router, Status
 from ninja.security import django_auth
+from ninja.throttling import BaseThrottle, UserRateThrottle
 
 from .schemas import (
     BookmarkToggleOut,
@@ -31,7 +31,7 @@ from .selectors import (
 )
 from .services import (
     add_comment,
-    create_post,
+    create_post_once,
     delete_post,
     record_post_view,
     soft_delete_comment,
@@ -81,32 +81,27 @@ def get_post(request: HttpRequest, public_id: UUID):
 @router.post("/", response={201: PostOut}, auth=django_auth)
 def create_post_endpoint(request: HttpRequest, payload: PostCreateIn):
     """Create a new post (authenticated + CSRF + optional Idempotency-Key)."""
-    idem_key = (request.headers.get("Idempotency-Key") or "").strip()
-    cache_key = f"posts:idem:{request.user.id}:{idem_key}" if idem_key else None
-    if cache_key:
-        cached = cache.get(cache_key)
-        if cached is not None:
-            return Status(201, cached)
-
-    post = create_post(request.user, payload)
-    result = {
-        "public_id": post.public_id,
-        "title": post.title,
-        "caption": post.caption,
-        "category": post.category,
-        "clan_name": post.clan_name,
-        "image_url": post.image_url,
-        "thumbnail_url": post.thumbnail_url,
-        "blur_data_url": post.blur_data_url,
-        "is_spoiler": post.is_spoiler,
-        "spoiler_threshold": post.spoiler_threshold,
-        "poll_duration": post.poll_duration,
-        "poll_options": list(post.poll_options.all()),
-        "created_at": post.created_at,
-    }
-    if cache_key:
-        cache.set(cache_key, result, 60)
-    return Status(201, result)
+    post = create_post_once(
+        request.user, payload, idempotency_key=request.headers.get("Idempotency-Key") or ""
+    )
+    return Status(
+        201,
+        {
+            "public_id": post.public_id,
+            "title": post.title,
+            "caption": post.caption,
+            "category": post.category,
+            "clan_name": post.clan_name,
+            "image_url": post.image_url,
+            "thumbnail_url": post.thumbnail_url,
+            "blur_data_url": post.blur_data_url,
+            "is_spoiler": post.is_spoiler,
+            "spoiler_threshold": post.spoiler_threshold,
+            "poll_duration": post.poll_duration,
+            "poll_options": list(post.poll_options.all()),
+            "created_at": post.created_at,
+        },
+    )
 
 
 @router.post("/{public_id}/shard", response=ShardToggleOut, auth=django_auth)
@@ -176,12 +171,12 @@ def shard_comment(request: HttpRequest, comment_id: int):
     return toggle_comment_soul_shard(request.user, comment_id)
 
 
-@router.post("/{public_id}/view", response={204: None})
+@router.post("/{public_id}/view", response={204: None}, throttle=[UserRateThrottle("60/m")])
 def track_post_view(request: HttpRequest, public_id: UUID):
     """Record a deduplicated (24h) post view."""
-    ip = request.META.get("HTTP_X_FORWARDED_FOR", "").split(",")[0].strip() or request.META.get(
-        "REMOTE_ADDR", ""
-    )
+    # Same client-IP rule as the throttle: X-Forwarded-For is only read behind
+    # NINJA_NUM_PROXIES trusted proxies, so clients cannot pick their own IP.
+    ip = BaseThrottle().get_ident(request) or ""
     record_post_view(request.user, public_id, ip_address=ip)
     return Status(204, None)
 
