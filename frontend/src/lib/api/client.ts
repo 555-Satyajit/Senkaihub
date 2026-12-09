@@ -30,6 +30,12 @@ export async function getCsrfToken(): Promise<string | null> {
   return readCookie(CSRF_COOKIE);
 }
 
+/** Headers for hand-written unsafe `fetch` calls (the typed client adds this via middleware). */
+export async function csrfHeaders(): Promise<Record<string, string>> {
+  const token = await getCsrfToken();
+  return token ? { "X-CSRFToken": token } : {};
+}
+
 // Django rejects unsafe requests without a matching X-CSRFToken header.
 const csrfMiddleware: Middleware = {
   async onRequest({ request }) {

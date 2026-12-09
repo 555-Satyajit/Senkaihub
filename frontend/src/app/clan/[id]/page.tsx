@@ -4,7 +4,7 @@ import { SidebarNav } from "@/components/layout/sidebar-nav";
 import { AccountActionContainer } from "@/features/auth";
 import { TopHeader } from "@/components/layout/top-header";
 import { MobileBottomNav } from "@/components/layout/mobile-bottom-nav";
-import { sampleClanDetails } from "@/features/clans/model/sample-clan-details";
+import { getSampleClanDetail } from "@/features/clans/model/sample-clan-details";
 import { ClanDetailContainer } from "@/features/clans/containers/ClanDetailContainer";
 
 interface ClanPageProps {
@@ -15,7 +15,8 @@ interface ClanPageProps {
 
 export async function generateMetadata({ params }: ClanPageProps): Promise<Metadata> {
   const { id } = await params;
-  const clan = sampleClanDetails[id] || sampleClanDetails["clan-1"];
+  const clan = getSampleClanDetail(id);
+  if (!clan) return { title: "Clan not found | SenkaiHub" };
 
   return {
     title: `${clan.name} — Clan Citadel | SenkaiHub`,
@@ -25,7 +26,8 @@ export async function generateMetadata({ params }: ClanPageProps): Promise<Metad
 
 export default async function ClanPage({ params }: ClanPageProps) {
   const { id } = await params;
-  const clan = sampleClanDetails[id] || sampleClanDetails["clan-1"];
+  // Unknown ids 404 instead of silently showing another clan.
+  const clan = getSampleClanDetail(id);
 
   if (!clan) {
     notFound();

@@ -1,10 +1,4 @@
-const API_BASE = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000";
-
-function getCookie(name: string): string {
-  if (typeof document === "undefined") return "";
-  const match = document.cookie.match(new RegExp(`(^| )${name}=([^;]+)`));
-  return match ? decodeURIComponent(match[2]) : "";
-}
+import { API_BASE_URL as API_BASE, csrfHeaders } from "@/lib/api/client";
 
 export interface ApiPostCategory {
   id: number;
@@ -62,9 +56,7 @@ export async function uploadPostImage(file: File): Promise<UploadedPostImage> {
   const res = await fetch(`${API_BASE}/api/media/post-image`, {
     method: "POST",
     credentials: "include",
-    headers: {
-      "X-CSRFToken": getCookie("csrftoken"),
-    },
+    headers: await csrfHeaders(),
     body: formData,
   });
   if (!res.ok) {
@@ -80,7 +72,7 @@ export async function createPost(
 ): Promise<CreatePostResponse> {
   const headers: Record<string, string> = {
     "Content-Type": "application/json",
-    "X-CSRFToken": getCookie("csrftoken"),
+    ...(await csrfHeaders()),
   };
   if (idempotencyKey) {
     headers["Idempotency-Key"] = idempotencyKey;

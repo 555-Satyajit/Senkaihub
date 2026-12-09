@@ -30,10 +30,8 @@ const nextConfig: NextConfig = {
         protocol: "https",
         hostname: "images.unsplash.com",
       },
-      {
-        protocol: "https",
-        hostname: "*.r2.dev",
-      },
+      // Only our own bucket (from NEXT_PUBLIC_MEDIA_BASE_URL). A "*.r2.dev" wildcard would let
+      // anyone's public R2 bucket be fetched and cached through /_next/image.
       ...mediaPattern(),
     ],
   },

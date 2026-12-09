@@ -28,7 +28,9 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { SoulShardIcon } from "@/components/icons/soul-shard-icon";
+import { Textarea } from "@/components/ui/textarea";
 import { CommentItem, CommentReplyReference, CreateCommentPayload } from "../model/comment-types";
+import { DELETED_COMMENT_TEXT, isWithinEditWindow } from "../model/comment-thread";
 import { CommentInputBar } from "./CommentInputBar";
 
 interface CommentItemCardProps {
@@ -37,17 +39,22 @@ interface CommentItemCardProps {
   currentUsername?: string;
   postOwnerUsername?: string;
   onVote: (commentId: string, direction: "up" | "down") => void;
-  onAddComment: (payload: CreateCommentPayload) => void;
-  onEditComment?: (commentId: string, newContent: string) => void;
-  onDeleteComment?: (commentId: string) => void;
+  /** Rejects on failure; the reply box keeps the text and shows the error. */
+  onAddComment: (payload: CreateCommentPayload) => Promise<void>;
+  onEditComment?: (commentId: string, newContent: string) => Promise<void>;
+  onDeleteComment?: (commentId: string) => Promise<void>;
   onTogglePin?: (commentId: string) => void;
+}
+
+function errorText(err: unknown, fallback: string): string {
+  return err instanceof Error && err.message ? err.message : fallback;
 }
 
 export function CommentItemCard({
   comment,
   depth = 0,
-  currentUsername = "current_user",
-  postOwnerUsername = "akirakenji_art",
+  currentUsername = "",
+  postOwnerUsername = "",
   onVote,
   onAddComment,
   onEditComment,
@@ -61,32 +68,50 @@ export function CommentItemCard({
   const [editContent, setEditContent] = useState(comment.content);
   const [showSpoiler, setShowSpoiler] = useState(!comment.isSpoiler);
   const [reported, setReported] = useState(false);
+  const [isSaving, setIsSaving] = useState(false);
+  const [actionError, setActionError] = useState<string | null>(null);
 
   const hasReplies = comment.replies && comment.replies.length > 0;
   const replyCount = comment.replies ? comment.replies.length : 0;
 
-  // Permissions
-  const isAuthor = comment.author.username === currentUsername;
-  const isPostOwner = postOwnerUsername === currentUsername;
-  const isDeleted = comment.content === "[Comment deleted]";
-  // Captured once at mount so render stays pure; the server still enforces the 15-minute window.
+  // Permissions mirror the API: only the author may edit (within 15 min) or delete.
+  const isAuthor = Boolean(currentUsername) && comment.author.username === currentUsername;
+  const isPostOwner = Boolean(currentUsername) && postOwnerUsername === currentUsername;
+  const isDeleted = comment.content === DELETED_COMMENT_TEXT;
+  // Captured once at mount so render stays pure; the server still enforces the window.
   const [mountedAt] = useState(() => Date.now());
-  const canEdit =
-    isAuthor &&
-    !isDeleted &&
-    mountedAt - new Date(comment.createdAt).getTime() <= 15 * 60 * 1000;
+  const canEdit = isAuthor && !isDeleted && isWithinEditWindow(comment.createdAt, mountedAt);
+  const canDelete = isAuthor && !isDeleted;
 
-  const handleInlineSubmit = (payload: CreateCommentPayload) => {
-    onAddComment(payload);
+  const handleInlineSubmit = async (payload: CreateCommentPayload) => {
+    await onAddComment(payload);
     setIsReplying(false);
     setShowReplies(true);
   };
 
-  const handleSaveEdit = () => {
-    if (editContent.trim() && onEditComment) {
-      onEditComment(comment.id, editContent.trim());
+  const handleSaveEdit = async () => {
+    const next = editContent.trim();
+    if (!next || !onEditComment) return;
+    setIsSaving(true);
+    setActionError(null);
+    try {
+      await onEditComment(comment.id, next);
+      setIsEditing(false);
+    } catch (err) {
+      setActionError(errorText(err, "Could not save your edit."));
+    } finally {
+      setIsSaving(false);
     }
-    setIsEditing(false);
+  };
+
+  const handleDelete = async () => {
+    if (!onDeleteComment) return;
+    setActionError(null);
+    try {
+      await onDeleteComment(comment.id);
+    } catch (err) {
+      setActionError(errorText(err, "Could not delete the comment."));
+    }
   };
 
   const handleReport = () => {
@@ -174,49 +199,31 @@ export function CommentItemCard({
                     )}
                   </DropdownMenuItem>
 
-                  <DropdownMenuItem
-                    onClick={() => onDeleteComment && onDeleteComment(comment.id)}
-                    className="flex items-center gap-2 text-xs py-2 px-2.5 cursor-pointer rounded-lg text-destructive hover:bg-destructive/15"
-                  >
-                    <Trash2 className="w-3.5 h-3.5 text-destructive" />
-                    <span>Remove comment</span>
-                  </DropdownMenuItem>
-
                   <DropdownMenuSeparator className="my-1 bg-border/40" />
                 </>
               )}
 
               {/* Comment Author Options */}
-              {isAuthor && !isPostOwner && (
-                <>
-                  <DropdownMenuItem
-                    onClick={() => setIsEditing(true)}
-                    className="flex items-center gap-2 text-xs py-2 px-2.5 cursor-pointer rounded-lg hover:bg-secondary/80"
-                  >
-                    <Pencil className="w-3.5 h-3.5 text-foreground" />
-                    <span>Edit comment</span>
-                  </DropdownMenuItem>
-
-                  <DropdownMenuItem
-                    onClick={() => onDeleteComment && onDeleteComment(comment.id)}
-                    className="flex items-center gap-2 text-xs py-2 px-2.5 cursor-pointer rounded-lg text-destructive hover:bg-destructive/15"
-                  >
-                    <Trash2 className="w-3.5 h-3.5 text-destructive" />
-                    <span>Delete comment</span>
-                  </DropdownMenuItem>
-
-                  <DropdownMenuSeparator className="my-1 bg-border/40" />
-                </>
-              )}
-
-              {/* Author edit if post owner is also comment author */}
-              {canEdit && isPostOwner && (
+              {canEdit && (
                 <DropdownMenuItem
-                  onClick={() => setIsEditing(true)}
+                  onClick={() => {
+                    setEditContent(comment.content);
+                    setIsEditing(true);
+                  }}
                   className="flex items-center gap-2 text-xs py-2 px-2.5 cursor-pointer rounded-lg hover:bg-secondary/80"
                 >
                   <Pencil className="w-3.5 h-3.5 text-foreground" />
                   <span>Edit comment</span>
+                </DropdownMenuItem>
+              )}
+
+              {canDelete && (
+                <DropdownMenuItem
+                  onClick={handleDelete}
+                  className="flex items-center gap-2 text-xs py-2 px-2.5 cursor-pointer rounded-lg text-destructive hover:bg-destructive/15"
+                >
+                  <Trash2 className="w-3.5 h-3.5 text-destructive" />
+                  <span>Delete comment</span>
                 </DropdownMenuItem>
               )}
 
@@ -262,11 +269,12 @@ export function CommentItemCard({
         {/* Comment Text or Inline Edit Mode */}
         {isEditing ? (
           <div className="flex flex-col gap-2 my-1 min-w-0">
-            <textarea
+            <Textarea
               value={editContent}
               onChange={(e) => setEditContent(e.target.value)}
               rows={2}
-              className="w-full bg-secondary/50 border border-border rounded-xl p-2.5 text-xs sm:text-sm text-foreground focus:outline-none focus:border-primary resize-none leading-relaxed"
+              aria-label="Edit comment"
+              className="w-full bg-secondary/50 rounded-xl p-2.5 text-xs sm:text-sm resize-none leading-relaxed"
             />
             <div className="flex items-center justify-end gap-2">
               <Button
@@ -283,7 +291,7 @@ export function CommentItemCard({
               <Button
                 size="sm"
                 onClick={handleSaveEdit}
-                disabled={!editContent.trim()}
+                disabled={!editContent.trim() || isSaving}
                 className="h-7 px-3 rounded-full text-xs font-semibold bg-primary text-primary-foreground hover:brightness-110"
               >
                 Save
@@ -293,15 +301,16 @@ export function CommentItemCard({
         ) : (
           <div className="text-xs sm:text-[13px] leading-relaxed text-foreground/90 min-w-0">
             {comment.isSpoiler && !showSpoiler ? (
-              <div 
+              <button
+                type="button"
                 onClick={() => setShowSpoiler(true)}
-                className="flex items-center gap-2 p-2 rounded-lg bg-destructive/15 border border-destructive/30 text-destructive-foreground cursor-pointer hover:bg-destructive/20 transition-colors my-1"
+                className="w-full text-left flex items-center gap-2 p-2 rounded-lg bg-destructive/15 border border-destructive/30 text-destructive-foreground cursor-pointer hover:bg-destructive/20 transition-colors my-1"
               >
                 <EyeOff className="w-4 h-4 text-destructive shrink-0" />
                 <span className="text-xs font-medium">
                   Spoiler alert ({comment.spoilerEpisode || "Anime Plot"}). Tap to reveal.
                 </span>
-              </div>
+              </button>
             ) : (
               <div className="min-w-0">
                 <p className="whitespace-pre-wrap break-words [overflow-wrap:anywhere]">{comment.content}</p>
@@ -316,6 +325,12 @@ export function CommentItemCard({
               </div>
             )}
           </div>
+        )}
+
+        {actionError && (
+          <p role="alert" className="text-[11px] text-destructive">
+            {actionError}
+          </p>
         )}
 
         {/* YouTube Interaction Bar: Like (Flame / Shard) + Reply */}

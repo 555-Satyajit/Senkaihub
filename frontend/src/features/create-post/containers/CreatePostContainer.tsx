@@ -56,9 +56,15 @@ import {
   PostClassification,
   POPULAR_TAGS
 } from "../model/create-post-types";
-import { sampleUserProfile } from "@/features/profile/model/profile-types";
-import { PostItem, PostCategory } from "@/features/feed/model/feed-types";
-import { createPost, fetchPostCategories, uploadPostImage, ApiPostCategory } from "../api/create-post-api";
+import { PostCategory } from "@/features/feed/model/feed-types";
+import { newIdempotencyKey } from "@/lib/idempotency";
+import {
+  createPost,
+  fetchPostCategories,
+  uploadPostImage,
+  type ApiPostCategory,
+  type UploadedPostImage,
+} from "../api/create-post-api";
 
 function mapClassificationToCategory(classification: PostClassification): PostCategory {
   switch (classification) {
@@ -122,6 +128,11 @@ export function CreatePostContainer() {
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [uploadProgress, setUploadProgress] = useState(0);
   const [submitError, setSubmitError] = useState<string | null>(null);
+  const pendingSubmission = useRef<{
+    key: string;
+    file: File | null;
+    upload: UploadedPostImage | null;
+  } | null>(null);
 
   const charCount = rawText.length;
   const isNearLimit = charCount >= MAX_CAPTION_CHARS - 50;
@@ -160,9 +171,12 @@ export function CreatePostContainer() {
     setIsSubmitting(true);
     setSubmitError(null);
 
-    const extractedTags = rawText.match(/#[a-zA-Z0-9_]+/g) || ["#AnimeClan", "#SenkaiHub"];
-
-    const cleanUsername = sampleUserProfile.handle.replace(/^@/, "") || "altersky";
+    // One idempotency key per post attempt; a retry reuses it (and the already-uploaded image)
+    // so a timeout followed by "Post" again can't create a duplicate or orphan another upload.
+    if (!pendingSubmission.current || pendingSubmission.current.file !== imageFile) {
+      pendingSubmission.current = { key: newIdempotencyKey(), file: imageFile, upload: null };
+    }
+    const pending = pendingSubmission.current;
 
     const validPollOptions = showPoll
       ? pollOptions.map((o) => o.trim()).filter(Boolean)
@@ -176,14 +190,15 @@ export function CreatePostContainer() {
     let finalBlurDataUrl = "";
     try {
       if (imageFile) {
-        setUploadProgress(35);
-        const uploaded = await uploadPostImage(imageFile);
-        finalImageUrl = uploaded.url;
-        finalThumbUrl = uploaded.thumbnail_url;
-        finalBlurDataUrl = uploaded.blur_data_url;
+        if (!pending.upload) {
+          setUploadProgress(35);
+          pending.upload = await uploadPostImage(imageFile);
+        }
+        finalImageUrl = pending.upload.url;
+        finalThumbUrl = pending.upload.thumbnail_url;
+        finalBlurDataUrl = pending.upload.blur_data_url;
         setUploadProgress(100);
       }
-      const idemKey = typeof crypto !== "undefined" && crypto.randomUUID ? crypto.randomUUID() : undefined;
       await createPost(
         {
           title: title.trim(),
@@ -198,7 +213,7 @@ export function CreatePostContainer() {
           poll_options: validPollOptions.length >= 2 ? validPollOptions : undefined,
           poll_duration: validPollOptions.length >= 2 ? pollDuration : undefined,
         },
-        idemKey
+        pending.key
       );
     } catch (err) {
       setIsSubmitting(false);
@@ -206,6 +221,7 @@ export function CreatePostContainer() {
       return;
     }
 
+    pendingSubmission.current = null;
     setIsSubmitting(false);
     router.push("/feed");
   };

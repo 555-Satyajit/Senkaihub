@@ -239,9 +239,12 @@ export function ClanDetailContainer({ clan }: ClanDetailContainerProps) {
         <div className="flex flex-col gap-5 w-full">
 
           {/* Clan Post Stream spanning 100% Full Width */}
+          {/* Clan posts have no API yet: show the sample posts as a read-only preview so they
+              never fire real requests (view pings, shards, votes) with sample ids. */}
+          <p className="text-xs text-muted-foreground">Preview: clan posts are sample content.</p>
           <div className="flex flex-col gap-5 w-full">
             {displayPosts.map((post) => (
-              <FeedPostCard key={post.id} post={post} />
+              <FeedPostCard key={post.id} post={post} readOnly />
             ))}
           </div>
         </div>
@@ -319,7 +322,7 @@ export function ClanDetailContainer({ clan }: ClanDetailContainerProps) {
       {!(isMobileChatOpen && activeTab === "chat") && (
       <nav
         aria-label="Clan Navigation"
-        className="md:hidden fixed bottom-0 left-0 right-0 z-[60] bg-card border-t border-border/60 pb-[env(safe-area-inset-bottom)] shadow-[0_-8px_30px_rgba(0,0,0,0.6)]"
+        className="md:hidden fixed bottom-0 left-0 right-0 z-[60] bg-card border-t border-border/60 pb-[env(safe-area-inset-bottom)] shadow-[0_-8px_30px_color-mix(in_oklab,var(--background)_60%,transparent)]"
       >
         <div className="flex items-center justify-around h-[68px] max-w-lg mx-auto relative px-4">
           {[

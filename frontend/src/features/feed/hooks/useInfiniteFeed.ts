@@ -1,8 +1,12 @@
 "use client";
 
-import { useState, useEffect, useCallback, useRef } from "react";
+import { useState, useEffect, useCallback } from "react";
 import { PostItem } from "../model/feed-types";
 import { fetchFeedPosts } from "../api/feed-api";
+
+function errorMessage(err: unknown, fallback: string): string {
+  return err instanceof Error && err.message ? err.message : fallback;
+}
 
 export function useInfiniteFeed() {
   const [posts, setPosts] = useState<PostItem[]>([]);
@@ -10,7 +14,9 @@ export function useInfiniteFeed() {
   const [isLoading, setIsLoading] = useState(true);
   const [isLoadingMore, setIsLoadingMore] = useState(false);
   const [hasMore, setHasMore] = useState(true);
-  const observerRef = useRef<IntersectionObserver | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [loadMoreError, setLoadMoreError] = useState<string | null>(null);
+  const [reloadCount, setReloadCount] = useState(0);
 
   useEffect(() => {
     let active = true;
@@ -21,9 +27,10 @@ export function useInfiniteFeed() {
         setNextCursor(res.nextCursor);
         setHasMore(Boolean(res.nextCursor));
       })
-      .catch(() => {
+      .catch((err) => {
         if (!active) return;
-        setHasMore(false);
+        // Keep hasMore as-is: an error is not the end of the feed.
+        setError(errorMessage(err, "Failed to load the feed"));
       })
       .finally(() => {
         if (active) setIsLoading(false);
@@ -31,50 +38,58 @@ export function useInfiniteFeed() {
     return () => {
       active = false;
     };
+  }, [reloadCount]);
+
+  const retry = useCallback(() => {
+    setIsLoading(true);
+    setError(null);
+    setReloadCount((n) => n + 1);
   }, []);
 
   const loadMore = useCallback(() => {
-    if (isLoadingMore || !hasMore || !nextCursor) return;
+    if (isLoadingMore || !hasMore || !nextCursor || loadMoreError) return;
     setIsLoadingMore(true);
     fetchFeedPosts(nextCursor)
       .then((res) => {
-        setPosts((prev) => [...prev, ...res.items]);
+        setPosts((prev) => {
+          const seen = new Set(prev.map((p) => p.id));
+          return [...prev, ...res.items.filter((p) => !seen.has(p.id))];
+        });
         setNextCursor(res.nextCursor);
         setHasMore(Boolean(res.nextCursor));
       })
-      .catch(() => {
-        setHasMore(false);
+      .catch((err) => {
+        setLoadMoreError(errorMessage(err, "Failed to load more posts"));
       })
       .finally(() => {
         setIsLoadingMore(false);
       });
-  }, [isLoadingMore, hasMore, nextCursor]);
+  }, [isLoadingMore, hasMore, nextCursor, loadMoreError]);
 
-  const sentinelRef = useCallback(
-    (node: HTMLDivElement | null) => {
-      if (isLoading || isLoadingMore) return;
-      if (observerRef.current) observerRef.current.disconnect();
-      if (!node || !hasMore) return;
+  /** Clears a load-more failure so the next scroll (or button) tries again. */
+  const retryLoadMore = useCallback(() => {
+    setLoadMoreError(null);
+  }, []);
 
-      observerRef.current = new IntersectionObserver(
-        (entries) => {
-          if (entries[0].isIntersecting) {
-            loadMore();
-          }
-        },
-        { rootMargin: "400px" }
-      );
-      observerRef.current.observe(node);
-    },
-    [isLoading, isLoadingMore, hasMore, loadMore]
-  );
+  const updatePost = useCallback((updated: PostItem) => {
+    setPosts((prev) => prev.map((p) => (p.id === updated.id ? updated : p)));
+  }, []);
+
+  const removePost = useCallback((postId: string) => {
+    setPosts((prev) => prev.filter((p) => p.id !== postId));
+  }, []);
 
   return {
     posts,
     isLoading,
     isLoadingMore,
     hasMore,
+    error,
+    loadMoreError,
+    retry,
+    retryLoadMore,
     loadMore,
-    sentinelRef,
+    updatePost,
+    removePost,
   };
 }

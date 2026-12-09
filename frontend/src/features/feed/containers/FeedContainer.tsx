@@ -6,10 +6,23 @@ import { FeedPostCard } from "../components/FeedPostCard";
 import { FeedPostSkeleton } from "../components/FeedPostSkeleton";
 import { FeedRightSidebar } from "../components/FeedRightSidebar";
 import { SoulShardIcon } from "@/components/icons/soul-shard-icon";
+import { Button } from "@/components/ui/button";
 import { useInfiniteFeed } from "../hooks/useInfiniteFeed";
 
 export function FeedContainer() {
-  const { posts, isLoading, isLoadingMore, hasMore, loadMore } = useInfiniteFeed();
+  const {
+    posts,
+    isLoading,
+    isLoadingMore,
+    hasMore,
+    error,
+    loadMoreError,
+    retry,
+    retryLoadMore,
+    loadMore,
+    updatePost,
+    removePost,
+  } = useInfiniteFeed();
   const sentinelRef = useRef<HTMLDivElement | null>(null);
 
   // Modern IntersectionObserver for zero-lag scroll detection
@@ -56,10 +69,35 @@ export function FeedContainer() {
           </div>
         )}
 
+        {/* Initial load failed: say so and offer a retry (never "Scroll Finished") */}
+        {!isLoading && error && (
+          <div role="alert" className="py-12 px-4 flex flex-col items-center justify-center text-center gap-3">
+            <p className="text-sm text-muted-foreground">Couldn&apos;t load the feed. {error}</p>
+            <Button variant="outline" size="sm" onClick={retry} className="rounded-full">
+              Try again
+            </Button>
+          </div>
+        )}
+
         {/* Dynamic Post Feed */}
-        {!isLoading && posts.map((post) => (
-          <FeedPostCard key={post.id} post={post} />
+        {!isLoading && posts.map((post, index) => (
+          <FeedPostCard
+            key={post.id}
+            post={post}
+            priority={index === 0}
+            onPostUpdated={updatePost}
+            onPostRemoved={removePost}
+          />
         ))}
+
+        {loadMoreError && (
+          <div role="alert" className="py-4 flex flex-col items-center gap-2 text-center">
+            <p className="text-xs text-muted-foreground">{loadMoreError}</p>
+            <Button variant="outline" size="sm" onClick={retryLoadMore} className="rounded-full">
+              Try again
+            </Button>
+          </div>
+        )}
 
         {/* Loading Skeleton during batch fetch */}
         {isLoadingMore && (
@@ -73,7 +111,7 @@ export function FeedContainer() {
         <div ref={sentinelRef} className="h-4 w-full" aria-hidden="true" />
 
         {/* End of Feed State: Styled with SenkaiHub anime theme instead of generic AI sparkles */}
-        {!hasMore && (
+        {!isLoading && !error && !hasMore && (
           <div className="py-12 px-4 flex flex-col items-center justify-center text-center gap-3">
             {/* Pulsing anime flame soul shard badge */}
             <div className="relative flex items-center justify-center">
