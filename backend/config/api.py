@@ -2,6 +2,7 @@
 
 from ninja import NinjaAPI
 
+from apps.flags.api import router as flags_router
 from apps.media.api import router as media_router
 from apps.posts.api import router as posts_router
 from apps.users.api import router as users_router
@@ -17,6 +18,7 @@ api = NinjaAPI(
 register_exception_handlers(api)
 
 api.add_router("/health", health_router)
+api.add_router("/flags", flags_router)
 api.add_router("/users", users_router)
 api.add_router("/media", media_router)
 api.add_router("/posts", posts_router)

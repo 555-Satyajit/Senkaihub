@@ -33,6 +33,7 @@ INSTALLED_APPS = [
     "allauth.socialaccount.providers.google",
     "allauth.headless",
     # Local
+    "apps.flags",
     "apps.users",
     "apps.media",
     "apps.posts",
@@ -260,6 +261,17 @@ UNFOLD = {
                         "title": "Media uploads",
                         "icon": "image",
                         "link": "/admin/media/mediaupload/",
+                    },
+                ],
+            },
+            {
+                "title": "Feature Flags",
+                "separator": True,
+                "items": [
+                    {
+                        "title": "Feature flags",
+                        "icon": "flag",
+                        "link": "/admin/flags/featureflag/",
                     },
                 ],
             },
