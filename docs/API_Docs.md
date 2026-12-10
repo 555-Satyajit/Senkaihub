@@ -250,3 +250,20 @@ cd frontend; pnpm test -- --run
   * **Comment Cache:** A page of comments is the same for every viewer, so it is cached for 15 s under `post_comments:<post_id>:v<ver>:<cursor>:<limit>` without any viewer-specific fields. `is_sharded` and live like counts are overlaid per request. Every comment write, edit, delete, or shard bumps `post_comments_ver:<post_id>`, which invalidates all cached pages of that post.
   * **Polls:** `PollVote` has `UniqueConstraint(post, user)`. `vote_poll` locks the viewer's existing vote (`select_for_update()`), switches it, and moves `votes_count` with `F()` updates. A concurrent first vote that loses the insert race is caught (`IntegrityError` inside a savepoint) and treated as a switch instead of a `500`. Votes are rejected with `409` once `created_at + poll_duration` has passed.
   * **Comments:** `add_comment` enforces a 10-per-60 s rate limit (`comment_rl:<user_id>`) and, after the reply parent is validated, a 60 s duplicate-text block (`comment_dup:<user_id>:<post_id>:<sha256>`). `comments_count` and `reply_count` use `F()` updates in the same transaction. Deletes are tombstones (content cleared, `is_deleted=True`). Admin "Soft-delete selected comments" goes through the same counter and cache-version updates; there is no restore action because tombstoning wipes the content.
+
+
+## Step 13: Feature Flags
+- **Endpoint:** `GET /api/flags/`
+- **Auth:** Public (no auth required)
+- **Response (`200 OK`):**
+  ```json
+  {
+    "flags": {
+      "clans": true,
+      "clans.wars": false,
+      "feed": true
+    }
+  }
+  ```
+- **Caching:** Stored in Valkey under key `flags:all` (TTL `300` seconds). Automatically invalidated on `FeatureFlag` save/delete or Django Admin bulk actions.
+- **Hierarchy:** If a parent flag (e.g. `clans`) is disabled, all child flags (`clans.*`) evaluate to `false`.
