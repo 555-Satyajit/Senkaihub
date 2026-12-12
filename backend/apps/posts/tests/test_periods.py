@@ -115,3 +115,22 @@ def test_is_valid_period_key_true_cases():
     assert is_valid_period_key("weekly", "2026-W53") is True
     assert is_valid_period_key("monthly", "2026-12") is True
     assert is_valid_period_key("yearly", "2026") is True
+
+
+@pytest.mark.parametrize(
+    ("period_type", "key"),
+    [
+        ("yearly", "2026\n"),
+        ("monthly", "2026-12\n"),
+        ("weekly", "2026-W53\n"),
+        ("yearly", "٢٠٢٦"),
+        ("weekly", "9999-W52"),
+    ],
+)
+def test_rejects_non_canonical_or_out_of_range_keys(period_type: PeriodType, key: str):
+    assert is_valid_period_key(period_type, key) is False
+
+
+def test_previous_period_key_before_year_one_raises_value_error():
+    with pytest.raises(ValueError):
+        previous_period_key("monthly", "0001-01")

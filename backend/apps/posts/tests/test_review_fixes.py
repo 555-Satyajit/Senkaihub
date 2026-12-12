@@ -5,6 +5,7 @@ from datetime import timedelta
 from unittest import mock
 
 import pytest
+from django.conf import settings
 from django.contrib.auth import get_user_model
 from django.test import Client, override_settings
 from ninja.errors import HttpError
@@ -43,6 +44,7 @@ def _payload(category, **overrides) -> PostCreateIn:
 def test_celery_beat_schedules_banner_purge_and_every_flush_task_once():
     from config.celery import app
 
+    assert set(app.conf.beat_schedule.keys()) == set(settings.CELERY_BEAT_SCHEDULE.keys())
     tasks = [entry["task"] for entry in app.conf.beat_schedule.values()]
     assert sorted(tasks) == sorted(
         [
