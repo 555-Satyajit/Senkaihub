@@ -166,14 +166,22 @@ def toggle_soul_shard(user, public_id: UUID) -> dict:
     if r is None:
         with transaction.atomic():
             shard, created = SoulShard.objects.get_or_create(post=post, user=user)
+            is_non_self = user.id != post.author_id
             if created:
-                Post.objects.filter(pk=post.pk).update(likes_count=F("likes_count") + 1)
+                updates = {"likes_count": F("likes_count") + 1}
+                if is_non_self:
+                    updates["apex_shards_count"] = F("apex_shards_count") + 1
+                Post.objects.filter(pk=post.pk).update(**updates)
                 sharded = True
             else:
                 shard.delete()
                 Post.objects.filter(pk=post.pk, likes_count__gt=0).update(
                     likes_count=F("likes_count") - 1
                 )
+                if is_non_self:
+                    Post.objects.filter(pk=post.pk, apex_shards_count__gt=0).update(
+                        apex_shards_count=F("apex_shards_count") - 1
+                    )
                 sharded = False
             post.refresh_from_db(fields=["likes_count"])
         return {"sharded": sharded, "likes_count": post.likes_count}
