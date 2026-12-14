@@ -1,6 +1,9 @@
+import uuid
+
 from django.contrib import admin, messages
 from django.core.cache import cache
 from django.core.paginator import Paginator
+from django.db import transaction
 from django.db.models import Count, IntegerField, OuterRef, Q, Subquery, Sum
 from django.db.models.functions import Coalesce
 from django.http import HttpResponseRedirect
@@ -28,11 +31,14 @@ APEX_GALLERY_CACHE_VER_KEY = "apex:gallery:ver"
 
 
 def _bump_apex_gallery_cache_version() -> None:
-    """Bump the Apex Gallery cache version so cached page-1 responses are bypassed."""
-    try:
-        cache.incr(APEX_GALLERY_CACHE_VER_KEY)
-    except ValueError:
-        cache.set(APEX_GALLERY_CACHE_VER_KEY, 2, timeout=None)
+    """Write a fresh unique Apex Gallery cache version so cached page-1 responses are bypassed."""
+    cache.set(APEX_GALLERY_CACHE_VER_KEY, uuid.uuid4().hex[:12], timeout=None)
+
+
+def _invalidate_category_and_gallery_caches() -> None:
+    """Invalidate both active categories and Apex Gallery page-1 caches after commit."""
+    cache.delete(CATEGORIES_CACHE_KEY)
+    _bump_apex_gallery_cache_version()
 
 
 def _author_sum(model, author_field: str, value_field: str):
@@ -56,11 +62,15 @@ class PostCategoryAdmin(ModelAdmin):
 
     def save_model(self, request, obj, form, change):
         super().save_model(request, obj, form, change)
-        cache.delete(CATEGORIES_CACHE_KEY)
+        transaction.on_commit(_invalidate_category_and_gallery_caches)
 
     def delete_model(self, request, obj):
         super().delete_model(request, obj)
-        cache.delete(CATEGORIES_CACHE_KEY)
+        transaction.on_commit(_invalidate_category_and_gallery_caches)
+
+    def delete_queryset(self, request, queryset):
+        super().delete_queryset(request, queryset)
+        transaction.on_commit(_invalidate_category_and_gallery_caches)
 
 
 class PollOptionInline(TabularInline):
@@ -289,6 +299,7 @@ class HallOfFameEntryAdmin(ModelAdmin):
 @admin.register(ApexSpotlight)
 class ApexSpotlightAdmin(ModelAdmin):
     list_display = ("week_key", "category", "headline", "is_auto", "created_at")
+    readonly_fields = ("is_auto", "created_at")
 
     def formfield_for_foreignkey(self, db_field, request, **kwargs):
         if db_field.name == "category":
@@ -300,12 +311,12 @@ class ApexSpotlightAdmin(ModelAdmin):
     def save_model(self, request, obj, form, change):
         obj.is_auto = False
         super().save_model(request, obj, form, change)
-        _bump_apex_gallery_cache_version()
+        transaction.on_commit(_bump_apex_gallery_cache_version)
 
     def delete_model(self, request, obj):
         super().delete_model(request, obj)
-        _bump_apex_gallery_cache_version()
+        transaction.on_commit(_bump_apex_gallery_cache_version)
 
     def delete_queryset(self, request, queryset):
         super().delete_queryset(request, queryset)
-        _bump_apex_gallery_cache_version()
+        transaction.on_commit(_bump_apex_gallery_cache_version)

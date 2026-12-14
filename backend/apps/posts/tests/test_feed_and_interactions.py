@@ -209,6 +209,26 @@ def test_patch_post_include_in_gallery_validation_and_toggle(cat):
         content_type="application/json",
     )
     assert r_inelig.status_code == 422
+    assert r_inelig.json()["code"] == "gallery_not_eligible"
+
+    # Rejects opt-in when an eligible category has been deactivated
+    inactive_eligible = PostCategory.objects.create(
+        name="Archived Art", slug="archived-art", is_active=False, is_gallery_eligible=True
+    )
+    inactive_cat_post = Post.objects.create(
+        author=author,
+        category=inactive_eligible,
+        title="Inactive Cat Post",
+        image_url="https://media.test/posts/1/inactive.webp",
+        include_in_gallery=False,
+    )
+    r_inactive = client.patch(
+        f"/api/posts/{inactive_cat_post.public_id}",
+        data=json.dumps({"include_in_gallery": True}),
+        content_type="application/json",
+    )
+    assert r_inactive.status_code == 422
+    assert r_inactive.json()["code"] == "gallery_not_eligible"
 
     # Non-owner cannot edit
     other_client = Client()

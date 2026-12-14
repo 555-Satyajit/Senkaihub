@@ -1,11 +1,12 @@
 import re
 import uuid
+from datetime import date
 
 from django.conf import settings
 from django.core.exceptions import ValidationError
 from django.db import models
 
-WEEK_KEY_RE = re.compile(r"^\d{4}-W\d{2}$")
+WEEK_KEY_RE = re.compile(r"^(\d{4})-W(\d{2})$")
 
 
 class PostCategory(models.Model):
@@ -22,9 +23,22 @@ class PostCategory(models.Model):
         ordering = ["order", "name"]
         verbose_name = "Post Category"
         verbose_name_plural = "Post Categories"
+        constraints = [
+            models.CheckConstraint(
+                condition=~models.Q(slug="all"),
+                name="ck_postcategory_slug_not_all",
+            ),
+        ]
 
     def __str__(self) -> str:
         return self.name
+
+    def clean(self) -> None:
+        super().clean()
+        if (self.slug or "").strip().lower() == "all":
+            raise ValidationError(
+                {"slug": "The slug 'all' is reserved for the overall Apex leaderboard."}
+            )
 
 
 class Post(models.Model):
@@ -301,8 +315,15 @@ class ApexSpotlight(models.Model):
     def clean(self) -> None:
         super().clean()
         errors: dict[str, str] = {}
-        if not WEEK_KEY_RE.match(self.week_key or ""):
+        match = WEEK_KEY_RE.match(self.week_key or "")
+        if not match:
             errors["week_key"] = "Week key must match YYYY-WNN (e.g. 2026-W50)."
+        else:
+            year, week = int(match.group(1)), int(match.group(2))
+            try:
+                date.fromisocalendar(year, week, 1)
+            except ValueError:
+                errors["week_key"] = "Week key is not a valid ISO calendar week."
         if self.category_id and not self.category.is_gallery_eligible:
             errors["category"] = "Only gallery-eligible categories can be featured as a spotlight."
         if errors:

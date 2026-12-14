@@ -58,9 +58,13 @@ def _is_own_post_media(url: str, author) -> bool:
 
 
 def _validate_gallery_opt_in(category: PostCategory, image_url: str) -> None:
-    """Ensure a post opting into the Apex Art Gallery has an eligible category and an image."""
-    if not category.is_gallery_eligible or not image_url:
-        raise HttpError(422, "Only image posts in Apex Gallery categories can enter the gallery.")
+    """Ensure a post opting into the Apex Art Gallery has an active eligible category and image."""
+    if not category.is_active or not category.is_gallery_eligible or not image_url:
+        raise RuleViolation(
+            "gallery_not_eligible",
+            "Only image posts in Apex Gallery categories can enter the gallery.",
+            status=422,
+        )
 
 
 def create_post(author, data: PostCreateIn) -> Post:

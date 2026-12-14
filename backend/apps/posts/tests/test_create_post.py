@@ -4,10 +4,13 @@ import json
 import pytest
 from django.contrib.auth import get_user_model
 from django.core.cache import cache
+from django.core.exceptions import ValidationError
+from django.db import IntegrityError, transaction
 from django.test import Client
 from django.utils import timezone
 
 from apps.media.tests.images import image_bytes
+from apps.posts.admin import APEX_GALLERY_CACHE_VER_KEY
 from apps.posts.models import Post, PostCategory
 
 User = get_user_model()
@@ -189,7 +192,7 @@ def test_create_post_rejects_bad_blur_data_url(authed_client, category, blur):
     assert res.json()["code"] == "invalid_blur_placeholder"
 
 
-@pytest.mark.django_db
+@pytest.mark.django_db(transaction=True)
 def test_categories_include_is_gallery_eligible_and_admin_changelist_clears_cache():
     cache.clear()
     cat = PostCategory.objects.create(
@@ -204,6 +207,7 @@ def test_categories_include_is_gallery_eligible_and_admin_changelist_clears_cach
     assert r1.status_code == 200
     items1 = {c["slug"]: c for c in r1.json()}
     assert items1["cosplay"]["is_gallery_eligible"] is False
+    ver_before = cache.get(APEX_GALLERY_CACHE_VER_KEY)
 
     admin_user = User.objects.create_superuser(
         username="cat_admin", email="cat_admin@example.com", password="pw"
@@ -230,6 +234,19 @@ def test_categories_include_is_gallery_eligible_and_admin_changelist_clears_cach
     assert r2.status_code == 200
     items2 = {c["slug"]: c for c in r2.json()}
     assert items2["cosplay"]["is_gallery_eligible"] is True
+    assert cache.get(APEX_GALLERY_CACHE_VER_KEY) is not None
+    assert cache.get(APEX_GALLERY_CACHE_VER_KEY) != ver_before
+
+
+@pytest.mark.django_db
+def test_category_slug_all_is_reserved():
+    cat = PostCategory(name="All", slug="all")
+    with pytest.raises(ValidationError) as exc:
+        cat.full_clean()
+    assert "slug" in exc.value.message_dict
+
+    with pytest.raises(IntegrityError), transaction.atomic():
+        PostCategory.objects.create(name="All", slug="all")
 
 
 @pytest.mark.django_db
@@ -265,6 +282,7 @@ def test_create_post_include_in_gallery_rejects_ineligible_category(
         include_in_gallery=True,
     )
     assert res.status_code == 422
+    assert res.json()["code"] == "gallery_not_eligible"
     assert (
         res.json()["message"]
         == "Only image posts in Apex Gallery categories can enter the gallery."
@@ -284,6 +302,7 @@ def test_create_post_include_in_gallery_rejects_missing_image(authed_client):
         include_in_gallery=True,
     )
     assert res.status_code == 422
+    assert res.json()["code"] == "gallery_not_eligible"
     assert (
         res.json()["message"]
         == "Only image posts in Apex Gallery categories can enter the gallery."
