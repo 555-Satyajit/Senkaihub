@@ -1,7 +1,11 @@
+import re
 import uuid
 
 from django.conf import settings
+from django.core.exceptions import ValidationError
 from django.db import models
+
+WEEK_KEY_RE = re.compile(r"^\d{4}-W\d{2}$")
 
 
 class PostCategory(models.Model):
@@ -10,6 +14,8 @@ class PostCategory(models.Model):
     name = models.CharField(max_length=80, unique=True)
     slug = models.SlugField(max_length=80, unique=True)
     is_active = models.BooleanField(default=True, db_index=True)
+    # Posts in this category may opt into the Apex Art Gallery.
+    is_gallery_eligible = models.BooleanField(default=False, db_default=False, db_index=True)
     order = models.PositiveIntegerField(default=0)
 
     class Meta:
@@ -48,6 +54,7 @@ class Post(models.Model):
     thumbnail_url = models.URLField(max_length=500, blank=True, default="")
     blur_data_url = models.TextField(blank=True, default="")
     is_spoiler = models.BooleanField(default=False)
+    include_in_gallery = models.BooleanField(default=False, db_default=False)
     spoiler_threshold = models.CharField(max_length=60, blank=True, default="")
     poll_duration = models.CharField(
         max_length=16,
@@ -65,6 +72,13 @@ class Post(models.Model):
 
     class Meta:
         ordering = ["-created_at"]
+        indexes = [
+            models.Index(
+                fields=["category", "-created_at"],
+                name="idx_post_gallery",
+                condition=models.Q(include_in_gallery=True),
+            ),
+        ]
 
     def __str__(self) -> str:
         return f"{self.title} ({self.public_id})"
@@ -196,3 +210,100 @@ class CommentSoulShard(models.Model):
 
     def __str__(self) -> str:
         return f"Shard by user {self.user_id} on comment {self.comment_id}"
+
+
+class HallOfFameEntry(models.Model):
+    """A permanent Apex Hall of Fame placement (top 10 per period and scope)."""
+
+    PERIOD_WEEKLY, PERIOD_MONTHLY, PERIOD_YEARLY = "weekly", "monthly", "yearly"
+    PERIOD_CHOICES = [
+        (PERIOD_WEEKLY, "Weekly"),
+        (PERIOD_MONTHLY, "Monthly"),
+        (PERIOD_YEARLY, "Yearly"),
+    ]
+
+    period_type = models.CharField(max_length=10, choices=PERIOD_CHOICES)
+    period_key = models.CharField(max_length=10)  # 2026-W50 | 2026-12 | 2026
+    scope = models.CharField(max_length=80, default="all")  # "all" or a PostCategory slug
+    rank = models.PositiveSmallIntegerField()  # 1..10
+    post = models.ForeignKey(
+        Post,
+        null=True,
+        blank=True,
+        on_delete=models.SET_NULL,
+        related_name="hall_of_fame_entries",
+    )
+    author = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        null=True,
+        blank=True,
+        on_delete=models.SET_NULL,
+        related_name="hall_of_fame_entries",
+    )
+    score = models.FloatField()
+    shards = models.PositiveIntegerField(default=0)  # S_period at snapshot time
+    comments = models.PositiveIntegerField(default=0)  # C_period at snapshot time
+    snapshot = models.JSONField(default=dict)
+    is_manual = models.BooleanField(default=False)
+    curated_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        null=True,
+        blank=True,
+        on_delete=models.SET_NULL,
+        related_name="+",
+    )
+    awarded_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["period_type", "-period_key", "scope", "rank"]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["period_type", "period_key", "scope", "rank"],
+                name="uq_hof_slot",
+            ),
+            models.UniqueConstraint(
+                fields=["period_type", "period_key", "scope", "post"],
+                condition=models.Q(post__isnull=False),
+                name="uq_hof_post_per_period",
+            ),
+            models.CheckConstraint(
+                condition=models.Q(rank__gte=1, rank__lte=10),
+                name="ck_hof_rank_1_10",
+            ),
+        ]
+        indexes = [
+            models.Index(fields=["author", "period_type"], name="idx_hof_author"),
+        ]
+
+    def __str__(self) -> str:
+        return f"{self.period_type} {self.period_key} [{self.scope}] #{self.rank}"
+
+
+class ApexSpotlight(models.Model):
+    """The Apex Gallery's Category of the Week."""
+
+    week_key = models.CharField(max_length=8, unique=True)  # ISO week, e.g. 2026-W50
+    category = models.ForeignKey(
+        PostCategory,
+        on_delete=models.PROTECT,
+        related_name="apex_spotlights",
+    )
+    headline = models.CharField(max_length=120, blank=True, default="")
+    is_auto = models.BooleanField(default=False)  # True when picked by pick_apex_spotlight_task
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-week_key"]
+
+    def __str__(self) -> str:
+        return f"{self.week_key}: {self.category}"
+
+    def clean(self) -> None:
+        super().clean()
+        errors: dict[str, str] = {}
+        if not WEEK_KEY_RE.match(self.week_key or ""):
+            errors["week_key"] = "Week key must match YYYY-WNN (e.g. 2026-W50)."
+        if self.category_id and not self.category.is_gallery_eligible:
+            errors["category"] = "Only gallery-eligible categories can be featured as a spotlight."
+        if errors:
+            raise ValidationError(errors)

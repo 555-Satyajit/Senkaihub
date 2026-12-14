@@ -3,6 +3,7 @@ import json
 
 import pytest
 from django.contrib.auth import get_user_model
+from django.core.cache import cache
 from django.test import Client
 from django.utils import timezone
 
@@ -186,3 +187,130 @@ def test_create_post_rejects_bad_blur_data_url(authed_client, category, blur):
     res = _create(client, category, caption="Hi", blur_data_url=blur)
     assert res.status_code == 400
     assert res.json()["code"] == "invalid_blur_placeholder"
+
+
+@pytest.mark.django_db
+def test_categories_include_is_gallery_eligible_and_admin_changelist_clears_cache():
+    cache.clear()
+    cat = PostCategory.objects.create(
+        name="Cosplay",
+        slug="cosplay",
+        is_active=True,
+        is_gallery_eligible=False,
+        order=1,
+    )
+    client = Client()
+    r1 = client.get("/api/posts/categories")
+    assert r1.status_code == 200
+    items1 = {c["slug"]: c for c in r1.json()}
+    assert items1["cosplay"]["is_gallery_eligible"] is False
+
+    admin_user = User.objects.create_superuser(
+        username="cat_admin", email="cat_admin@example.com", password="pw"
+    )
+    admin_client = Client()
+    admin_client.force_login(admin_user)
+    post_res = admin_client.post(
+        "/admin/posts/postcategory/",
+        data={
+            "form-TOTAL_FORMS": "1",
+            "form-INITIAL_FORMS": "1",
+            "form-MIN_NUM_FORMS": "0",
+            "form-MAX_NUM_FORMS": "1000",
+            "form-0-id": str(cat.pk),
+            "form-0-is_active": "on",
+            "form-0-is_gallery_eligible": "on",
+            "form-0-order": "1",
+            "_save": "Save",
+        },
+    )
+    assert post_res.status_code == 302
+
+    r2 = client.get("/api/posts/categories")
+    assert r2.status_code == 200
+    items2 = {c["slug"]: c for c in r2.json()}
+    assert items2["cosplay"]["is_gallery_eligible"] is True
+
+
+@pytest.mark.django_db
+def test_create_post_include_in_gallery_success(authed_client, settings):
+    settings.R2_PUBLIC_BASE_URL = MEDIA
+    client, user = authed_client
+    eligible = PostCategory.objects.create(
+        name="Fan Art", slug="fan-art-eligible", is_active=True, is_gallery_eligible=True, order=1
+    )
+    res = _create(
+        client,
+        eligible,
+        image_url=f"{MEDIA}/posts/{user.id}/art.webp",
+        include_in_gallery=True,
+    )
+    assert res.status_code == 201
+    data = res.json()
+    assert data["include_in_gallery"] is True
+    assert data["category"]["is_gallery_eligible"] is True
+    assert Post.objects.get(public_id=data["public_id"]).include_in_gallery is True
+
+
+@pytest.mark.django_db
+def test_create_post_include_in_gallery_rejects_ineligible_category(
+    authed_client, category, settings
+):
+    settings.R2_PUBLIC_BASE_URL = MEDIA
+    client, user = authed_client
+    res = _create(
+        client,
+        category,
+        image_url=f"{MEDIA}/posts/{user.id}/art.webp",
+        include_in_gallery=True,
+    )
+    assert res.status_code == 422
+    assert (
+        res.json()["message"]
+        == "Only image posts in Apex Gallery categories can enter the gallery."
+    )
+
+
+@pytest.mark.django_db
+def test_create_post_include_in_gallery_rejects_missing_image(authed_client):
+    client, _ = authed_client
+    eligible = PostCategory.objects.create(
+        name="Fan Art No Img", slug="fan-art-no-img", is_active=True, is_gallery_eligible=True
+    )
+    res = _create(
+        client,
+        eligible,
+        caption="Text only post",
+        include_in_gallery=True,
+    )
+    assert res.status_code == 422
+    assert (
+        res.json()["message"]
+        == "Only image posts in Apex Gallery categories can enter the gallery."
+    )
+
+
+@pytest.mark.django_db
+def test_create_post_include_in_gallery_idempotent_replay(authed_client, settings):
+    cache.clear()
+    settings.R2_PUBLIC_BASE_URL = MEDIA
+    client, user = authed_client
+    eligible = PostCategory.objects.create(
+        name="Fan Art Idem", slug="fan-art-idem", is_active=True, is_gallery_eligible=True
+    )
+    body = json.dumps(
+        {
+            "title": "Idem Art",
+            "caption": "",
+            "category_slug": eligible.slug,
+            "image_url": f"{MEDIA}/posts/{user.id}/idem.webp",
+            "include_in_gallery": True,
+        }
+    )
+    headers = {"HTTP_IDEMPOTENCY_KEY": "gallery-idem-key-1"}
+    r1 = client.post("/api/posts/", data=body, content_type="application/json", **headers)
+    r2 = client.post("/api/posts/", data=body, content_type="application/json", **headers)
+    assert r1.status_code == 201
+    assert r2.status_code == 201
+    assert r1.json()["public_id"] == r2.json()["public_id"]
+    assert r2.json()["include_in_gallery"] is True

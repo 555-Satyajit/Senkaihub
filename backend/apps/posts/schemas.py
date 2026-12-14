@@ -8,6 +8,7 @@ class PostCategoryOut(Schema):
     id: int
     name: str
     slug: str
+    is_gallery_eligible: bool = False
 
 
 class PollOptionOut(Schema):
@@ -61,6 +62,7 @@ class PostUpdateIn(Schema):
     title: str | None = None
     caption: str | None = None
     is_spoiler: bool | None = None
+    include_in_gallery: bool | None = None
 
 
 class PollVoteIn(Schema):
@@ -93,6 +95,7 @@ class FeedPostOut(Schema):
     thumbnail_url: str = ""
     blur_data_url: str = ""
     is_spoiler: bool
+    include_in_gallery: bool = False
     spoiler_threshold: str
     poll_duration: str
     poll_options: list[PollOptionOut]
@@ -123,6 +126,7 @@ class PostCreateIn(Schema):
     thumbnail_url: str | None = None
     blur_data_url: str = ""
     is_spoiler: bool = False
+    include_in_gallery: bool = False
     spoiler_threshold: str = ""
     poll_options: list[str] | None = None
     poll_duration: str = "1 day"
@@ -138,6 +142,7 @@ class PostOut(Schema):
     thumbnail_url: str = ""
     blur_data_url: str = ""
     is_spoiler: bool
+    include_in_gallery: bool = False
     spoiler_threshold: str
     poll_duration: str
     poll_options: list[PollOptionOut]
