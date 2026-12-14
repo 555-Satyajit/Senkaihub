@@ -1,5 +1,4 @@
 from django.core.cache import cache
-from django.db.models import Sum
 
 from apps.users.models import Follow, User
 
@@ -7,15 +6,7 @@ PROFILE_CACHE_TTL = 300  # 5 minutes
 
 
 def _compute_shards_earned(user: User) -> int:
-    from apps.posts.models import CommentSoulShard, Post
-
-    post_total = Post.objects.filter(author=user).aggregate(total=Sum("likes_count"))["total"] or 0
-    comment_total = (
-        CommentSoulShard.objects.filter(comment__author=user, comment__is_deleted=False)
-        .exclude(user=user)
-        .count()
-    )
-    return max(user.shards_earned, post_total + comment_total)
+    return user.shards_earned
 
 
 def username_taken(username: str, *, exclude: User | None = None) -> bool:

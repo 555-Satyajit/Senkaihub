@@ -2,6 +2,7 @@ import re
 
 from django.core.cache import cache
 from django.db import IntegrityError, transaction
+from django.db.models import Sum
 from django.utils import timezone
 
 from apps.media import selectors as media_selectors
@@ -161,3 +162,27 @@ def follow(follower: User, username: str) -> None:
 def unfollow(follower: User, username: str) -> None:
     target = _follow_target(username)
     Follow.objects.filter(follower=follower, following=target).delete()
+
+
+def recompute_shards_earned(user_id: int) -> int:
+    """Recompute and persist non-self Soul Shards earned by a user, invalidating profile cache."""
+    from apps.posts.models import CommentSoulShard, Post
+
+    username = User.objects.filter(pk=user_id).values_list("username", flat=True).first()
+    if username is None:
+        return 0
+
+    post_total = (
+        Post.objects.filter(author_id=user_id).aggregate(total=Sum("apex_shards_count"))["total"]
+        or 0
+    )
+    comment_total = (
+        CommentSoulShard.objects.filter(comment__author_id=user_id, comment__is_deleted=False)
+        .exclude(user_id=user_id)
+        .count()
+    )
+    value = post_total + comment_total
+    User.objects.filter(pk=user_id).update(shards_earned=value)
+    cache_key = selectors.profile_cache_key(username)
+    transaction.on_commit(lambda: cache.delete(cache_key))
+    return value

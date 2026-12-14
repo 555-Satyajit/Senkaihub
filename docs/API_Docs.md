@@ -131,6 +131,7 @@ cd frontend; pnpm test -- --run
   * **Cache-Aside with Valkey (`TTL = 300s`):** `get_profile` checks `cache.get("profile:{username}")` first. On cache miss, it queries PostgreSQL and stores the profile in Valkey with a 5-minute TTL (required because Valkey runs `volatile-lru`).
   * **Why `email` is never in `ProfileOut`:** Public profile endpoints must never leak private PII like `email`. Only `/api/users/me` (`MeOut`) returns `email` to the authenticated owner.
   * **Privacy Gate (`403`):** Even when cached, `get_profile` checks `profile["is_private"]` against `request.user.id` so private profiles are blocked for everyone except the owner.
+  * **Maintained `shards_earned` (Non-Self Only):** `User.shards_earned` stores the authoritative count of non-self Soul Shards earned across the user's posts (`Post.apex_shards_count`) and non-deleted comments (`CommentSoulShard` where `user != comment.author`). Self-shards are excluded. It is kept up to date by the shard flush tasks (`flush_soul_shards_task`, `flush_comment_soul_shards_task`), the synchronous fallback paths when Valkey is unavailable, and post/comment delete flows, invalidating `profile:{username}` on commit.
 
 ---
 
