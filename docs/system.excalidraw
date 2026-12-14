@@ -5883,6 +5883,805 @@
       "containerId": "ffbac6e142bf",
       "autoResize": true,
       "lineHeight": 1.25
+    },
+    {
+      "id": "apex_hof_frame",
+      "type": "rectangle",
+      "x": 280,
+      "y": 1300,
+      "width": 1080,
+      "height": 420,
+      "angle": 0,
+      "strokeColor": "#868e96",
+      "backgroundColor": "transparent",
+      "fillStyle": "solid",
+      "strokeWidth": 2,
+      "strokeStyle": "dashed",
+      "roughness": 1,
+      "opacity": 100,
+      "groupIds": [],
+      "frameId": null,
+      "roundness": {
+        "type": 3
+      },
+      "seed": 510017,
+      "version": 2,
+      "versionNonce": 510018,
+      "isDeleted": false,
+      "boundElements": [],
+      "updated": 1797265089710,
+      "link": null,
+      "locked": false,
+      "index": "c00"
+    },
+    {
+      "id": "apex_hof_title",
+      "type": "text",
+      "x": 300,
+      "y": 1315,
+      "width": 760.0,
+      "height": 30.0,
+      "angle": 0,
+      "strokeColor": "#1e1e1e",
+      "backgroundColor": "transparent",
+      "fillStyle": "solid",
+      "strokeWidth": 2,
+      "strokeStyle": "solid",
+      "roughness": 1,
+      "opacity": 100,
+      "groupIds": [],
+      "frameId": null,
+      "roundness": null,
+      "seed": 510034,
+      "version": 2,
+      "versionNonce": 510035,
+      "isDeleted": false,
+      "boundElements": [],
+      "updated": 1797265089710,
+      "link": null,
+      "locked": false,
+      "index": "c01",
+      "text": "SenkaiHub Apex (Hall of Fame Compute, Admin Curation & Cache)",
+      "originalText": "SenkaiHub Apex (Hall of Fame Compute, Admin Curation & Cache)",
+      "fontSize": 24,
+      "fontFamily": 5,
+      "textAlign": "left",
+      "verticalAlign": "top",
+      "containerId": null,
+      "autoResize": true,
+      "lineHeight": 1.25
+    },
+    {
+      "id": "apex_hof_beat",
+      "type": "rectangle",
+      "x": 300,
+      "y": 1380,
+      "width": 260,
+      "height": 100,
+      "angle": 0,
+      "strokeColor": "#9c36b5",
+      "backgroundColor": "transparent",
+      "fillStyle": "solid",
+      "strokeWidth": 2,
+      "strokeStyle": "solid",
+      "roughness": 1,
+      "opacity": 100,
+      "groupIds": [],
+      "frameId": null,
+      "roundness": {
+        "type": 3
+      },
+      "seed": 510051,
+      "version": 2,
+      "versionNonce": 510052,
+      "isDeleted": false,
+      "boundElements": [
+        {
+          "type": "text",
+          "id": "apex_hof_beat_t"
+        },
+        {
+          "type": "arrow",
+          "id": "apex_hof_a1"
+        }
+      ],
+      "updated": 1797265089710,
+      "link": null,
+      "locked": false,
+      "index": "c02"
+    },
+    {
+      "id": "apex_hof_beat_t",
+      "type": "text",
+      "x": 310.0,
+      "y": 1400.0,
+      "width": 240.0,
+      "height": 60.0,
+      "angle": 0,
+      "strokeColor": "#1e1e1e",
+      "backgroundColor": "transparent",
+      "fillStyle": "solid",
+      "strokeWidth": 2,
+      "strokeStyle": "solid",
+      "roughness": 1,
+      "opacity": 100,
+      "groupIds": [],
+      "frameId": null,
+      "roundness": null,
+      "seed": 510068,
+      "version": 2,
+      "versionNonce": 510069,
+      "isDeleted": false,
+      "boundElements": [],
+      "updated": 1797265089710,
+      "link": null,
+      "locked": false,
+      "index": "c03",
+      "text": "Celery Beat (UTC)\napex-hof-weekly / monthly\n/ yearly",
+      "originalText": "Celery Beat (UTC)\napex-hof-weekly / monthly\n/ yearly",
+      "fontSize": 16,
+      "fontFamily": 5,
+      "textAlign": "center",
+      "verticalAlign": "middle",
+      "containerId": "apex_hof_beat",
+      "autoResize": true,
+      "lineHeight": 1.25
+    },
+    {
+      "id": "apex_hof_task",
+      "type": "rectangle",
+      "x": 660,
+      "y": 1380,
+      "width": 280,
+      "height": 100,
+      "angle": 0,
+      "strokeColor": "#2f9e44",
+      "backgroundColor": "transparent",
+      "fillStyle": "solid",
+      "strokeWidth": 2,
+      "strokeStyle": "solid",
+      "roughness": 1,
+      "opacity": 100,
+      "groupIds": [],
+      "frameId": null,
+      "roundness": {
+        "type": 3
+      },
+      "seed": 510085,
+      "version": 2,
+      "versionNonce": 510086,
+      "isDeleted": false,
+      "boundElements": [
+        {
+          "type": "text",
+          "id": "apex_hof_task_t"
+        },
+        {
+          "type": "arrow",
+          "id": "apex_hof_a1"
+        },
+        {
+          "type": "arrow",
+          "id": "apex_hof_a2"
+        },
+        {
+          "type": "arrow",
+          "id": "apex_hof_a3"
+        },
+        {
+          "type": "arrow",
+          "id": "apex_hof_a4"
+        }
+      ],
+      "updated": 1797265089710,
+      "link": null,
+      "locked": false,
+      "index": "c04"
+    },
+    {
+      "id": "apex_hof_task_t",
+      "type": "text",
+      "x": 670.0,
+      "y": 1400.0,
+      "width": 260.0,
+      "height": 60.0,
+      "angle": 0,
+      "strokeColor": "#1e1e1e",
+      "backgroundColor": "transparent",
+      "fillStyle": "solid",
+      "strokeWidth": 2,
+      "strokeStyle": "solid",
+      "roughness": 1,
+      "opacity": 100,
+      "groupIds": [],
+      "frameId": null,
+      "roundness": null,
+      "seed": 510102,
+      "version": 2,
+      "versionNonce": 510103,
+      "isDeleted": false,
+      "boundElements": [],
+      "updated": 1797265089710,
+      "link": null,
+      "locked": false,
+      "index": "c05",
+      "text": "compute_hall_of_fame_task\n+ apex_services\n(score=3S+2C, <=4 queries)",
+      "originalText": "compute_hall_of_fame_task\n+ apex_services\n(score=3S+2C, <=4 queries)",
+      "fontSize": 16,
+      "fontFamily": 5,
+      "textAlign": "center",
+      "verticalAlign": "middle",
+      "containerId": "apex_hof_task",
+      "autoResize": true,
+      "lineHeight": 1.25
+    },
+    {
+      "id": "apex_hof_pg",
+      "type": "rectangle",
+      "x": 1040,
+      "y": 1380,
+      "width": 280,
+      "height": 100,
+      "angle": 0,
+      "strokeColor": "#1971c2",
+      "backgroundColor": "transparent",
+      "fillStyle": "solid",
+      "strokeWidth": 2,
+      "strokeStyle": "solid",
+      "roughness": 1,
+      "opacity": 100,
+      "groupIds": [],
+      "frameId": null,
+      "roundness": {
+        "type": 3
+      },
+      "seed": 510119,
+      "version": 2,
+      "versionNonce": 510120,
+      "isDeleted": false,
+      "boundElements": [
+        {
+          "type": "text",
+          "id": "apex_hof_pg_t"
+        },
+        {
+          "type": "arrow",
+          "id": "apex_hof_a2"
+        },
+        {
+          "type": "arrow",
+          "id": "apex_hof_a5"
+        }
+      ],
+      "updated": 1797265089710,
+      "link": null,
+      "locked": false,
+      "index": "c06"
+    },
+    {
+      "id": "apex_hof_pg_t",
+      "type": "text",
+      "x": 1050.0,
+      "y": 1400.0,
+      "width": 260.0,
+      "height": 60.0,
+      "angle": 0,
+      "strokeColor": "#1e1e1e",
+      "backgroundColor": "transparent",
+      "fillStyle": "solid",
+      "strokeWidth": 2,
+      "strokeStyle": "solid",
+      "roughness": 1,
+      "opacity": 100,
+      "groupIds": [],
+      "frameId": null,
+      "roundness": null,
+      "seed": 510136,
+      "version": 2,
+      "versionNonce": 510137,
+      "isDeleted": false,
+      "boundElements": [],
+      "updated": 1797265089710,
+      "link": null,
+      "locked": false,
+      "index": "c07",
+      "text": "PostgreSQL\nHallOfFameEntry\n(top 10 per period & scope)",
+      "originalText": "PostgreSQL\nHallOfFameEntry\n(top 10 per period & scope)",
+      "fontSize": 16,
+      "fontFamily": 5,
+      "textAlign": "center",
+      "verticalAlign": "middle",
+      "containerId": "apex_hof_pg",
+      "autoResize": true,
+      "lineHeight": 1.25
+    },
+    {
+      "id": "apex_hof_admin",
+      "type": "rectangle",
+      "x": 300,
+      "y": 1560,
+      "width": 260,
+      "height": 110,
+      "angle": 0,
+      "strokeColor": "#f08c00",
+      "backgroundColor": "transparent",
+      "fillStyle": "solid",
+      "strokeWidth": 2,
+      "strokeStyle": "solid",
+      "roughness": 1,
+      "opacity": 100,
+      "groupIds": [],
+      "frameId": null,
+      "roundness": {
+        "type": 3
+      },
+      "seed": 510153,
+      "version": 2,
+      "versionNonce": 510154,
+      "isDeleted": false,
+      "boundElements": [
+        {
+          "type": "text",
+          "id": "apex_hof_admin_t"
+        },
+        {
+          "type": "arrow",
+          "id": "apex_hof_a4"
+        },
+        {
+          "type": "arrow",
+          "id": "apex_hof_a5"
+        },
+        {
+          "type": "arrow",
+          "id": "apex_hof_a6"
+        }
+      ],
+      "updated": 1797265089710,
+      "link": null,
+      "locked": false,
+      "index": "c08"
+    },
+    {
+      "id": "apex_hof_admin_t",
+      "type": "text",
+      "x": 310.0,
+      "y": 1585.0,
+      "width": 240.0,
+      "height": 60.0,
+      "angle": 0,
+      "strokeColor": "#1e1e1e",
+      "backgroundColor": "transparent",
+      "fillStyle": "solid",
+      "strokeWidth": 2,
+      "strokeStyle": "solid",
+      "roughness": 1,
+      "opacity": 100,
+      "groupIds": [],
+      "frameId": null,
+      "roundness": null,
+      "seed": 510170,
+      "version": 2,
+      "versionNonce": 510171,
+      "isDeleted": false,
+      "boundElements": [],
+      "updated": 1797265089710,
+      "link": null,
+      "locked": false,
+      "index": "c09",
+      "text": "Django Admin (Unfold)\nHallOfFameEntryAdmin\n(manual curate + recompute)",
+      "originalText": "Django Admin (Unfold)\nHallOfFameEntryAdmin\n(manual curate + recompute)",
+      "fontSize": 16,
+      "fontFamily": 5,
+      "textAlign": "center",
+      "verticalAlign": "middle",
+      "containerId": "apex_hof_admin",
+      "autoResize": true,
+      "lineHeight": 1.25
+    },
+    {
+      "id": "apex_hof_valkey",
+      "type": "rectangle",
+      "x": 660,
+      "y": 1560,
+      "width": 280,
+      "height": 110,
+      "angle": 0,
+      "strokeColor": "#e03131",
+      "backgroundColor": "transparent",
+      "fillStyle": "solid",
+      "strokeWidth": 2,
+      "strokeStyle": "solid",
+      "roughness": 1,
+      "opacity": 100,
+      "groupIds": [],
+      "frameId": null,
+      "roundness": {
+        "type": 3
+      },
+      "seed": 510187,
+      "version": 2,
+      "versionNonce": 510188,
+      "isDeleted": false,
+      "boundElements": [
+        {
+          "type": "text",
+          "id": "apex_hof_valkey_t"
+        },
+        {
+          "type": "arrow",
+          "id": "apex_hof_a3"
+        },
+        {
+          "type": "arrow",
+          "id": "apex_hof_a6"
+        }
+      ],
+      "updated": 1797265089710,
+      "link": null,
+      "locked": false,
+      "index": "c0A"
+    },
+    {
+      "id": "apex_hof_valkey_t",
+      "type": "text",
+      "x": 670.0,
+      "y": 1585.0,
+      "width": 260.0,
+      "height": 60.0,
+      "angle": 0,
+      "strokeColor": "#1e1e1e",
+      "backgroundColor": "transparent",
+      "fillStyle": "solid",
+      "strokeWidth": 2,
+      "strokeStyle": "solid",
+      "roughness": 1,
+      "opacity": 100,
+      "groupIds": [],
+      "frameId": null,
+      "roundness": null,
+      "seed": 510204,
+      "version": 2,
+      "versionNonce": 510205,
+      "isDeleted": false,
+      "boundElements": [],
+      "updated": 1797265089710,
+      "link": null,
+      "locked": false,
+      "index": "c0B",
+      "text": "Valkey Cache\napex:hof:* & profile:*\n(post-commit invalidation)",
+      "originalText": "Valkey Cache\napex:hof:* & profile:*\n(post-commit invalidation)",
+      "fontSize": 16,
+      "fontFamily": 5,
+      "textAlign": "center",
+      "verticalAlign": "middle",
+      "containerId": "apex_hof_valkey",
+      "autoResize": true,
+      "lineHeight": 1.25
+    },
+    {
+      "id": "apex_hof_a1",
+      "type": "arrow",
+      "x": 560,
+      "y": 1430,
+      "width": 100,
+      "height": 0,
+      "angle": 0,
+      "strokeColor": "#1e1e1e",
+      "backgroundColor": "transparent",
+      "fillStyle": "solid",
+      "strokeWidth": 2,
+      "strokeStyle": "solid",
+      "roughness": 1,
+      "opacity": 100,
+      "groupIds": [],
+      "frameId": null,
+      "roundness": {
+        "type": 2
+      },
+      "seed": 510221,
+      "version": 2,
+      "versionNonce": 510222,
+      "isDeleted": false,
+      "boundElements": [],
+      "updated": 1797265089710,
+      "link": null,
+      "locked": false,
+      "index": "c0C",
+      "points": [
+        [
+          0,
+          0
+        ],
+        [
+          100,
+          0
+        ]
+      ],
+      "lastCommittedPoint": null,
+      "startBinding": {
+        "elementId": "apex_hof_beat",
+        "focus": 0,
+        "gap": 4
+      },
+      "endBinding": {
+        "elementId": "apex_hof_task",
+        "focus": 0,
+        "gap": 4
+      },
+      "startArrowhead": null,
+      "endArrowhead": "arrow",
+      "elbowed": false
+    },
+    {
+      "id": "apex_hof_a2",
+      "type": "arrow",
+      "x": 940,
+      "y": 1430,
+      "width": 100,
+      "height": 0,
+      "angle": 0,
+      "strokeColor": "#1e1e1e",
+      "backgroundColor": "transparent",
+      "fillStyle": "solid",
+      "strokeWidth": 2,
+      "strokeStyle": "solid",
+      "roughness": 1,
+      "opacity": 100,
+      "groupIds": [],
+      "frameId": null,
+      "roundness": {
+        "type": 2
+      },
+      "seed": 510238,
+      "version": 2,
+      "versionNonce": 510239,
+      "isDeleted": false,
+      "boundElements": [],
+      "updated": 1797265089710,
+      "link": null,
+      "locked": false,
+      "index": "c0D",
+      "points": [
+        [
+          0,
+          0
+        ],
+        [
+          100,
+          0
+        ]
+      ],
+      "lastCommittedPoint": null,
+      "startBinding": {
+        "elementId": "apex_hof_task",
+        "focus": 0,
+        "gap": 4
+      },
+      "endBinding": {
+        "elementId": "apex_hof_pg",
+        "focus": 0,
+        "gap": 4
+      },
+      "startArrowhead": null,
+      "endArrowhead": "arrow",
+      "elbowed": false
+    },
+    {
+      "id": "apex_hof_a3",
+      "type": "arrow",
+      "x": 800,
+      "y": 1480,
+      "width": 0,
+      "height": 80,
+      "angle": 0,
+      "strokeColor": "#1e1e1e",
+      "backgroundColor": "transparent",
+      "fillStyle": "solid",
+      "strokeWidth": 2,
+      "strokeStyle": "solid",
+      "roughness": 1,
+      "opacity": 100,
+      "groupIds": [],
+      "frameId": null,
+      "roundness": {
+        "type": 2
+      },
+      "seed": 510255,
+      "version": 2,
+      "versionNonce": 510256,
+      "isDeleted": false,
+      "boundElements": [],
+      "updated": 1797265089710,
+      "link": null,
+      "locked": false,
+      "index": "c0E",
+      "points": [
+        [
+          0,
+          0
+        ],
+        [
+          0,
+          80
+        ]
+      ],
+      "lastCommittedPoint": null,
+      "startBinding": {
+        "elementId": "apex_hof_task",
+        "focus": 0,
+        "gap": 4
+      },
+      "endBinding": {
+        "elementId": "apex_hof_valkey",
+        "focus": 0,
+        "gap": 4
+      },
+      "startArrowhead": null,
+      "endArrowhead": "arrow",
+      "elbowed": false
+    },
+    {
+      "id": "apex_hof_a4",
+      "type": "arrow",
+      "x": 560,
+      "y": 1580,
+      "width": 100,
+      "height": 100,
+      "angle": 0,
+      "strokeColor": "#1e1e1e",
+      "backgroundColor": "transparent",
+      "fillStyle": "solid",
+      "strokeWidth": 2,
+      "strokeStyle": "solid",
+      "roughness": 1,
+      "opacity": 100,
+      "groupIds": [],
+      "frameId": null,
+      "roundness": {
+        "type": 2
+      },
+      "seed": 510272,
+      "version": 2,
+      "versionNonce": 510273,
+      "isDeleted": false,
+      "boundElements": [],
+      "updated": 1797265089710,
+      "link": null,
+      "locked": false,
+      "index": "c0F",
+      "points": [
+        [
+          0,
+          0
+        ],
+        [
+          100,
+          -100
+        ]
+      ],
+      "lastCommittedPoint": null,
+      "startBinding": {
+        "elementId": "apex_hof_admin",
+        "focus": 0,
+        "gap": 4
+      },
+      "endBinding": {
+        "elementId": "apex_hof_task",
+        "focus": 0,
+        "gap": 4
+      },
+      "startArrowhead": null,
+      "endArrowhead": "arrow",
+      "elbowed": false
+    },
+    {
+      "id": "apex_hof_a5",
+      "type": "arrow",
+      "x": 560,
+      "y": 1600,
+      "width": 480,
+      "height": 120,
+      "angle": 0,
+      "strokeColor": "#1e1e1e",
+      "backgroundColor": "transparent",
+      "fillStyle": "solid",
+      "strokeWidth": 2,
+      "strokeStyle": "solid",
+      "roughness": 1,
+      "opacity": 100,
+      "groupIds": [],
+      "frameId": null,
+      "roundness": {
+        "type": 2
+      },
+      "seed": 510289,
+      "version": 2,
+      "versionNonce": 510290,
+      "isDeleted": false,
+      "boundElements": [],
+      "updated": 1797265089710,
+      "link": null,
+      "locked": false,
+      "index": "c0G",
+      "points": [
+        [
+          0,
+          0
+        ],
+        [
+          480,
+          -120
+        ]
+      ],
+      "lastCommittedPoint": null,
+      "startBinding": {
+        "elementId": "apex_hof_admin",
+        "focus": 0,
+        "gap": 4
+      },
+      "endBinding": {
+        "elementId": "apex_hof_pg",
+        "focus": 0,
+        "gap": 4
+      },
+      "startArrowhead": null,
+      "endArrowhead": "arrow",
+      "elbowed": false
+    },
+    {
+      "id": "apex_hof_a6",
+      "type": "arrow",
+      "x": 560,
+      "y": 1615,
+      "width": 100,
+      "height": 0,
+      "angle": 0,
+      "strokeColor": "#1e1e1e",
+      "backgroundColor": "transparent",
+      "fillStyle": "solid",
+      "strokeWidth": 2,
+      "strokeStyle": "solid",
+      "roughness": 1,
+      "opacity": 100,
+      "groupIds": [],
+      "frameId": null,
+      "roundness": {
+        "type": 2
+      },
+      "seed": 510306,
+      "version": 2,
+      "versionNonce": 510307,
+      "isDeleted": false,
+      "boundElements": [],
+      "updated": 1797265089710,
+      "link": null,
+      "locked": false,
+      "index": "c0H",
+      "points": [
+        [
+          0,
+          0
+        ],
+        [
+          100,
+          0
+        ]
+      ],
+      "lastCommittedPoint": null,
+      "startBinding": {
+        "elementId": "apex_hof_admin",
+        "focus": 0,
+        "gap": 4
+      },
+      "endBinding": {
+        "elementId": "apex_hof_valkey",
+        "focus": 0,
+        "gap": 4
+      },
+      "startArrowhead": null,
+      "endArrowhead": "arrow",
+      "elbowed": false
     }
   ],
   "appState": {

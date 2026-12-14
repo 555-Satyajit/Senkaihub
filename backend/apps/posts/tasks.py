@@ -4,11 +4,14 @@ from celery import shared_task
 from django.contrib.auth import get_user_model
 from django.db import transaction
 from django.db.models import F
+from django.utils import timezone
 
 from apps.users.services import recompute_shards_earned
 
 from . import shard_store
+from .apex_services import compute_hall_of_fame
 from .models import CommentSoulShard, Post, PostComment, SoulShard
+from .periods import PeriodType, latest_closed_period_key
 
 logger = logging.getLogger(__name__)
 
@@ -162,3 +165,13 @@ def flush_post_views_task() -> int:
     if failed:
         r.sadd(shard_store.DIRTY_VIEWS, *failed)
     return flushed
+
+
+@shared_task(ignore_result=True)
+def compute_hall_of_fame_task(period_type: PeriodType) -> int:
+    """Snapshot the latest closed Hall of Fame period for the given period_type."""
+    now = timezone.now()
+    period_key = latest_closed_period_key(period_type, now)
+    written = compute_hall_of_fame(period_type, period_key, now=now)
+    logger.info("Hall of Fame %s %s: wrote %d entries", period_type, period_key, written)
+    return written

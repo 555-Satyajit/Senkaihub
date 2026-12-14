@@ -1,7 +1,12 @@
 import uuid
+from collections import defaultdict
+from functools import partial
+from urllib.parse import urlencode
 
+from django import forms
 from django.contrib import admin, messages
 from django.core.cache import cache
+from django.core.exceptions import PermissionDenied
 from django.core.paginator import Paginator
 from django.db import transaction
 from django.db.models import Count, IntegerField, OuterRef, Q, Subquery, Sum
@@ -9,7 +14,7 @@ from django.db.models.functions import Coalesce
 from django.http import HttpResponseRedirect
 from django.shortcuts import get_object_or_404
 from django.template.response import TemplateResponse
-from django.urls import path
+from django.urls import path, reverse
 from django.utils.html import format_html_join
 from unfold.admin import ModelAdmin, TabularInline
 
@@ -24,6 +29,7 @@ from .models import (
     PostComment,
     SoulShard,
 )
+from .periods import is_valid_period_key
 from .reverse_image import reverse_image_links
 
 CATEGORIES_CACHE_KEY = "posts:active_categories"
@@ -266,8 +272,94 @@ class CommentSoulShardAdmin(ModelAdmin):
     readonly_fields = ("created_at",)
 
 
+class HallOfFameEntryAdminForm(forms.ModelForm):
+    class Meta:
+        model = HallOfFameEntry
+        fields = ("period_type", "period_key", "scope", "rank", "post")
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.fields["post"].required = True
+
+    def clean(self):
+        cleaned = super().clean()
+        period_type = cleaned.get("period_type")
+        period_key = (cleaned.get("period_key") or "").strip()
+        scope = (cleaned.get("scope") or "").strip()
+        rank = cleaned.get("rank")
+        post = cleaned.get("post")
+
+        if period_key != cleaned.get("period_key"):
+            cleaned["period_key"] = period_key
+        if scope != cleaned.get("scope"):
+            cleaned["scope"] = scope
+
+        if period_type and period_key and not is_valid_period_key(period_type, period_key):
+            self.add_error(
+                "period_key",
+                f"Invalid {period_type} period key {period_key!r}.",
+            )
+
+        if scope and scope != "all" and not PostCategory.objects.filter(slug=scope).exists():
+            self.add_error(
+                "scope",
+                f'Scope must be "all" or an existing PostCategory slug (got {scope!r}).',
+            )
+
+        if rank is not None and not (1 <= rank <= 10):
+            self.add_error("rank", "Rank must be between 1 and 10.")
+
+        if period_type and period_key and scope:
+            qs = HallOfFameEntry.objects.filter(
+                period_type=period_type,
+                period_key=period_key,
+                scope=scope,
+            )
+            if self.instance and self.instance.pk:
+                qs = qs.exclude(pk=self.instance.pk)
+
+            if rank is not None and qs.filter(rank=rank).exists():
+                self.add_error(
+                    "rank",
+                    f"Rank #{rank} is already occupied for {period_type} {period_key} [{scope}].",
+                )
+
+            if post is not None and qs.filter(post=post).exists():
+                self.add_error(
+                    "post",
+                    f"This post is already in {period_type} {period_key} [{scope}].",
+                )
+
+        return cleaned
+
+
+class HallOfFameRecomputeForm(forms.Form):
+    period_type = forms.ChoiceField(choices=HallOfFameEntry.PERIOD_CHOICES)
+    period_key = forms.CharField(
+        max_length=10,
+        help_text="UTC period key, e.g. 2026-W50, 2026-12, or 2026.",
+    )
+    allow_open = forms.BooleanField(
+        required=False,
+        initial=False,
+        label="Allow open period",
+        help_text="Permit computing a period that has not closed yet.",
+    )
+
+    def clean(self):
+        cleaned = super().clean()
+        period_type = cleaned.get("period_type")
+        period_key = (cleaned.get("period_key") or "").strip()
+        cleaned["period_key"] = period_key
+        if period_type and period_key and not is_valid_period_key(period_type, period_key):
+            self.add_error("period_key", f"Invalid {period_type} period key {period_key!r}.")
+        return cleaned
+
+
 @admin.register(HallOfFameEntry)
 class HallOfFameEntryAdmin(ModelAdmin):
+    form = HallOfFameEntryAdminForm
+    change_list_template = "admin/posts/halloffameentry_change_list.html"
     list_display = (
         "period_type",
         "period_key",
@@ -281,19 +373,214 @@ class HallOfFameEntryAdmin(ModelAdmin):
     )
     list_filter = ("period_type", "scope", "is_manual")
     search_fields = ("period_key", "author__username", "snapshot__title")
+    raw_id_fields = ("post",)
+    fields = (
+        "period_type",
+        "period_key",
+        "scope",
+        "rank",
+        "post",
+        "author",
+        "score",
+        "shards",
+        "comments",
+        "snapshot",
+        "is_manual",
+        "curated_by",
+        "awarded_at",
+    )
+    readonly_fields = (
+        "author",
+        "score",
+        "shards",
+        "comments",
+        "snapshot",
+        "is_manual",
+        "curated_by",
+        "awarded_at",
+    )
+    actions = ["recompute_selected_periods"]
 
     @admin.display(description="Title")
     def snapshot_title(self, obj: HallOfFameEntry) -> str:
         return (obj.snapshot or {}).get("title") or "-"
 
-    def has_add_permission(self, request) -> bool:
-        return False
+    def changelist_view(self, request, extra_context=None):
+        extra_context = {
+            **(extra_context or {}),
+            "can_recompute_hof": self.has_change_permission(request),
+        }
+        return super().changelist_view(request, extra_context=extra_context)
 
-    def has_change_permission(self, request, obj=None) -> bool:
-        return False
+    def get_urls(self):
+        urls = super().get_urls()
+        custom = [
+            path(
+                "hall-of-fame/recompute/",
+                self.admin_site.admin_view(self.recompute_period_view),
+                name="posts_halloffameentry_recompute",
+            ),
+        ]
+        return custom + urls
 
-    def has_delete_permission(self, request, obj=None) -> bool:
-        return False
+    def save_model(self, request, obj, form, change):
+        from .apex_services import build_hof_snapshot, engagement_for_post, invalidate_hof_cache
+
+        previous = None
+        if change and obj.pk:
+            previous = (
+                HallOfFameEntry.objects.filter(pk=obj.pk)
+                .values_list("period_type", "period_key", "scope", "author_id")
+                .first()
+            )
+
+        post = Post.objects.select_related("author", "category").get(pk=obj.post_id)
+        shards, comments = engagement_for_post(post, obj.period_type, obj.period_key)
+        obj.is_manual = True
+        obj.curated_by = request.user
+        obj.author = post.author
+        obj.snapshot = build_hof_snapshot(post)
+        obj.shards = shards
+        obj.comments = comments
+        obj.score = float(3 * shards + 2 * comments)
+
+        super().save_model(request, obj, form, change)
+
+        transaction.on_commit(
+            partial(
+                invalidate_hof_cache,
+                obj.period_type,
+                obj.period_key,
+                [obj.scope],
+                [obj.author_id],
+            )
+        )
+        if previous is not None:
+            old_type, old_key, old_scope, old_author_id = previous
+            if (old_type, old_key, old_scope, old_author_id) != (
+                obj.period_type,
+                obj.period_key,
+                obj.scope,
+                obj.author_id,
+            ):
+                transaction.on_commit(
+                    partial(
+                        invalidate_hof_cache,
+                        old_type,
+                        old_key,
+                        [old_scope],
+                        [old_author_id],
+                    )
+                )
+
+    def delete_model(self, request, obj):
+        from .apex_services import invalidate_hof_cache
+
+        period_type = obj.period_type
+        period_key = obj.period_key
+        scope = obj.scope
+        author_id = obj.author_id
+        super().delete_model(request, obj)
+        transaction.on_commit(
+            partial(invalidate_hof_cache, period_type, period_key, [scope], [author_id])
+        )
+
+    def delete_queryset(self, request, queryset):
+        from .apex_services import invalidate_hof_cache
+
+        affected: dict[tuple[str, str], tuple[set[str], set[int]]] = defaultdict(
+            lambda: (set(), set())
+        )
+        for period_type, period_key, scope, author_id in queryset.values_list(
+            "period_type", "period_key", "scope", "author_id"
+        ):
+            scopes, author_ids = affected[(period_type, period_key)]
+            scopes.add(scope)
+            if author_id is not None:
+                author_ids.add(author_id)
+
+        super().delete_queryset(request, queryset)
+
+        for (period_type, period_key), (scopes, author_ids) in affected.items():
+            transaction.on_commit(
+                partial(
+                    invalidate_hof_cache,
+                    period_type,
+                    period_key,
+                    list(scopes),
+                    list(author_ids),
+                )
+            )
+
+    @admin.action(description="Recompute selected periods")
+    def recompute_selected_periods(self, request, queryset):
+        from .apex_services import compute_hall_of_fame
+
+        periods = list(
+            queryset.values_list("period_type", "period_key")
+            .distinct()
+            .order_by("period_type", "period_key")
+        )
+        for period_type, period_key in periods:
+            try:
+                written = compute_hall_of_fame(period_type, period_key, force=True)
+            except ValueError as exc:
+                self.message_user(
+                    request,
+                    f"{period_type} {period_key}: {exc}",
+                    level=messages.ERROR,
+                )
+            else:
+                self.message_user(
+                    request,
+                    f"Recomputed {period_type} {period_key}: wrote {written} entries.",
+                    level=messages.SUCCESS,
+                )
+
+    def recompute_period_view(self, request):
+        from .apex_services import compute_hall_of_fame
+
+        if not self.has_change_permission(request):
+            raise PermissionDenied
+
+        if request.method == "POST":
+            form = HallOfFameRecomputeForm(request.POST)
+            if form.is_valid():
+                period_type = form.cleaned_data["period_type"]
+                period_key = form.cleaned_data["period_key"]
+                allow_open = form.cleaned_data["allow_open"]
+                try:
+                    written = compute_hall_of_fame(
+                        period_type,
+                        period_key,
+                        force=True,
+                        allow_open=allow_open,
+                    )
+                except ValueError as exc:
+                    self.message_user(request, str(exc), level=messages.ERROR)
+                else:
+                    self.message_user(
+                        request,
+                        f"Recomputed {period_type} {period_key}: wrote {written} entries.",
+                        level=messages.SUCCESS,
+                    )
+                    changelist_url = reverse("admin:posts_halloffameentry_changelist")
+                    query = urlencode({"period_type__exact": period_type, "q": period_key})
+                    return HttpResponseRedirect(f"{changelist_url}?{query}")
+        else:
+            form = HallOfFameRecomputeForm()
+
+        context = {
+            **self.admin_site.each_context(request),
+            "title": "Recompute Hall of Fame Period",
+            "form": form,
+            "opts": self.model._meta,
+        }
+        return TemplateResponse(
+            request,
+            "admin/posts/hall_of_fame_recompute.html",
+            context,
+        )
 
 
 @admin.register(ApexSpotlight)

@@ -4,6 +4,7 @@ import hashlib
 from pathlib import Path
 
 import environ
+from celery.schedules import crontab
 from corsheaders.defaults import default_headers
 
 BASE_DIR = Path(__file__).resolve().parent.parent.parent
@@ -191,6 +192,22 @@ CELERY_BEAT_SCHEDULE = {
     "flush-post-views": {
         "task": "apps.posts.tasks.flush_post_views_task",
         "schedule": 30,
+    },
+    # The Apex: Hall of Fame periodic snapshots (UTC).
+    "apex-hof-weekly": {
+        "task": "apps.posts.tasks.compute_hall_of_fame_task",
+        "args": ("weekly",),
+        "schedule": crontab(minute=15, hour=0, day_of_week="mon"),
+    },
+    "apex-hof-monthly": {
+        "task": "apps.posts.tasks.compute_hall_of_fame_task",
+        "args": ("monthly",),
+        "schedule": crontab(minute=20, hour=0, day_of_month="1"),
+    },
+    "apex-hof-yearly": {
+        "task": "apps.posts.tasks.compute_hall_of_fame_task",
+        "args": ("yearly",),
+        "schedule": crontab(minute=30, hour=0, day_of_month="1", month_of_year="1"),
     },
 }
 

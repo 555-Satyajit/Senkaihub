@@ -276,3 +276,40 @@ cd frontend; pnpm test -- --run
   ```
 - **Caching:** Stored in Valkey under key `flags:all` (TTL `300` seconds). Automatically invalidated on `FeatureFlag` save/delete or Django Admin bulk actions.
 - **Hierarchy:** If a parent flag (e.g. `clans`) is disabled, all child flags (`clans.*`) evaluate to `false`.
+
+
+## Step 14: The Apex — Hall of Fame
+- **Overview:** At each UTC period boundary (`weekly`, `monthly`, `yearly`), SenkaiHub snapshots the top 10 qualifying posts into permanent `HallOfFameEntry` rows — one set overall (`scope="all"`) and one set per active, gallery-eligible `PostCategory` (`scope=<slug>`). Public read endpoints follow in issue #28.
+- **Periods & Keys (UTC):**
+  - `weekly`: `YYYY-WNN` (ISO week, Monday `00:00 UTC` to next Monday `00:00 UTC`)
+  - `monthly`: `YYYY-MM` (1st of month `00:00 UTC` to 1st of next month `00:00 UTC`)
+  - `yearly`: `YYYY` (Jan 1 `00:00 UTC` to next Jan 1 `00:00 UTC`)
+  - Half-open interval `[start, end)` from `apps.posts.periods.period_bounds()`.
+- **Scoring & Tie-Breaks:**
+  - `S_period`: distinct `SoulShard.user_id` on the post with `created_at ∈ [start, end)` and `user_id != post.author_id`.
+  - `C_period`: `PostComment` rows on the post with `created_at ∈ [start, end)`, `is_deleted=False`, and `author_id != post.author_id`.
+  - `score = 3 * S_period + 2 * C_period` (views are not used).
+  - Tie-breaks in order: higher `S_period`, earlier `post.created_at`, lower `post.id`.
+- **Eligibility Gates:**
+  - `S_period >= APEX_HOF_MIN_UNIQUE_SHARDERS` (default `5`).
+  - Author passes `eligible_author_q(now)` (`date_joined <= now - APEX_MIN_ACCOUNT_AGE_DAYS`, `shards_earned >= APEX_MIN_SHARDS_EARNED`, `is_private=False`, `is_active=True`).
+  - Post's category has `is_active=True`. `scope="all"` includes non-gallery categories and clan posts (`clan_name`); category scopes include only active, gallery-eligible categories.
+  - Quiet periods write fewer than 10 rows (or 0) without lowering thresholds.
+- **Celery Beat Schedule (`CELERY_BEAT_SCHEDULE` in `config/settings/base.py`):**
+  - `apex-hof-weekly`: `apps.posts.tasks.compute_hall_of_fame_task("weekly")` — Mondays `00:15 UTC`
+  - `apex-hof-monthly`: `apps.posts.tasks.compute_hall_of_fame_task("monthly")` — 1st of month `00:20 UTC`
+  - `apex-hof-yearly`: `apps.posts.tasks.compute_hall_of_fame_task("yearly")` — Jan 1 `00:30 UTC`
+- **Idempotency & `force`:**
+  - Computing an open period (`end > now`) raises `ValueError` unless `allow_open=True`.
+  - Per scope (inside `transaction.atomic()` with `select_for_update()`), running with `force=False` skips scopes that already have rows.
+  - Running with `force=True` deletes `is_manual=False` rows, preserves `is_manual=True` rows in their exact ranks, skips posts already in manual rows, and fills remaining ranks `1..10` ascending.
+- **Management Command:**
+  - `python manage.py compute_hall_of_fame --period-type {weekly,monthly,yearly} [--period-key <key>] [--force] [--allow-open]`
+  - Defaults `--period-key` to `latest_closed_period_key(period_type, now)` and prints rows written per scope.
+- **Cache Invalidation (post-commit):**
+  - `invalidate_hof_cache(period_type, period_key, scopes, author_ids)` deletes `apex:hof:{type}:{key}:{scope}`, `apex:hof:periods:{type}:{scope}`, and `profile:{username}` for every affected author after commit (logging errors safely without crashing).
+- **Admin Override (`HallOfFameEntryAdmin`):**
+  - **Permissions:** Standard Django model permissions (`posts.*_halloffameentry`); staff without `change_halloffameentry` receive `403` on the recompute view.
+  - **Manual curation:** Admins can add/edit `period_type`, `period_key`, `scope`, `rank`, and `post` (validated against period key format, `"all"` or existing category slug, rank `1..10`, and both slot/post uniqueness constraints as form errors). Saving automatically sets `is_manual=True`, `curated_by`, `author`, `snapshot`, `shards`, `comments`, and `score`, and invalidates affected caches on commit. Deleting entries (`delete_model` / `delete_queryset`) also invalidates affected caches on commit.
+  - **Recompute action & view:** Changelist action *"Recompute selected periods"* and custom view `/admin/posts/halloffameentry/hall-of-fame/recompute/` (with optional `allow_open`) run `compute_hall_of_fame(..., force=True)`, keeping `is_manual=True` entries pinned in their ranks while refilling all remaining slots.
+
