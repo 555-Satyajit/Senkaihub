@@ -11,12 +11,13 @@ export interface ApiFeedPost {
   };
   title: string;
   caption: string;
-  category: { id: number; name: string; slug: string };
+  category: { id: number; name: string; slug: string; is_gallery_eligible?: boolean };
   clan_name: string;
   image_url: string;
   thumbnail_url?: string;
   blur_data_url?: string;
   is_spoiler: boolean;
+  include_in_gallery?: boolean;
   spoiler_threshold: string;
   poll_duration: string;
   poll_options: { id: number; text: string; votes_count: number; order: number }[];

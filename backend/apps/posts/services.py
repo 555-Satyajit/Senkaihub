@@ -58,6 +58,16 @@ def _is_own_post_media(url: str, author) -> bool:
     return key is not None and key.startswith(f"posts/{author.id}/")
 
 
+def _validate_gallery_opt_in(category: PostCategory, image_url: str) -> None:
+    """Ensure a post opting into the Apex Art Gallery has an active eligible category and image."""
+    if not category.is_active or not category.is_gallery_eligible or not image_url:
+        raise RuleViolation(
+            "gallery_not_eligible",
+            "Only image posts in Apex Gallery categories can enter the gallery.",
+            status=422,
+        )
+
+
 def create_post(author, data: PostCreateIn) -> Post:
     """Validate and atomically create a Post (and optional PollOptions)."""
     title = data.title.strip()
@@ -98,6 +108,9 @@ def create_post(author, data: PostCreateIn) -> Post:
     if category is None:
         raise HttpError(400, "Invalid or inactive post category.")
 
+    if data.include_in_gallery:
+        _validate_gallery_opt_in(category, image_url)
+
     spoiler_threshold = ""
     if data.is_spoiler:
         spoiler_threshold = data.spoiler_threshold.strip()
@@ -118,6 +131,7 @@ def create_post(author, data: PostCreateIn) -> Post:
             thumbnail_url=thumbnail_url,
             blur_data_url=blur_data_url,
             is_spoiler=data.is_spoiler,
+            include_in_gallery=data.include_in_gallery,
             spoiler_threshold=spoiler_threshold,
             poll_duration=poll_duration,
         )
@@ -497,8 +511,8 @@ def record_post_view(user, public_id: UUID, ip_address: str = "") -> None:
 
 
 def update_post(user, public_id: UUID, data: PostUpdateIn) -> Post:
-    """Edit a post's title, caption, or spoiler flag (author-only)."""
-    post = Post.objects.filter(public_id=public_id, author=user).first()
+    """Edit a post's title, caption, spoiler flag, or gallery opt-in (author-only)."""
+    post = Post.objects.select_related("category").filter(public_id=public_id, author=user).first()
     if post is None:
         raise HttpError(404, "Post not found.")
 
@@ -520,6 +534,12 @@ def update_post(user, public_id: UUID, data: PostUpdateIn) -> Post:
     if data.is_spoiler is not None:
         post.is_spoiler = data.is_spoiler
         update_fields.append("is_spoiler")
+
+    if data.include_in_gallery is not None:
+        if data.include_in_gallery:
+            _validate_gallery_opt_in(post.category, post.image_url)
+        post.include_in_gallery = data.include_in_gallery
+        update_fields.append("include_in_gallery")
 
     if update_fields:
         update_fields.append("updated_at")

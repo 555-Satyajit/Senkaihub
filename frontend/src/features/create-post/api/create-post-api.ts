@@ -4,6 +4,7 @@ export interface ApiPostCategory {
   id: number;
   name: string;
   slug: string;
+  is_gallery_eligible?: boolean;
 }
 
 export interface CreatePostPayload {
@@ -15,6 +16,7 @@ export interface CreatePostPayload {
   thumbnail_url?: string | null;
   blur_data_url?: string;
   is_spoiler: boolean;
+  include_in_gallery?: boolean;
   spoiler_threshold: string;
   poll_options?: string[];
   poll_duration?: string;
@@ -28,6 +30,7 @@ export interface CreatePostResponse {
   clan_name: string;
   image_url: string;
   is_spoiler: boolean;
+  include_in_gallery?: boolean;
   spoiler_threshold: string;
   poll_duration: string;
   poll_options: { id: number; text: string; order: number }[];
