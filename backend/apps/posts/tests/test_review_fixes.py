@@ -14,6 +14,7 @@ from apps.posts import services
 from apps.posts.models import PollOption, PollVote, Post, PostCategory, PostComment
 from apps.posts.schemas import PostCreateIn
 from apps.users.models import Follow
+from common.errors import RuleViolation
 
 User = get_user_model()
 MEDIA = "https://media.example.com"
@@ -89,12 +90,14 @@ def test_create_post_accepts_own_upload(users, category):
         "javascript:alert(1)",
         "data:image/png;base64,AAAA",  # only the WebP placeholder we generate is allowed
         "data:image/webp;base64," + "A" * 5000,
+        "data:image/webp;base64,!!!!",  # not base64
+        "data:image/webp;base64,iVBORw0KGgo=",  # base64, but PNG bytes
     ],
 )
 def test_create_post_rejects_bad_blur_placeholder(users, category, blur):
-    with pytest.raises(HttpError) as exc:
+    with pytest.raises(RuleViolation) as exc:
         services.create_post(users[0], _payload(category, blur_data_url=blur))
-    assert exc.value.status_code == 400
+    assert (exc.value.status, exc.value.code) == (400, "invalid_blur_placeholder")
 
 
 # --- B11: idempotent post creation ----------------------------------------------------

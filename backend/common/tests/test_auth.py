@@ -21,7 +21,6 @@ WRITE_ENDPOINTS = [
     ("delete", f"/api/posts/{POST_ID}"),
     ("post", "/api/media/banner-uploads"),
     ("post", f"/api/media/banner-uploads/{UPLOAD_ID}/confirm"),
-    ("get", f"/api/media/banner-uploads/{UPLOAD_ID}"),
     ("post", "/api/media/post-image"),
     ("patch", "/api/users/me/profile"),
     ("post", "/api/users/someone/follow"),
@@ -46,6 +45,13 @@ def test_write_endpoints_require_onboarding(client, method, path):
 @pytest.mark.parametrize(("method", "path"), WRITE_ENDPOINTS)
 def test_write_endpoints_still_require_login(client, method, path):
     assert _call(client, method, path).status_code == 401
+
+
+@pytest.mark.django_db
+def test_get_endpoints_do_not_require_onboarding(client):
+    client.force_login(UserFactory(onboarded_at=None))
+    assert client.get(f"/api/media/banner-uploads/{UPLOAD_ID}").status_code == 404  # not 403
+    assert client.get("/api/users/me").status_code == 200
 
 
 @pytest.mark.django_db

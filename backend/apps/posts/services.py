@@ -1,3 +1,5 @@
+import base64
+import binascii
 import hashlib
 from datetime import timedelta
 from uuid import UUID
@@ -11,6 +13,7 @@ from django.utils import timezone
 from ninja.errors import HttpError
 
 from apps.media import storage
+from common.errors import RuleViolation
 from common.ip_hash import hash_ip
 
 from . import shard_store
@@ -33,6 +36,17 @@ BLUR_DATA_URL_PREFIX = "data:image/webp;base64,"
 MAX_BLUR_DATA_URL_LENGTH = 4096
 POST_IDEMPOTENCY_TTL = 24 * 60 * 60  # seconds a replayed Idempotency-Key returns the same post
 POST_IDEMPOTENCY_LOCK_TTL = 30
+
+
+def _is_webp_data_url(value: str) -> bool:
+    """True if value is a short data URL whose base64 payload decodes to a WebP file."""
+    if not value.startswith(BLUR_DATA_URL_PREFIX) or len(value) > MAX_BLUR_DATA_URL_LENGTH:
+        return False
+    try:
+        payload = base64.b64decode(value.removeprefix(BLUR_DATA_URL_PREFIX), validate=True)
+    except binascii.Error:
+        return False
+    return payload[:4] == b"RIFF" and payload[8:12] == b"WEBP"
 
 
 def _is_own_post_media(url: str, author) -> bool:
@@ -60,11 +74,8 @@ def create_post(author, data: PostCreateIn) -> Post:
     if thumbnail_url and not _is_own_post_media(thumbnail_url, author):
         raise HttpError(400, "Thumbnail URL must be one of your uploads in the media bucket.")
     blur_data_url = (data.blur_data_url or "").strip()
-    if blur_data_url and (
-        not blur_data_url.startswith(BLUR_DATA_URL_PREFIX)
-        or len(blur_data_url) > MAX_BLUR_DATA_URL_LENGTH
-    ):
-        raise HttpError(400, "Invalid blur placeholder.")
+    if blur_data_url and not _is_webp_data_url(blur_data_url):
+        raise RuleViolation("invalid_blur_placeholder", "Invalid blur placeholder.")
 
     cleaned_poll_options: list[str] = []
     if data.poll_options is not None:

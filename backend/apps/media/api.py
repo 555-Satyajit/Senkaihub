@@ -1,6 +1,7 @@
 from uuid import UUID
 
 from ninja import File, Router, Schema, Status, UploadedFile
+from ninja.security import django_auth
 
 from apps.media import services
 from apps.media.models import MediaUpload
@@ -66,8 +67,11 @@ def upload_post_image(request, file: File[UploadedFile]):
     return Status(201, services.store_post_image(request.auth, data))
 
 
+# Read-only, so it keeps plain session auth; every write route needs onboarding.
 @router.get(
-    "/banner-uploads/{upload_id}", response={200: UploadStatusOut, 401: ErrorOut, 404: ErrorOut}
+    "/banner-uploads/{upload_id}",
+    response={200: UploadStatusOut, 401: ErrorOut, 404: ErrorOut},
+    auth=django_auth,
 )
 def banner_upload_status(request, upload_id: UUID):
     return _status_out(services.upload_status(request.auth, upload_id))

@@ -1,3 +1,4 @@
+import base64
 import json
 
 import pytest
@@ -5,10 +6,14 @@ from django.contrib.auth import get_user_model
 from django.test import Client
 from django.utils import timezone
 
+from apps.media.tests.images import image_bytes
 from apps.posts.models import Post, PostCategory
 
 User = get_user_model()
 MEDIA = "https://media.test"
+TINY_WEBP_DATA_URL = "data:image/webp;base64," + base64.b64encode(
+    image_bytes(size=(16, 16), fmt="WEBP")
+).decode("ascii")
 
 
 @pytest.fixture
@@ -147,7 +152,7 @@ def test_create_post_with_own_uploaded_image(two_artists, category):
         category,
         image_url=f"{MEDIA}/posts/{a.id}/abc.webp",
         thumbnail_url=f"{MEDIA}/posts/{a.id}/abc_thumb.webp",
-        blur_data_url="data:image/webp;base64,UklGRg==",
+        blur_data_url=TINY_WEBP_DATA_URL,
     )
     assert res.status_code == 201
 
@@ -173,9 +178,11 @@ def test_create_post_rejects_another_users_image(two_artists, category, field):
         "https://evil.test/x.webp",
         "data:image/png;base64,iVBORw0KGgo=",
         "data:image/webp;base64," + "A" * 4097,
+        "data:image/webp;base64,!!!!",
     ],
 )
 def test_create_post_rejects_bad_blur_data_url(authed_client, category, blur):
     client, _ = authed_client
     res = _create(client, category, caption="Hi", blur_data_url=blur)
     assert res.status_code == 400
+    assert res.json()["code"] == "invalid_blur_placeholder"
