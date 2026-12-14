@@ -12,6 +12,13 @@ from apps.posts.models import Post, PostCategory
 User = get_user_model()
 
 
+@pytest.fixture(autouse=True)
+def _apex_default_settings(settings):
+    """Pin default Apex thresholds so local .env overrides cannot break baseline tests."""
+    settings.APEX_MIN_ACCOUNT_AGE_DAYS = 7
+    settings.APEX_MIN_SHARDS_EARNED = 10
+
+
 def _make_user(
     username: str,
     *,

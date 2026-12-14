@@ -1,3 +1,4 @@
+import logging
 import re
 
 from django.core.cache import cache
@@ -11,6 +12,8 @@ from apps.users import selectors
 from apps.users.models import Follow, User
 from common.blocklist import contains_blocked_term
 from common.errors import RuleViolation
+
+logger = logging.getLogger(__name__)
 
 TERMS_VERSION = "2026-12-04"
 USERNAME_RE = re.compile(r"^[A-Za-z0-9_]{3,24}$")
@@ -164,25 +167,40 @@ def unfollow(follower: User, username: str) -> None:
     Follow.objects.filter(follower=follower, following=target).delete()
 
 
+def _invalidate_profile_cache(cache_key: str) -> None:
+    try:
+        cache.delete(cache_key)
+    except Exception:
+        logger.exception("Failed to invalidate profile cache key %s", cache_key)
+
+
 def recompute_shards_earned(user_id: int) -> int:
     """Recompute and persist non-self Soul Shards earned by a user, invalidating profile cache."""
     from apps.posts.models import CommentSoulShard, Post
 
-    username = User.objects.filter(pk=user_id).values_list("username", flat=True).first()
-    if username is None:
-        return 0
+    with transaction.atomic():
+        username = (
+            User.objects.select_for_update()
+            .filter(pk=user_id)
+            .values_list("username", flat=True)
+            .first()
+        )
+        if username is None:
+            return 0
 
-    post_total = (
-        Post.objects.filter(author_id=user_id).aggregate(total=Sum("apex_shards_count"))["total"]
-        or 0
-    )
-    comment_total = (
-        CommentSoulShard.objects.filter(comment__author_id=user_id, comment__is_deleted=False)
-        .exclude(user_id=user_id)
-        .count()
-    )
-    value = post_total + comment_total
-    User.objects.filter(pk=user_id).update(shards_earned=value)
-    cache_key = selectors.profile_cache_key(username)
-    transaction.on_commit(lambda: cache.delete(cache_key))
+        post_total = (
+            Post.objects.filter(author_id=user_id).aggregate(total=Sum("apex_shards_count"))[
+                "total"
+            ]
+            or 0
+        )
+        comment_total = (
+            CommentSoulShard.objects.filter(comment__author_id=user_id, comment__is_deleted=False)
+            .exclude(user_id=user_id)
+            .count()
+        )
+        value = post_total + comment_total
+        User.objects.filter(pk=user_id).update(shards_earned=value)
+        cache_key = selectors.profile_cache_key(username)
+        transaction.on_commit(lambda: _invalidate_profile_cache(cache_key))
     return value

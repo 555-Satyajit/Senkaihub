@@ -80,24 +80,25 @@ def _sync_shards(
 
 
 def _flush_shards(r, dirty_key, key_for, **model_args) -> int:
-    failed = []
+    failed: list[str] = []
     flushed = 0
-    dirty_authors: set[int] = set()
+    dirty_authors: dict[int, list[str]] = {}
     for obj_id in _drain(r, dirty_key):
         ok, author_id = _sync_shards(r, obj_id=obj_id, users_key=key_for(obj_id), **model_args)
         if ok:
             flushed += 1
             if author_id is not None:
-                dirty_authors.add(author_id)
+                dirty_authors.setdefault(author_id, []).append(str(obj_id))
         else:
             failed.append(str(obj_id))
-    if failed:
-        r.sadd(dirty_key, *failed)  # after draining, so this run doesn't pick them up again
-    for author_id in dirty_authors:
+    for author_id in sorted(dirty_authors):
         try:
             recompute_shards_earned(author_id)
         except Exception:
             logger.exception("Failed to recompute shards_earned for user %s", author_id)
+            failed.extend(dirty_authors[author_id])
+    if failed:
+        r.sadd(dirty_key, *failed)  # after draining, so this run doesn't pick them up again
     return flushed
 
 

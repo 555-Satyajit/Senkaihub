@@ -1,5 +1,7 @@
 """Tests for User.shards_earned maintenance (non-self Soul Shards only)."""
 
+import uuid
+
 import pytest
 from django.contrib.auth import get_user_model
 from django.core.cache import cache
@@ -8,6 +10,7 @@ from django.db.migrations.loader import MigrationLoader
 from django.test import Client, override_settings
 
 from apps.posts import shard_store
+from apps.posts import tasks as post_tasks
 from apps.posts.models import Post, PostCategory, PostComment
 from apps.posts.services import (
     delete_post,
@@ -20,6 +23,7 @@ from apps.posts.tasks import flush_comment_soul_shards_task, flush_soul_shards_t
 from apps.posts.tests.fake_valkey import FakeValkey
 from apps.users import selectors
 from apps.users.services import recompute_shards_earned
+from common.errors import RuleViolation
 
 User = get_user_model()
 
@@ -169,6 +173,83 @@ def test_profile_endpoint_returns_maintained_value_and_invalidates_cache(
 
 def test_recompute_shards_earned_for_unknown_user_returns_zero(db):
     assert recompute_shards_earned(999_999_999) == 0
+
+
+def test_delete_post_rejects_non_owner_and_unknown_without_changing_totals(
+    monkeypatch, users, category
+):
+    monkeypatch.setattr(shard_store, "get_client", lambda: None)
+    author, other, commenter, _, _ = users
+    post = Post.objects.create(author=author, category=category, title="Owned Post")
+    comment = PostComment.objects.create(post=post, author=commenter, content="Great post")
+    toggle_soul_shard(other, post.public_id)
+    toggle_comment_soul_shard(author, comment.id)
+
+    author.refresh_from_db()
+    commenter.refresh_from_db()
+    assert author.shards_earned == 1
+    assert commenter.shards_earned == 1
+
+    with pytest.raises(RuleViolation) as exc_non_owner:
+        delete_post(other, post.public_id)
+    assert exc_non_owner.value.status == 404
+
+    with pytest.raises(RuleViolation) as exc_unknown:
+        delete_post(author, uuid.uuid4())
+    assert exc_unknown.value.status == 404
+
+    assert Post.objects.filter(pk=post.pk).exists()
+    assert PostComment.objects.filter(pk=comment.pk, is_deleted=False).exists()
+    author.refresh_from_db()
+    commenter.refresh_from_db()
+    assert author.shards_earned == 1
+    assert commenter.shards_earned == 1
+
+
+def test_flush_requeues_post_ids_when_author_recompute_fails(monkeypatch, users, category):
+    fake = FakeValkey()
+    monkeypatch.setattr(shard_store, "get_client", lambda: fake)
+    author1, author2, sharder, _, _ = users
+    post1 = Post.objects.create(author=author1, category=category, title="Fail Author Post")
+    post2 = Post.objects.create(author=author2, category=category, title="Ok Author Post")
+
+    toggle_soul_shard(sharder, post1.public_id)
+    toggle_soul_shard(sharder, post2.public_id)
+
+    real_recompute = recompute_shards_earned
+
+    def flaky_recompute(uid: int) -> int:
+        if uid == author1.id:
+            raise RuntimeError("transient db error")
+        return real_recompute(uid)
+
+    monkeypatch.setattr(post_tasks, "recompute_shards_earned", flaky_recompute)
+    assert flush_soul_shards_task() == 2
+
+    # author2 succeeded while author1's post was re-queued for retry.
+    author2.refresh_from_db()
+    assert author2.shards_earned == 1
+    queued = shard_store.members(fake, shard_store.DIRTY_POSTS)
+    assert post1.id in queued
+    assert post2.id not in queued
+
+
+def test_cache_invalidation_error_after_commit_is_swallowed(
+    monkeypatch, users, category, django_capture_on_commit_callbacks
+):
+    monkeypatch.setattr(shard_store, "get_client", lambda: None)
+    author, sharder, _, _, _ = users
+    post = Post.objects.create(author=author, category=category, title="Cache Fail Post")
+
+    def boom(_key: str) -> None:
+        raise RuntimeError("valkey down")
+
+    monkeypatch.setattr(cache, "delete", boom)
+    with django_capture_on_commit_callbacks(execute=True):
+        toggle_soul_shard(sharder, post.public_id)
+
+    author.refresh_from_db()
+    assert author.shards_earned == 1
 
 
 @pytest.mark.django_db(transaction=True)

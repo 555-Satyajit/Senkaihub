@@ -551,19 +551,20 @@ def delete_post(user, public_id: UUID) -> None:
     """Delete a post owned by the authenticated user."""
     with transaction.atomic():
         post_id = (
-            Post.objects.filter(public_id=public_id, author=user)
+            Post.objects.select_for_update()
+            .filter(public_id=public_id, author=user)
             .values_list("id", flat=True)
             .first()
         )
         if post_id is None:
-            raise HttpError(404, "Post not found.")
+            raise RuleViolation("not_found", "Post not found.", status=404)
         affected_authors = {user.id} | set(
             PostComment.objects.filter(post_id=post_id, is_deleted=False).values_list(
                 "author_id", flat=True
             )
         )
         Post.objects.filter(pk=post_id).delete()
-        for author_id in affected_authors:
+        for author_id in sorted(affected_authors):
             recompute_shards_earned(author_id)
 
 
@@ -590,7 +591,7 @@ def moderator_soft_delete_comments(comment_ids) -> int:
             Post.objects.filter(pk=post_id).update(
                 comments_count=Greatest(F("comments_count") - removed, 0)
             )
-        for author_id in affected_authors:
+        for author_id in sorted(affected_authors):
             recompute_shards_earned(author_id)
     for post_id in per_post:
         _bump_post_comments_cache_version(post_id)
