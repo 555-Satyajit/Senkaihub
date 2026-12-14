@@ -1,10 +1,10 @@
 """Tests for Post.apex_shards_count (non-self Soul Shards counter)."""
 
-import importlib
-
 import pytest
-from django.apps import apps
 from django.contrib.auth import get_user_model
+from django.db import connection
+from django.db.migrations.loader import MigrationLoader
+from django.test import override_settings
 
 from apps.posts import shard_store
 from apps.posts.admin import PostAdmin
@@ -85,6 +85,23 @@ def test_sync_unshard_never_decrements_apex_shards_below_zero(monkeypatch, users
     assert post.apex_shards_count == 0
 
 
+def test_sync_concurrent_unshard_does_not_double_decrement(monkeypatch, users, post):
+    monkeypatch.setattr(shard_store, "get_client", lambda: None)
+    alice = users[1]
+
+    SoulShard.objects.create(post=post, user=alice)
+    Post.objects.filter(pk=post.pk).update(likes_count=2, apex_shards_count=2)
+
+    # Simulate a concurrent request that already deleted the row before this delete() runs.
+    monkeypatch.setattr(SoulShard, "delete", lambda self, *args, **kwargs: (0, {}))
+
+    res = toggle_soul_shard(alice, post.public_id)
+    assert res == {"sharded": False, "likes_count": 2}
+    post.refresh_from_db()
+    assert post.likes_count == 2
+    assert post.apex_shards_count == 2
+
+
 def test_flush_task_sets_apex_shards_count_excluding_author(monkeypatch, users, post):
     fake = FakeValkey()
     monkeypatch.setattr(shard_store, "get_client", lambda: fake)
@@ -120,28 +137,42 @@ def test_flush_task_skips_deleted_post_and_clears_key(monkeypatch, users, post):
     assert not fake.exists(shard_store.post_key(post_id))
 
 
-def test_backfill_migration_counts_only_non_self_shards(users, post):
-    author, alice, bob = users
-    other_post = Post.objects.create(
-        author=alice,
-        category=post.category,
-        title="Self-only Post",
-        apex_shards_count=5,  # stale value should be reset to 0
-    )
+@pytest.mark.django_db(transaction=True)
+def test_backfill_migration_counts_only_non_self_shards():
+    with override_settings(MIGRATION_MODULES={}):
+        loader = MigrationLoader(connection)
+        targets = [node for node in loader.graph.leaf_nodes() if node[0] != "posts"] + [
+            ("posts", "0007_post_apex_shards_count")
+        ]
+        from_state = loader.project_state(targets)
+        migration = loader.get_migration("posts", "0008_backfill_apex_shards_count")
 
-    SoulShard.objects.create(post=post, user=author)
-    SoulShard.objects.create(post=post, user=alice)
-    SoulShard.objects.create(post=post, user=bob)
-    SoulShard.objects.create(post=other_post, user=alice)
-    Post.objects.filter(pk=post.pk).update(apex_shards_count=0)
+        HistUser = from_state.apps.get_model("users", "User")
+        HistCategory = from_state.apps.get_model("posts", "PostCategory")
+        HistPost = from_state.apps.get_model("posts", "Post")
+        HistSoulShard = from_state.apps.get_model("posts", "SoulShard")
 
-    migration_mod = importlib.import_module("apps.posts.migrations.0007_post_apex_shards_count")
-    migration_mod.backfill_apex_shards_count(apps, None)
+        author = HistUser.objects.create(username="mig_author", email="mig_a@example.com")
+        alice = HistUser.objects.create(username="mig_alice", email="mig_b@example.com")
+        bob = HistUser.objects.create(username="mig_bob", email="mig_c@example.com")
+        category = HistCategory.objects.create(name="Mig Art", slug="mig-art")
 
-    post.refresh_from_db()
-    other_post.refresh_from_db()
-    assert post.apex_shards_count == 2
-    assert other_post.apex_shards_count == 0
+        post = HistPost.objects.create(author=author, category=category, title="Backfill Post")
+        self_only_post = HistPost.objects.create(
+            author=alice, category=category, title="Self-only Post"
+        )
+
+        HistSoulShard.objects.create(post=post, user=author)
+        HistSoulShard.objects.create(post=post, user=alice)
+        HistSoulShard.objects.create(post=post, user=bob)
+        HistSoulShard.objects.create(post=self_only_post, user=alice)
+
+        with connection.schema_editor() as schema_editor:
+            to_state = migration.apply(from_state.clone(), schema_editor)
+
+        NewPost = to_state.apps.get_model("posts", "Post")
+        assert NewPost.objects.get(pk=post.pk).apex_shards_count == 2
+        assert NewPost.objects.get(pk=self_only_post.pk).apex_shards_count == 0
 
 
 def test_post_admin_exposes_apex_shards_count():

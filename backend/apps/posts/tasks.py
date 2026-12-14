@@ -44,20 +44,12 @@ def _sync_shards(
     """
     try:
         with transaction.atomic():
-            if non_self_count_field is not None:
-                author_id = (
-                    parent_model.objects.filter(pk=obj_id)
-                    .values_list("author_id", flat=True)
-                    .first()
-                )
-                if author_id is None:
-                    r.delete(users_key)  # deleted since it was sharded; nothing to persist
-                    return True
-            else:
-                author_id = None
-                if not parent_model.objects.filter(pk=obj_id).exists():
-                    r.delete(users_key)  # deleted since it was sharded; nothing to persist
-                    return True
+            author_id = (
+                parent_model.objects.filter(pk=obj_id).values_list("author_id", flat=True).first()
+            )
+            if author_id is None:
+                r.delete(users_key)  # deleted since it was sharded; nothing to persist
+                return True
             user_ids = shard_store.members(r, users_key)
             # Users who deleted their account since sharding would fail the foreign key.
             user_ids = set(
