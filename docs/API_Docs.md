@@ -201,11 +201,11 @@ cd frontend; pnpm test -- --run
 * **Endpoints:**
   * Categories: `GET /api/posts/categories`
   * Upload post image: `POST /api/media/post-image` (`multipart/form-data` with `file`; session + CSRF)
-  * Create post: `POST /api/posts/` with `{ "title", "caption", "category_slug", "clan_name", "image_url", "thumbnail_url", "blur_data_url", "is_spoiler", "spoiler_threshold", "poll_options", "poll_duration" }` (optional `Idempotency-Key` header)
+  * Create post: `POST /api/posts/` with `{ "title", "caption", "category_slug", "clan_name", "image_url", "thumbnail_url", "blur_data_url", "is_spoiler", "include_in_gallery", "spoiler_threshold", "poll_options", "poll_duration" }` (optional `Idempotency-Key` header)
 * **Status Codes:**
-  * Categories: `200 OK` (returns `list[PostCategoryOut]`)
+  * Categories: `200 OK` (returns `list[PostCategoryOut]`, including `is_gallery_eligible`: whether posts in this category may opt into the Apex Art Gallery)
   * Upload post image: `201 Created` (`{ "url": "<R2_PUBLIC_BASE_URL>/posts/<user_id>/<hex>.webp", "thumbnail_url": "<R2_PUBLIC_BASE_URL>/posts/<user_id>/<hex>_thumb.webp", "blur_data_url": "data:image/webp;base64,..." }`), `400` (`file_too_large` empty/>10 MB, `invalid_image` not a JPEG/PNG/WebP, `image_too_large` >48 MP, same limit as banners), `401`, `403` (`onboarding_required`), `429` (`too_many_uploads`, >30 images per user per hour)
-  * Create post: `201 Created` (returns `PostOut` with `public_id` `uuid.uuid4`, `poll_options`, `created_at`), `400` (invalid/inactive category; an `image_url` or `thumbnail_url` that is not one of the author's own `posts/<user_id>/` uploads; or `invalid_blur_placeholder`: a `blur_data_url` that is not `""` or a `data:image/webp;base64,` URL of at most 4096 characters whose payload is valid base64 WebP), `401`, `403` (missing/invalid CSRF, or `onboarding_required`), `409` (a request with the same `Idempotency-Key` is still in progress), `422` (empty title, >2000 char caption, missing `spoiler_threshold` when `is_spoiler=true`, or invalid poll options)
+  * Create post: `201 Created` (returns `PostOut` with `public_id` `uuid.uuid4`, `include_in_gallery`, `poll_options`, `created_at`), `400` (invalid/inactive category; an `image_url` or `thumbnail_url` that is not one of the author's own `posts/<user_id>/` uploads; or `invalid_blur_placeholder`: a `blur_data_url` that is not `""` or a `data:image/webp;base64,` URL of at most 4096 characters whose payload is valid base64 WebP), `401`, `403` (missing/invalid CSRF, or `onboarding_required`), `409` (a request with the same `Idempotency-Key` is still in progress), `422` (empty title, >2000 char caption, missing `spoiler_threshold` when `is_spoiler=true`, invalid poll options, or `include_in_gallery=true` without an image or in a category with `is_gallery_eligible=false`)
 * **Where it lives:**
   * **Backend:** `backend/apps/posts/` (`models.py` defines `PostCategory`, `Post`, `PollOption`; `admin.py` registers `PostCategory` & `Post` in Unfold; `selectors.py` caches active categories; `services.py` runs `create_post` inside `transaction.atomic()` and `create_post_once` handles `Idempotency-Key`), `backend/apps/media/` (`api.py` `upload_post_image` → `services.store_post_image` → `images.to_post_webps`)
   * **Frontend:** `frontend/src/features/create-post/api/create-post-api.ts` (`fetchPostCategories`, `uploadPostImage`, `createPost`), `frontend/src/features/create-post/containers/CreatePostContainer.tsx`
@@ -233,16 +233,16 @@ cd frontend; pnpm test -- --run
   * Soft-delete comment (tombstone): `DELETE /api/posts/comments/{comment_id}` -> `204 No Content`
   * Toggle comment Soul Shard: `POST /api/posts/comments/{comment_id}/shard` -> `{ "sharded": bool, "likes_count": int }`
   * Record post view (24h deduplicated): `POST /api/posts/{public_id}/view` -> `204 No Content`
-  * Edit post (author-only): `PATCH /api/posts/{public_id}` with `{ "title"?: str, "caption"?: str, "is_spoiler"?: bool }`
+  * Edit post (author-only): `PATCH /api/posts/{public_id}` with `{ "title"?: str, "caption"?: str, "is_spoiler"?: bool, "include_in_gallery"?: bool }`
   * Delete post (author-only): `DELETE /api/posts/{public_id}` -> `204 No Content`
 * **Status Codes:**
-  * Feed: `200 OK` (`{ items, next_cursor }`), `400` (invalid cursor)
-  * Post detail: `200 OK` (`PostDetailOut`), `404` (not found or private-account post viewed by non-follower)
+  * Feed: `200 OK` (`{ items, next_cursor }`; each `FeedPostOut` includes `include_in_gallery` and `category.is_gallery_eligible`), `400` (invalid cursor)
+  * Post detail: `200 OK` (`PostDetailOut`, including `include_in_gallery`), `404` (not found or private-account post viewed by non-follower)
   * All write endpoints below (shard, vote, bookmark, comment create/edit/delete, comment shard, edit/delete post): `403` (`onboarding_required`, see Step 3) for signed-in users who haven't finished onboarding. `GET` endpoints and the view endpoint are unaffected.
   * Shard / bookmark: `200 OK`, `401`, `404` (missing post, or a post/comment on a private account the viewer can't see)
   * Vote: `200 OK`, `401`, `404` (hidden post or option not on this post), `409` (poll closed: `created_at` + `poll_duration` has passed)
   * Comments: `200 OK` list (`400` invalid cursor), `201 Created` add, `401`, `403` edit after the 15-minute edit window, `404` (hidden post, missing parent on this post, or edit/delete of a comment you don't own or that is already deleted), `409` (reply to a deleted comment), `422` (empty or >1000 chars), `429` (>10 comments per 60 s, or the same text on the same post within 60 s)
-  * Edit / delete post: `200 OK` / `204`, `401`, `404` (missing or not the author)
+  * Edit / delete post: `200 OK` / `204`, `401`, `404` (missing or not the author), `422` (invalid title/caption, or `include_in_gallery=true` on a post without an image or in a non-gallery-eligible category; `include_in_gallery=false` is always allowed)
   * View: `204`, `404` (hidden post), `429` (>60 view calls per minute per user or client IP)
 * **Where it lives:**
   * **Backend:** `backend/apps/posts/` (`models.py` adds `SoulShard`, `PollVote`, `PostBookmark`, `PostComment`, `CommentSoulShard`; `selectors.py` handles cursor pagination, zero-N+1 queries, private-account filtering, and overlays live Valkey shard state; `services.py` holds all writes; `shard_store.py` owns the Valkey key layout; `tasks.py` flushes Valkey to PostgreSQL; `api.py` exposes the endpoints)

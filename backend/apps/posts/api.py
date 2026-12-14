@@ -97,6 +97,7 @@ def create_post_endpoint(request: HttpRequest, payload: PostCreateIn):
             "thumbnail_url": post.thumbnail_url,
             "blur_data_url": post.blur_data_url,
             "is_spoiler": post.is_spoiler,
+            "include_in_gallery": post.include_in_gallery,
             "spoiler_threshold": post.spoiler_threshold,
             "poll_duration": post.poll_duration,
             "poll_options": list(post.poll_options.all()),

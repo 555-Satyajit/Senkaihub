@@ -1,6 +1,9 @@
+import uuid
+
 from django.contrib import admin, messages
 from django.core.cache import cache
 from django.core.paginator import Paginator
+from django.db import transaction
 from django.db.models import Count, IntegerField, OuterRef, Q, Subquery, Sum
 from django.db.models.functions import Coalesce
 from django.http import HttpResponseRedirect
@@ -11,10 +14,31 @@ from django.utils.html import format_html_join
 from unfold.admin import ModelAdmin, TabularInline
 
 from . import shard_store
-from .models import CommentSoulShard, PollOption, Post, PostCategory, PostComment, SoulShard
+from .models import (
+    ApexSpotlight,
+    CommentSoulShard,
+    HallOfFameEntry,
+    PollOption,
+    Post,
+    PostCategory,
+    PostComment,
+    SoulShard,
+)
 from .reverse_image import reverse_image_links
 
 CATEGORIES_CACHE_KEY = "posts:active_categories"
+APEX_GALLERY_CACHE_VER_KEY = "apex:gallery:ver"
+
+
+def _bump_apex_gallery_cache_version() -> None:
+    """Write a fresh unique Apex Gallery cache version so cached page-1 responses are bypassed."""
+    cache.set(APEX_GALLERY_CACHE_VER_KEY, uuid.uuid4().hex[:12], timeout=None)
+
+
+def _invalidate_category_and_gallery_caches() -> None:
+    """Invalidate both active categories and Apex Gallery page-1 caches after commit."""
+    cache.delete(CATEGORIES_CACHE_KEY)
+    _bump_apex_gallery_cache_version()
 
 
 def _author_sum(model, author_field: str, value_field: str):
@@ -30,18 +54,23 @@ def _author_sum(model, author_field: str, value_field: str):
 
 @admin.register(PostCategory)
 class PostCategoryAdmin(ModelAdmin):
-    list_display = ("name", "slug", "is_active", "order")
-    list_editable = ("is_active", "order")
+    list_display = ("name", "slug", "is_active", "is_gallery_eligible", "order")
+    list_editable = ("is_active", "is_gallery_eligible", "order")
+    list_filter = ("is_active", "is_gallery_eligible")
     prepopulated_fields = {"slug": ("name",)}
     search_fields = ("name",)
 
     def save_model(self, request, obj, form, change):
         super().save_model(request, obj, form, change)
-        cache.delete(CATEGORIES_CACHE_KEY)
+        transaction.on_commit(_invalidate_category_and_gallery_caches)
 
     def delete_model(self, request, obj):
         super().delete_model(request, obj)
-        cache.delete(CATEGORIES_CACHE_KEY)
+        transaction.on_commit(_invalidate_category_and_gallery_caches)
+
+    def delete_queryset(self, request, queryset):
+        super().delete_queryset(request, queryset)
+        transaction.on_commit(_invalidate_category_and_gallery_caches)
 
 
 class PollOptionInline(TabularInline):
@@ -235,3 +264,59 @@ class CommentSoulShardAdmin(ModelAdmin):
     list_display = ("id", "comment", "user", "created_at")
     search_fields = ("user__username",)
     readonly_fields = ("created_at",)
+
+
+@admin.register(HallOfFameEntry)
+class HallOfFameEntryAdmin(ModelAdmin):
+    list_display = (
+        "period_type",
+        "period_key",
+        "scope",
+        "rank",
+        "snapshot_title",
+        "author",
+        "score",
+        "is_manual",
+        "awarded_at",
+    )
+    list_filter = ("period_type", "scope", "is_manual")
+    search_fields = ("period_key", "author__username", "snapshot__title")
+
+    @admin.display(description="Title")
+    def snapshot_title(self, obj: HallOfFameEntry) -> str:
+        return (obj.snapshot or {}).get("title") or "-"
+
+    def has_add_permission(self, request) -> bool:
+        return False
+
+    def has_change_permission(self, request, obj=None) -> bool:
+        return False
+
+    def has_delete_permission(self, request, obj=None) -> bool:
+        return False
+
+
+@admin.register(ApexSpotlight)
+class ApexSpotlightAdmin(ModelAdmin):
+    list_display = ("week_key", "category", "headline", "is_auto", "created_at")
+    readonly_fields = ("is_auto", "created_at")
+
+    def formfield_for_foreignkey(self, db_field, request, **kwargs):
+        if db_field.name == "category":
+            kwargs["queryset"] = PostCategory.objects.filter(
+                is_gallery_eligible=True, is_active=True
+            )
+        return super().formfield_for_foreignkey(db_field, request, **kwargs)
+
+    def save_model(self, request, obj, form, change):
+        obj.is_auto = False
+        super().save_model(request, obj, form, change)
+        transaction.on_commit(_bump_apex_gallery_cache_version)
+
+    def delete_model(self, request, obj):
+        super().delete_model(request, obj)
+        transaction.on_commit(_bump_apex_gallery_cache_version)
+
+    def delete_queryset(self, request, queryset):
+        super().delete_queryset(request, queryset)
+        transaction.on_commit(_bump_apex_gallery_cache_version)

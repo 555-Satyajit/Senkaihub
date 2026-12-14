@@ -99,3 +99,143 @@ def test_shard_vote_and_comment(cat):
     )
     assert c1.status_code == 201
     assert c1.json()["content"] == "Nice post!"
+
+
+@pytest.mark.django_db
+def test_feed_and_detail_return_include_in_gallery():
+    eligible = PostCategory.objects.create(
+        name="Original Art", slug="original-art", is_active=True, is_gallery_eligible=True
+    )
+    user = User.objects.create_user(
+        username="artist1", email="artist1@example.com", password="pw", onboarded_at=timezone.now()
+    )
+    post = Post.objects.create(
+        author=user,
+        category=eligible,
+        title="Gallery Piece",
+        image_url="https://media.test/posts/1/piece.webp",
+        include_in_gallery=True,
+    )
+
+    client = Client()
+    feed_res = client.get("/api/posts/")
+    assert feed_res.status_code == 200
+    item = feed_res.json()["items"][0]
+    assert item["include_in_gallery"] is True
+    assert item["category"]["is_gallery_eligible"] is True
+
+    detail_res = client.get(f"/api/posts/{post.public_id}")
+    assert detail_res.status_code == 200
+    assert detail_res.json()["include_in_gallery"] is True
+
+
+@pytest.mark.django_db
+def test_patch_post_include_in_gallery_validation_and_toggle(cat):
+    eligible = PostCategory.objects.create(
+        name="Cosplay Gallery", slug="cosplay-gallery", is_active=True, is_gallery_eligible=True
+    )
+    author = User.objects.create_user(
+        username="author_g",
+        email="author_g@example.com",
+        password="pw",
+        onboarded_at=timezone.now(),
+    )
+    other = User.objects.create_user(
+        username="other_g", email="other_g@example.com", password="pw", onboarded_at=timezone.now()
+    )
+    eligible_img_post = Post.objects.create(
+        author=author,
+        category=eligible,
+        title="With Image",
+        image_url="https://media.test/posts/1/ok.webp",
+        include_in_gallery=False,
+    )
+    eligible_text_post = Post.objects.create(
+        author=author,
+        category=eligible,
+        title="No Image",
+        caption="Text only",
+        include_in_gallery=False,
+    )
+    ineligible_img_post = Post.objects.create(
+        author=author,
+        category=cat,
+        title="Non Eligible Cat",
+        image_url="https://media.test/posts/1/non.webp",
+        include_in_gallery=False,
+    )
+
+    client = Client()
+    client.force_login(author)
+
+    # Toggle on & off for eligible image post
+    r_on = client.patch(
+        f"/api/posts/{eligible_img_post.public_id}",
+        data=json.dumps({"include_in_gallery": True}),
+        content_type="application/json",
+    )
+    assert r_on.status_code == 200
+    assert r_on.json()["include_in_gallery"] is True
+
+    r_off = client.patch(
+        f"/api/posts/{eligible_img_post.public_id}",
+        data=json.dumps({"include_in_gallery": False}),
+        content_type="application/json",
+    )
+    assert r_off.status_code == 200
+    assert r_off.json()["include_in_gallery"] is False
+
+    # Rejects opt-in when post has no image
+    r_no_img = client.patch(
+        f"/api/posts/{eligible_text_post.public_id}",
+        data=json.dumps({"include_in_gallery": True}),
+        content_type="application/json",
+    )
+    assert r_no_img.status_code == 422
+
+    # Always allows opt-out even on non-image / ineligible posts
+    r_no_img_off = client.patch(
+        f"/api/posts/{eligible_text_post.public_id}",
+        data=json.dumps({"include_in_gallery": False}),
+        content_type="application/json",
+    )
+    assert r_no_img_off.status_code == 200
+    assert r_no_img_off.json()["include_in_gallery"] is False
+
+    # Rejects opt-in on ineligible category
+    r_inelig = client.patch(
+        f"/api/posts/{ineligible_img_post.public_id}",
+        data=json.dumps({"include_in_gallery": True}),
+        content_type="application/json",
+    )
+    assert r_inelig.status_code == 422
+    assert r_inelig.json()["code"] == "gallery_not_eligible"
+
+    # Rejects opt-in when an eligible category has been deactivated
+    inactive_eligible = PostCategory.objects.create(
+        name="Archived Art", slug="archived-art", is_active=False, is_gallery_eligible=True
+    )
+    inactive_cat_post = Post.objects.create(
+        author=author,
+        category=inactive_eligible,
+        title="Inactive Cat Post",
+        image_url="https://media.test/posts/1/inactive.webp",
+        include_in_gallery=False,
+    )
+    r_inactive = client.patch(
+        f"/api/posts/{inactive_cat_post.public_id}",
+        data=json.dumps({"include_in_gallery": True}),
+        content_type="application/json",
+    )
+    assert r_inactive.status_code == 422
+    assert r_inactive.json()["code"] == "gallery_not_eligible"
+
+    # Non-owner cannot edit
+    other_client = Client()
+    other_client.force_login(other)
+    r_other = other_client.patch(
+        f"/api/posts/{eligible_img_post.public_id}",
+        data=json.dumps({"include_in_gallery": True}),
+        content_type="application/json",
+    )
+    assert r_other.status_code == 404
