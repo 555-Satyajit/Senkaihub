@@ -57,6 +57,7 @@ class PostAdmin(ModelAdmin):
         "category",
         "clan_name",
         "likes_count",
+        "apex_shards_count",
         "comments_count",
         "views_count",
         "is_spoiler",
@@ -67,6 +68,7 @@ class PostAdmin(ModelAdmin):
     readonly_fields = (
         "public_id",
         "likes_count",
+        "apex_shards_count",
         "comments_count",
         "views_count",
         "created_at",
