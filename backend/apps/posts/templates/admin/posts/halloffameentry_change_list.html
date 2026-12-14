@@ -1,0 +1,16 @@
+{% extends "admin/change_list.html" %}
+{% load i18n %}
+
+{% block object-tools-items %}
+  {% if can_recompute_hof %}
+    <li>
+      <a
+        href="{% url 'admin:posts_halloffameentry_recompute' %}"
+        class="bg-primary-600 hover:bg-primary-700 text-white px-3 py-2 rounded-default text-sm font-medium inline-flex items-center"
+      >
+        {% trans "Recompute a period" %}
+      </a>
+    </li>
+  {% endif %}
+  {{ block.super }}
+{% endblock %}

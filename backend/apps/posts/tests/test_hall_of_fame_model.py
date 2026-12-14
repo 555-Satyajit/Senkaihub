@@ -155,7 +155,7 @@ def test_hof_rank_check_constraint(hof_post, bad_rank):
 
 
 @pytest.mark.django_db
-def test_hof_admin_changelist_loads_and_is_read_only(hof_post):
+def test_hof_admin_changelist_loads_and_uses_model_permissions(hof_post):
     entry = HallOfFameEntry.objects.create(
         period_type=HallOfFameEntry.PERIOD_WEEKLY,
         period_key="2026-W50",
@@ -169,6 +169,12 @@ def test_hof_admin_changelist_loads_and_is_read_only(hof_post):
     superuser = User.objects.create_superuser(
         username="hof_admin", email="hof_admin@example.com", password="pw"
     )
+    staff_no_perm = User.objects.create_user(
+        username="hof_staff_ro",
+        email="hof_staff_ro@example.com",
+        password="pw",
+        is_staff=True,
+    )
     client = Client()
     client.force_login(superuser)
     res = client.get("/admin/posts/halloffameentry/")
@@ -178,6 +184,11 @@ def test_hof_admin_changelist_loads_and_is_read_only(hof_post):
     model_admin = HallOfFameEntryAdmin(HallOfFameEntry, AdminSite())
     req = RequestFactory().get("/admin/posts/halloffameentry/")
     req.user = superuser
+    assert model_admin.has_add_permission(req) is True
+    assert model_admin.has_change_permission(req, entry) is True
+    assert model_admin.has_delete_permission(req, entry) is True
+
+    req.user = staff_no_perm
     assert model_admin.has_add_permission(req) is False
     assert model_admin.has_change_permission(req, entry) is False
     assert model_admin.has_delete_permission(req, entry) is False

@@ -1,11 +1,23 @@
+import logging
+from collections import defaultdict
+from collections.abc import Iterable
 from datetime import datetime, timedelta
+from functools import partial
 
 from django.conf import settings
-from django.db.models import Q
+from django.contrib.auth import get_user_model
+from django.core.cache import cache
+from django.db import IntegrityError, connection, transaction
+from django.db.models import Count, F, Q
 from django.utils import timezone
 
-from .models import Post
+from apps.users.selectors import profile_cache_key
+
+from .models import HallOfFameEntry, Post, PostCategory, PostComment, SoulShard
+from .periods import PeriodType, latest_closed_period_key, period_bounds
 from .selectors import _serialize_author
+
+logger = logging.getLogger(__name__)
 
 
 def eligible_author_q(now: datetime | None = None, prefix: str = "author__") -> Q:
@@ -50,3 +62,358 @@ def build_hof_snapshot(post: Post) -> dict:
         "author_display_name": author["display_name"],
         "author_avatar_url": author["avatar_url"],
     }
+
+
+def period_engagement(period_type: PeriodType, period_key: str) -> dict[int, tuple[int, int]]:
+    """Return {post_id: (S_period, C_period)} for non-author engagement inside [start, end)."""
+    start, end = period_bounds(period_type, period_key)
+
+    shard_rows = (
+        SoulShard.objects.filter(created_at__gte=start, created_at__lt=end)
+        .exclude(user_id=F("post__author_id"))
+        .values("post_id")
+        .annotate(shards=Count("user_id", distinct=True))
+    )
+    comment_rows = (
+        PostComment.objects.filter(created_at__gte=start, created_at__lt=end, is_deleted=False)
+        .exclude(author_id=F("post__author_id"))
+        .values("post_id")
+        .annotate(comments=Count("id"))
+    )
+
+    engagement: dict[int, tuple[int, int]] = {
+        row["post_id"]: (row["shards"], 0) for row in shard_rows
+    }
+    for row in comment_rows:
+        post_id = row["post_id"]
+        shards = engagement[post_id][0] if post_id in engagement else 0
+        engagement[post_id] = (shards, row["comments"])
+    return engagement
+
+
+def engagement_for_post(post: Post, period_type: PeriodType, period_key: str) -> tuple[int, int]:
+    """Return (S_period, C_period) for a single post inside [start, end)."""
+    start, end = period_bounds(period_type, period_key)
+    shards = (
+        SoulShard.objects.filter(post_id=post.pk, created_at__gte=start, created_at__lt=end)
+        .exclude(user_id=post.author_id)
+        .values("user_id")
+        .distinct()
+        .count()
+    )
+    comments = (
+        PostComment.objects.filter(
+            post_id=post.pk, created_at__gte=start, created_at__lt=end, is_deleted=False
+        )
+        .exclude(author_id=post.author_id)
+        .count()
+    )
+    return shards, comments
+
+
+def rank_hall_of_fame(
+    period_type: PeriodType, period_key: str, now: datetime | None = None
+) -> dict[str, list[tuple[Post, float, int, int]]]:
+    """Rank Hall of Fame candidates for 'all' and each active, gallery-eligible category."""
+    now = now or timezone.now()
+    engagement = period_engagement(period_type, period_key)
+    gallery_slugs = list(
+        PostCategory.objects.filter(is_active=True, is_gallery_eligible=True).values_list(
+            "slug", flat=True
+        )
+    )
+    scopes = ["all", *gallery_slugs]
+
+    min_sharders = settings.APEX_HOF_MIN_UNIQUE_SHARDERS
+    qualifying_ids = [
+        post_id for post_id, (shards, _) in engagement.items() if shards >= min_sharders
+    ]
+    if not qualifying_ids:
+        return {scope: [] for scope in scopes}
+
+    posts = list(
+        Post.objects.filter(id__in=qualifying_ids, category__is_active=True)
+        .filter(eligible_author_q(now))
+        .select_related("author", "category")
+    )
+
+    scored: list[tuple[Post, float, int, int]] = []
+    for post in posts:
+        shards, comments = engagement[post.id]
+        score = float(3 * shards + 2 * comments)
+        scored.append((post, score, shards, comments))
+
+    # Higher score, higher S_period, earlier post.created_at, lower post.id.
+    scored.sort(key=lambda item: (-item[1], -item[2], item[0].created_at, item[0].id))
+
+    top_n = settings.APEX_HOF_TOP_N
+    ranked: dict[str, list[tuple[Post, float, int, int]]] = {"all": scored[:top_n]}
+    for slug in gallery_slugs:
+        ranked[slug] = [item for item in scored if item[0].category.slug == slug][:top_n]
+    return ranked
+
+
+def invalidate_hof_cache(
+    period_type: PeriodType,
+    period_key: str,
+    scopes: Iterable[str],
+    author_ids: Iterable[int | None],
+) -> None:
+    """Clear Hall of Fame caches for the period/scopes and affected authors' profile caches."""
+    keys: list[str] = []
+    for scope in dict.fromkeys(scopes):
+        keys.append(f"apex:hof:{period_type}:{period_key}:{scope}")
+        keys.append(f"apex:hof:periods:{period_type}:{scope}")
+
+    clean_author_ids = {uid for uid in author_ids if uid is not None}
+    if clean_author_ids:
+        User = get_user_model()
+        usernames = User.objects.filter(id__in=clean_author_ids).values_list("username", flat=True)
+        keys.extend(profile_cache_key(username) for username in usernames)
+
+    if not keys:
+        return
+
+    try:
+        cache.delete_many(keys)
+    except Exception:
+        logger.exception(
+            "Failed to invalidate Hall of Fame cache for %s %s", period_type, period_key
+        )
+
+
+def _acquire_hof_scope_lock(period_type: str, period_key: str, scope: str) -> None:
+    """Serialize concurrent Hall of Fame writes for (period_type, period_key, scope) on Postgres."""
+    if connection.vendor != "postgresql":
+        return
+    lock_key = f"apex:hof:{period_type}:{period_key}:{scope}"
+    with connection.cursor() as cursor:
+        cursor.execute("SELECT pg_advisory_xact_lock(hashtext(%s))", [lock_key])
+
+
+def compute_hall_of_fame_by_scope(
+    period_type: PeriodType,
+    period_key: str,
+    *,
+    force: bool = False,
+    allow_open: bool = False,
+    now: datetime | None = None,
+) -> dict[str, int]:
+    """Snapshot Hall of Fame winners per scope and return {scope: rows_written}."""
+    now = now or timezone.now()
+    _, end = period_bounds(period_type, period_key)
+    if end > now and not allow_open:
+        raise ValueError(
+            f"Period {period_type} {period_key} has not closed yet (ends at {end.isoformat()})."
+        )
+
+    ranked = rank_hall_of_fame(period_type, period_key, now=now)
+    top_n = settings.APEX_HOF_TOP_N
+    counts: dict[str, int] = {}
+
+    for scope, candidates in ranked.items():
+        with transaction.atomic():
+            _acquire_hof_scope_lock(period_type, period_key, scope)
+            existing = list(
+                HallOfFameEntry.objects.select_for_update().filter(
+                    period_type=period_type,
+                    period_key=period_key,
+                    scope=scope,
+                )
+            )
+            if not force and existing:
+                counts[scope] = 0
+                continue
+
+            affected_author_ids: set[int] = set()
+            manual_ranks: set[int] = set()
+            manual_post_ids: set[int] = set()
+            deleted_count = 0
+
+            if force:
+                for entry in existing:
+                    if entry.is_manual:
+                        manual_ranks.add(entry.rank)
+                        if entry.post_id is not None:
+                            manual_post_ids.add(entry.post_id)
+                    elif entry.author_id is not None:
+                        affected_author_ids.add(entry.author_id)
+                deleted_count, _ = HallOfFameEntry.objects.filter(
+                    period_type=period_type,
+                    period_key=period_key,
+                    scope=scope,
+                    is_manual=False,
+                ).delete()
+
+            free_ranks = [r for r in range(1, top_n + 1) if r not in manual_ranks]
+            filtered_candidates = [c for c in candidates if c[0].id not in manual_post_ids]
+
+            to_create: list[HallOfFameEntry] = []
+            for rank, (post, score, shards, comments) in zip(
+                free_ranks, filtered_candidates, strict=False
+            ):
+                to_create.append(
+                    HallOfFameEntry(
+                        period_type=period_type,
+                        period_key=period_key,
+                        scope=scope,
+                        rank=rank,
+                        post=post,
+                        author=post.author,
+                        score=score,
+                        shards=shards,
+                        comments=comments,
+                        snapshot=build_hof_snapshot(post),
+                        is_manual=False,
+                    )
+                )
+                affected_author_ids.add(post.author_id)
+
+            if to_create:
+                try:
+                    with transaction.atomic():
+                        HallOfFameEntry.objects.bulk_create(to_create)
+                except IntegrityError:
+                    if force:
+                        raise
+                    counts[scope] = 0
+                    continue
+
+            counts[scope] = len(to_create)
+            if to_create or deleted_count:
+                transaction.on_commit(
+                    partial(
+                        invalidate_hof_cache,
+                        period_type,
+                        period_key,
+                        [scope],
+                        list(affected_author_ids),
+                    )
+                )
+
+    return counts
+
+
+def compute_hall_of_fame(
+    period_type: PeriodType,
+    period_key: str,
+    *,
+    force: bool = False,
+    allow_open: bool = False,
+    now: datetime | None = None,
+) -> int:
+    """Snapshot Hall of Fame winners for all scopes and return total entries written."""
+    return sum(
+        compute_hall_of_fame_by_scope(
+            period_type,
+            period_key,
+            force=force,
+            allow_open=allow_open,
+            now=now,
+        ).values()
+    )
+
+
+def compute_latest_closed_hall_of_fame(
+    period_type: PeriodType, *, now: datetime | None = None
+) -> tuple[str, int]:
+    """Compute the latest closed period for `period_type` and return (period_key, written)."""
+    now = now or timezone.now()
+    period_key = latest_closed_period_key(period_type, now)
+    written = compute_hall_of_fame(period_type, period_key, now=now)
+    return period_key, written
+
+
+def save_manual_hof_entry(entry: HallOfFameEntry, *, curated_by) -> HallOfFameEntry:
+    """Persist a manually curated HallOfFameEntry with snapshot, engagement, and cache clear."""
+    with transaction.atomic():
+        previous = None
+        if entry.pk:
+            previous = (
+                HallOfFameEntry.objects.filter(pk=entry.pk)
+                .values_list("period_type", "period_key", "scope", "author_id")
+                .first()
+            )
+
+        post = Post.objects.select_related("author", "category").get(pk=entry.post_id)
+        shards, comments = engagement_for_post(post, entry.period_type, entry.period_key)
+        entry.is_manual = True
+        entry.curated_by = curated_by
+        entry.author = post.author
+        entry.snapshot = build_hof_snapshot(post)
+        entry.shards = shards
+        entry.comments = comments
+        entry.score = float(3 * shards + 2 * comments)
+        entry.save()
+
+        transaction.on_commit(
+            partial(
+                invalidate_hof_cache,
+                entry.period_type,
+                entry.period_key,
+                [entry.scope],
+                [entry.author_id],
+            )
+        )
+        if previous is not None:
+            old_type, old_key, old_scope, old_author_id = previous
+            if (old_type, old_key, old_scope, old_author_id) != (
+                entry.period_type,
+                entry.period_key,
+                entry.scope,
+                entry.author_id,
+            ):
+                transaction.on_commit(
+                    partial(
+                        invalidate_hof_cache,
+                        old_type,
+                        old_key,
+                        [old_scope],
+                        [old_author_id],
+                    )
+                )
+
+    return entry
+
+
+def delete_hof_entry(entry: HallOfFameEntry) -> None:
+    """Delete a single HallOfFameEntry and invalidate affected caches after commit."""
+    with transaction.atomic():
+        period_type = entry.period_type
+        period_key = entry.period_key
+        scope = entry.scope
+        author_id = entry.author_id
+        entry.delete()
+        transaction.on_commit(
+            partial(invalidate_hof_cache, period_type, period_key, [scope], [author_id])
+        )
+
+
+def delete_hof_entries(queryset) -> int:
+    """Bulk-delete HallOfFameEntry rows and invalidate all affected caches after commit."""
+    with transaction.atomic():
+        affected: dict[tuple[str, str], tuple[set[str], set[int]]] = defaultdict(
+            lambda: (set(), set())
+        )
+        for period_type, period_key, scope, author_id in queryset.values_list(
+            "period_type", "period_key", "scope", "author_id"
+        ):
+            scopes, author_ids = affected[(period_type, period_key)]
+            scopes.add(scope)
+            if author_id is not None:
+                author_ids.add(author_id)
+
+        deleted, _ = queryset.delete()
+
+        for (period_type, period_key), (scopes, author_ids) in affected.items():
+            transaction.on_commit(
+                partial(
+                    invalidate_hof_cache,
+                    period_type,
+                    period_key,
+                    list(scopes),
+                    list(author_ids),
+                )
+            )
+
+    return deleted

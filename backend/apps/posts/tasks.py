@@ -8,7 +8,9 @@ from django.db.models import F
 from apps.users.services import recompute_shards_earned
 
 from . import shard_store
+from .apex_services import compute_latest_closed_hall_of_fame
 from .models import CommentSoulShard, Post, PostComment, SoulShard
+from .periods import PeriodType
 
 logger = logging.getLogger(__name__)
 
@@ -162,3 +164,11 @@ def flush_post_views_task() -> int:
     if failed:
         r.sadd(shard_store.DIRTY_VIEWS, *failed)
     return flushed
+
+
+@shared_task(ignore_result=True)
+def compute_hall_of_fame_task(period_type: PeriodType) -> int:
+    """Snapshot the latest closed Hall of Fame period for the given period_type."""
+    period_key, written = compute_latest_closed_hall_of_fame(period_type)
+    logger.info("Hall of Fame %s %s: wrote %d entries", period_type, period_key, written)
+    return written
