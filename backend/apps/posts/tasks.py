@@ -5,6 +5,8 @@ from django.contrib.auth import get_user_model
 from django.db import transaction
 from django.db.models import F
 
+from apps.users.services import recompute_shards_earned
+
 from . import shard_store
 from .models import CommentSoulShard, Post, PostComment, SoulShard
 
@@ -36,11 +38,11 @@ def _sync_shards(
     fk,
     count_field,
     non_self_count_field: str | None = None,
-) -> bool:
+) -> tuple[bool, int | None]:
     """Make the DB shard rows and counter for one post/comment match its Valkey set.
 
     Runs in its own transaction, so one failing id cannot roll back or drop the rest of the batch.
-    Returns False if the sync failed and the id must be re-queued.
+    Returns (False, None) if the sync failed and the id must be re-queued, or (True, author_id).
     """
     try:
         with transaction.atomic():
@@ -49,7 +51,7 @@ def _sync_shards(
             )
             if author_id is None:
                 r.delete(users_key)  # deleted since it was sharded; nothing to persist
-                return True
+                return True, None
             user_ids = shard_store.members(r, users_key)
             # Users who deleted their account since sharding would fail the foreign key.
             user_ids = set(
@@ -71,20 +73,30 @@ def _sync_shards(
             if non_self_count_field is not None:
                 updates[non_self_count_field] = len(user_ids - {author_id})
             parent_model.objects.filter(pk=obj_id).update(**updates)
-        return True
+        return True, author_id
     except Exception:
         logger.exception("Shard flush failed for %s %s; re-queued", parent_model.__name__, obj_id)
-        return False
+        return False, None
 
 
 def _flush_shards(r, dirty_key, key_for, **model_args) -> int:
-    failed = []
+    failed: list[str] = []
     flushed = 0
+    dirty_authors: dict[int, list[str]] = {}
     for obj_id in _drain(r, dirty_key):
-        if _sync_shards(r, obj_id=obj_id, users_key=key_for(obj_id), **model_args):
+        ok, author_id = _sync_shards(r, obj_id=obj_id, users_key=key_for(obj_id), **model_args)
+        if ok:
             flushed += 1
+            if author_id is not None:
+                dirty_authors.setdefault(author_id, []).append(str(obj_id))
         else:
             failed.append(str(obj_id))
+    for author_id in sorted(dirty_authors):
+        try:
+            recompute_shards_earned(author_id)
+        except Exception:
+            logger.exception("Failed to recompute shards_earned for user %s", author_id)
+            failed.extend(dirty_authors[author_id])
     if failed:
         r.sadd(dirty_key, *failed)  # after draining, so this run doesn't pick them up again
     return flushed

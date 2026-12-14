@@ -13,6 +13,7 @@ from django.utils import timezone
 from ninja.errors import HttpError
 
 from apps.media import storage
+from apps.users.services import recompute_shards_earned
 from common.errors import RuleViolation
 from common.ip_hash import hash_ip
 
@@ -210,6 +211,7 @@ def toggle_soul_shard(user, public_id: UUID) -> dict:
                     Post.objects.filter(pk=post.pk).update(**updates)
                 sharded = False
             post.refresh_from_db(fields=["likes_count"])
+            recompute_shards_earned(post.author_id)
         return {"sharded": sharded, "likes_count": post.likes_count}
 
     sharded, likes_count = shard_store.toggle(
@@ -436,6 +438,7 @@ def soft_delete_comment(user, comment_id: int) -> None:
         Post.objects.filter(pk=comment.post_id).update(
             comments_count=Greatest(F("comments_count") - 1, 0)
         )
+        recompute_shards_earned(comment.author_id)
 
     _bump_post_comments_cache_version(comment.post_id)
 
@@ -445,7 +448,7 @@ def toggle_comment_soul_shard(user, comment_id: int) -> dict:
     from .selectors import _visibility_q
 
     comment = (
-        PostComment.objects.only("id", "post_id", "is_deleted", "like_count")
+        PostComment.objects.only("id", "post_id", "author_id", "is_deleted", "like_count")
         .filter(id=comment_id, is_deleted=False)
         .filter(post__in=Post.objects.filter(_visibility_q(user)))
         .first()
@@ -469,6 +472,7 @@ def toggle_comment_soul_shard(user, comment_id: int) -> dict:
             likes_count = (
                 PostComment.objects.filter(pk=comment.id).values_list("like_count", flat=True).get()
             )
+            recompute_shards_earned(comment.author_id)
         _bump_post_comments_cache_version(comment.post_id)
         return {"sharded": sharded, "likes_count": likes_count}
 
@@ -545,9 +549,23 @@ def update_post(user, public_id: UUID, data: PostUpdateIn) -> Post:
 
 def delete_post(user, public_id: UUID) -> None:
     """Delete a post owned by the authenticated user."""
-    deleted, _ = Post.objects.filter(public_id=public_id, author=user).delete()
-    if deleted == 0:
-        raise HttpError(404, "Post not found.")
+    with transaction.atomic():
+        post_id = (
+            Post.objects.select_for_update()
+            .filter(public_id=public_id, author=user)
+            .values_list("id", flat=True)
+            .first()
+        )
+        if post_id is None:
+            raise RuleViolation("not_found", "Post not found.", status=404)
+        affected_authors = {user.id} | set(
+            PostComment.objects.filter(post_id=post_id, is_deleted=False).values_list(
+                "author_id", flat=True
+            )
+        )
+        Post.objects.filter(pk=post_id).delete()
+        for author_id in sorted(affected_authors):
+            recompute_shards_earned(author_id)
 
 
 def moderator_soft_delete_comments(comment_ids) -> int:
@@ -557,20 +575,24 @@ def moderator_soft_delete_comments(comment_ids) -> int:
         targets = list(
             PostComment.objects.select_for_update()
             .filter(id__in=comment_ids, is_deleted=False)
-            .values_list("id", "post_id")
+            .values_list("id", "post_id", "author_id")
         )
         if not targets:
             return 0
-        PostComment.objects.filter(id__in=[cid for cid, _ in targets]).update(
+        PostComment.objects.filter(id__in=[cid for cid, _, _ in targets]).update(
             is_deleted=True, deleted_at=now, content=""
         )
         per_post: dict[int, int] = {}
-        for _, post_id in targets:
+        affected_authors: set[int] = set()
+        for _, post_id, author_id in targets:
             per_post[post_id] = per_post.get(post_id, 0) + 1
+            affected_authors.add(author_id)
         for post_id, removed in per_post.items():
             Post.objects.filter(pk=post_id).update(
                 comments_count=Greatest(F("comments_count") - removed, 0)
             )
+        for author_id in sorted(affected_authors):
+            recompute_shards_earned(author_id)
     for post_id in per_post:
         _bump_post_comments_cache_version(post_id)
     return len(targets)

@@ -206,6 +206,16 @@ R2_PUBLIC_BASE_URL = env("R2_PUBLIC_BASE_URL", default="").rstrip("/")
 
 MEDIA_BANNER_MAX_BYTES = 10 * 1024 * 1024
 
+# The Apex (Art Gallery + Hall of Fame)
+APEX_MIN_ACCOUNT_AGE_DAYS = env.int("APEX_MIN_ACCOUNT_AGE_DAYS", default=7)
+APEX_MIN_SHARDS_EARNED = env.int("APEX_MIN_SHARDS_EARNED", default=10)
+APEX_HOF_MIN_UNIQUE_SHARDERS = env.int("APEX_HOF_MIN_UNIQUE_SHARDERS", default=5)
+APEX_HOF_TOP_N = 10
+APEX_TRENDING_WINDOW_DAYS = env.int("APEX_TRENDING_WINDOW_DAYS", default=14)
+APEX_GALLERY_PAGE_CACHE_TTL = 60
+APEX_BOOST_SLOT_INDEX = 3  # 0-based: the 4th card on the first feed page
+APEX_BOOST_POOL_SIZE = 20
+
 LOGGING = {
     "version": 1,
     "disable_existing_loggers": False,
