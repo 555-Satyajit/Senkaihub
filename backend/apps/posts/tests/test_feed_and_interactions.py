@@ -3,6 +3,7 @@ import json
 import pytest
 from django.contrib.auth import get_user_model
 from django.test import Client
+from django.utils import timezone
 
 from apps.posts.models import PollOption, Post, PostCategory
 
@@ -53,7 +54,9 @@ def test_private_account_posts_hidden_from_non_followers(cat):
 
 @pytest.mark.django_db
 def test_shard_vote_and_comment(cat):
-    user = User.objects.create_user(username="u2", email="u2@example.com", password="pw")
+    user = User.objects.create_user(
+        username="u2", email="u2@example.com", password="pw", onboarded_at=timezone.now()
+    )
     post = Post.objects.create(
         author=user, category=cat, title="Poll Post", caption="Vote!", poll_duration="1 day"
     )

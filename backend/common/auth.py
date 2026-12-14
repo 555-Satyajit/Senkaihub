@@ -1,0 +1,23 @@
+"""Session auth for write endpoints: the user must be signed in and have finished onboarding."""
+
+from ninja.security import SessionAuth
+
+from common.errors import RuleViolation
+
+
+class OnboardedAuth(SessionAuth):
+    """Like `django_auth`, but rejects users who haven't picked a username or accepted the Terms.
+
+    Signed out returns None, so ninja answers 401 as usual.
+    """
+
+    def authenticate(self, request, key):
+        user = super().authenticate(request, key)
+        if user is not None and user.needs_onboarding:
+            raise RuleViolation(
+                "onboarding_required", "Finish setting up your account first.", status=403
+            )
+        return user
+
+
+onboarded_auth = OnboardedAuth()

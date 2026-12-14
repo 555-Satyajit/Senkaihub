@@ -1,3 +1,5 @@
+import base64
+import binascii
 import hashlib
 from datetime import timedelta
 from uuid import UUID
@@ -11,6 +13,8 @@ from django.utils import timezone
 from ninja.errors import HttpError
 
 from apps.media import storage
+from common.errors import RuleViolation
+from common.ip_hash import hash_ip
 
 from . import shard_store
 from .models import (
@@ -27,10 +31,22 @@ from .schemas import PostCreateIn, PostUpdateIn
 
 ALLOWED_POLL_DURATIONS = {"1 day", "3 days", "7 days"}
 POLL_DURATION_DAYS = {"1 day": 1, "3 days": 3, "7 days": 7}
-# A 16px WebP placeholder is ~200 bytes; anything far larger is not a placeholder.
+# Only the 16px WebP placeholder /media/post-image returns (~200 bytes) is accepted.
+BLUR_DATA_URL_PREFIX = "data:image/webp;base64,"
 MAX_BLUR_DATA_URL_LENGTH = 4096
 POST_IDEMPOTENCY_TTL = 24 * 60 * 60  # seconds a replayed Idempotency-Key returns the same post
 POST_IDEMPOTENCY_LOCK_TTL = 30
+
+
+def _is_webp_data_url(value: str) -> bool:
+    """True if value is a short data URL whose base64 payload decodes to a WebP file."""
+    if not value.startswith(BLUR_DATA_URL_PREFIX) or len(value) > MAX_BLUR_DATA_URL_LENGTH:
+        return False
+    try:
+        payload = base64.b64decode(value.removeprefix(BLUR_DATA_URL_PREFIX), validate=True)
+    except binascii.Error:
+        return False
+    return payload[:4] == b"RIFF" and payload[8:12] == b"WEBP"
 
 
 def _is_own_post_media(url: str, author) -> bool:
@@ -58,10 +74,8 @@ def create_post(author, data: PostCreateIn) -> Post:
     if thumbnail_url and not _is_own_post_media(thumbnail_url, author):
         raise HttpError(400, "Thumbnail URL must be one of your uploads in the media bucket.")
     blur_data_url = (data.blur_data_url or "").strip()
-    if blur_data_url and (
-        not blur_data_url.startswith("data:image/") or len(blur_data_url) > MAX_BLUR_DATA_URL_LENGTH
-    ):
-        raise HttpError(422, "Invalid blur placeholder.")
+    if blur_data_url and not _is_webp_data_url(blur_data_url):
+        raise RuleViolation("invalid_blur_placeholder", "Invalid blur placeholder.")
 
     cleaned_poll_options: list[str] = []
     if data.poll_options is not None:
@@ -463,8 +477,7 @@ def record_post_view(user, public_id: UUID, ip_address: str = "") -> None:
     if user and getattr(user, "is_authenticated", False):
         viewer_key = f"u:{user.id}"
     else:
-        ip_hash = hashlib.sha256((ip_address or "anon").encode("utf-8")).hexdigest()[:16]
-        viewer_key = f"ip:{ip_hash}"
+        viewer_key = f"ip:{hash_ip(ip_address or 'anon')}"
 
     r = shard_store.get_client()
     if r is None:

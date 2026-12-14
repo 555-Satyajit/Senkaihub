@@ -6,7 +6,7 @@ from apps.users.tests.factories import UserFactory
 
 @pytest.mark.django_db
 def test_me_returns_current_user(client):
-    user = UserFactory()
+    user = UserFactory(onboarded_at=None)
     client.force_login(user)
     res = client.get("/api/users/me")
     assert res.status_code == 200
@@ -21,7 +21,7 @@ def test_me_requires_login(client):
 
 @pytest.mark.django_db
 def test_onboarding_completes_profile(client):
-    client.force_login(UserFactory())
+    client.force_login(UserFactory(onboarded_at=None))
     res = client.post(
         "/api/users/me/onboarding",
         {"username": "ShadowRonin_42", "avatar_url": "/avatars/3.svg", "accept_terms": True},
@@ -35,7 +35,7 @@ def test_onboarding_completes_profile(client):
 @pytest.mark.django_db
 def test_onboarding_rejects_taken_username(client):
     UserFactory(username="KuroSage")
-    client.force_login(UserFactory())
+    client.force_login(UserFactory(onboarded_at=None))
     res = client.post(
         "/api/users/me/onboarding",
         {"username": "kurosage", "avatar_url": "/avatars/3.svg", "accept_terms": True},
@@ -48,7 +48,7 @@ def test_onboarding_rejects_taken_username(client):
 @pytest.mark.django_db
 def test_onboarding_enforces_csrf():
     csrf_client = Client(enforce_csrf_checks=True)
-    csrf_client.force_login(UserFactory())
+    csrf_client.force_login(UserFactory(onboarded_at=None))
     res = csrf_client.post(
         "/api/users/me/onboarding",
         {"username": "ShadowRonin_42", "avatar_url": "/avatars/3.svg", "accept_terms": True},
@@ -60,7 +60,7 @@ def test_onboarding_enforces_csrf():
 @pytest.mark.django_db
 def test_username_availability(client):
     UserFactory(username="KuroSage")
-    client.force_login(UserFactory())
+    client.force_login(UserFactory(onboarded_at=None))
     assert client.get("/api/users/username-availability?username=kurosage").json() == {
         "available": False,
         "reason": "taken",

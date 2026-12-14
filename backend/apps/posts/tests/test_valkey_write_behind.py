@@ -14,6 +14,7 @@ from apps.posts.tasks import (
     flush_soul_shards_task,
 )
 from apps.posts.tests.fake_valkey import FakeValkey
+from common.ip_hash import hash_ip
 
 User = get_user_model()
 
@@ -144,3 +145,15 @@ def test_comment_flush_and_view_flush(valkey, users, post):
     assert flush_post_views_task() == 1
     post.refresh_from_db()
     assert post.views_count == 1
+
+
+def test_anonymous_view_dedup_is_keyed_by_ip_hmac(valkey, post):
+    for ip in ("203.0.113.7", "203.0.113.7", "203.0.113.8"):
+        assert Client(REMOTE_ADDR=ip).post(f"/api/posts/{post.public_id}/view").status_code == 204
+    assert flush_post_views_task() == 1
+    post.refresh_from_db()
+    assert post.views_count == 2  # one per IP
+    view_keys = {k for k in valkey.data if k.startswith(f"view:{post.id}:".encode())}
+    assert view_keys == {
+        f"view:{post.id}:ip:{hash_ip(ip)}".encode() for ip in ("203.0.113.7", "203.0.113.8")
+    }

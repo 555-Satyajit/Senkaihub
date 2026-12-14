@@ -7,10 +7,12 @@ from django.http import HttpResponseRedirect
 from django.shortcuts import get_object_or_404
 from django.template.response import TemplateResponse
 from django.urls import path
+from django.utils.html import format_html_join
 from unfold.admin import ModelAdmin, TabularInline
 
 from . import shard_store
 from .models import CommentSoulShard, PollOption, Post, PostCategory, PostComment, SoulShard
+from .reverse_image import reverse_image_links
 
 CATEGORIES_CACHE_KEY = "posts:active_categories"
 
@@ -71,8 +73,20 @@ class PostAdmin(ModelAdmin):
         "views_count",
         "created_at",
         "updated_at",
+        "reverse_image_search",
     )
     inlines = [PollOptionInline]
+
+    @admin.display(description="Reverse image search")
+    def reverse_image_search(self, obj):
+        links = reverse_image_links(obj.image_url)
+        if not links:
+            return "-"
+        return format_html_join(
+            " · ",
+            '<a href="{}" target="_blank" rel="noopener noreferrer">{}</a>',
+            ((href, name) for name, href in links),
+        )
 
     def get_urls(self):
         urls = super().get_urls()

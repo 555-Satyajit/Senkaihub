@@ -22,7 +22,7 @@ class InvalidImage(Exception):
         self.code = code
 
 
-def _open(data: bytes) -> Image.Image:
+def open_image(data: bytes) -> Image.Image:
     """Decode the image and apply its EXIF orientation."""
     try:
         with warnings.catch_warnings():
@@ -68,7 +68,7 @@ def _rgb_profile(image: Image.Image) -> tuple[Image.Image, bytes | None]:
 
 def to_webp_banner(data: bytes) -> tuple[bytes, int, int]:
     """Center-crop to 4:1, shrink to at most 1600 wide, and encode as WebP without EXIF/XMP."""
-    image = _open(data)
+    image = open_image(data)
     if image.width < MIN_WIDTH or image.height < MIN_HEIGHT:
         raise InvalidImage("image_too_small")
 
@@ -111,7 +111,7 @@ def to_post_webps(data: bytes) -> tuple[bytes, bytes, bytes]:
     Uses the same decoder guards as banners (format allowlist, pixel cap, bomb check).
     EXIF (GPS, camera) is dropped because it is never passed to save().
     """
-    image = _open(data)
+    image = open_image(data)
     if image.mode not in ("RGB", "RGBA"):
         image = image.convert("RGBA" if "A" in image.getbands() else "RGB")
     blur = image.copy()

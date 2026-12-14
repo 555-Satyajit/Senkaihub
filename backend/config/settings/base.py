@@ -1,5 +1,6 @@
 """Settings shared by every environment. Values that differ per deploy come from env vars."""
 
+import hashlib
 from pathlib import Path
 
 import environ
@@ -11,6 +12,11 @@ env = environ.Env()
 environ.Env.read_env(BASE_DIR / ".env")
 
 SECRET_KEY = env("DJANGO_SECRET_KEY")
+# Key for hashing client IPs (view dedup, shard logs). Changing it resets IP-based dedup.
+IP_HASH_SECRET = (
+    env("IP_HASH_SECRET", default="")
+    or hashlib.sha256(f"ip-hash:{SECRET_KEY}".encode()).hexdigest()
+)
 DEBUG = env.bool("DJANGO_DEBUG", default=False)
 ALLOWED_HOSTS = env.list("DJANGO_ALLOWED_HOSTS", default=[])
 
