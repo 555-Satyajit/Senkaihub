@@ -428,7 +428,7 @@ def test_beat_schedule_entries_and_task(settings, monkeypatch, voters):
     p = Post.objects.create(author=author, category=cat, title="Task Winner")
     _add_shards(p, voters[:6])
 
-    monkeypatch.setattr("apps.posts.tasks.timezone.now", lambda: AFTER_CLOSE)
+    monkeypatch.setattr("apps.posts.apex_services.timezone.now", lambda: AFTER_CLOSE)
     written = compute_hall_of_fame_task("weekly")
     assert written == 2
 

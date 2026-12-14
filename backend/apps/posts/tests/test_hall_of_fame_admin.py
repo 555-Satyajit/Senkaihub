@@ -392,3 +392,76 @@ def test_recompute_view_requires_change_permission():
     c2 = Client()
     c2.force_login(staff_with_perm)
     assert c2.get(recompute_url).status_code == 200
+
+
+@pytest.mark.django_db
+def test_recompute_action_requires_change_permission():
+    cat = PostCategory.objects.create(
+        name="Art", slug="art", is_active=True, is_gallery_eligible=True
+    )
+    author = _make_user("act_perm_author")
+    voters = [_make_user(f"apv_{i}") for i in range(6)]
+    p_manual = Post.objects.create(author=author, category=cat, title="Manual Pin")
+    p_winner = Post.objects.create(author=author, category=cat, title="Computed Winner")
+    _add_shards(p_winner, voters[:6])
+
+    entry = HallOfFameEntry.objects.create(
+        period_type=PERIOD_TYPE,
+        period_key=PERIOD_KEY,
+        scope="all",
+        rank=2,
+        post=p_manual,
+        author=author,
+        score=0.0,
+        snapshot=build_hof_snapshot(p_manual),
+        is_manual=True,
+    )
+
+    ct = ContentType.objects.get_for_model(HallOfFameEntry)
+    view_perm = Permission.objects.get(content_type=ct, codename="view_halloffameentry")
+    change_perm = Permission.objects.get(content_type=ct, codename="change_halloffameentry")
+
+    view_only_staff = _make_user("staff_view_only", is_staff=True)
+    view_only_staff.user_permissions.add(view_perm)
+
+    change_staff = _make_user("staff_can_change", is_staff=True)
+    change_staff.user_permissions.add(view_perm, change_perm)
+
+    changelist_url = reverse("admin:posts_halloffameentry_changelist")
+
+    # View-only staff cannot execute recompute_selected_periods
+    c_view = Client()
+    c_view.force_login(view_only_staff)
+    c_view.post(
+        changelist_url,
+        data={
+            "action": "recompute_selected_periods",
+            "_selected_action": [str(entry.pk)],
+        },
+        follow=True,
+    )
+    assert (
+        HallOfFameEntry.objects.filter(
+            period_type=PERIOD_TYPE, period_key=PERIOD_KEY, scope="all"
+        ).count()
+        == 1
+    )
+
+    # Change-permitted staff can execute recompute_selected_periods
+    c_change = Client()
+    c_change.force_login(change_staff)
+    res = c_change.post(
+        changelist_url,
+        data={
+            "action": "recompute_selected_periods",
+            "_selected_action": [str(entry.pk)],
+        },
+        follow=True,
+    )
+    assert res.status_code == 200
+    assert (
+        HallOfFameEntry.objects.filter(
+            period_type=PERIOD_TYPE, period_key=PERIOD_KEY, scope="all"
+        ).count()
+        == 2
+    )

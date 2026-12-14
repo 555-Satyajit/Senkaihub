@@ -1,6 +1,4 @@
 import uuid
-from collections import defaultdict
-from functools import partial
 from urllib.parse import urlencode
 
 from django import forms
@@ -424,95 +422,21 @@ class HallOfFameEntryAdmin(ModelAdmin):
         return custom + urls
 
     def save_model(self, request, obj, form, change):
-        from .apex_services import build_hof_snapshot, engagement_for_post, invalidate_hof_cache
+        from .apex_services import save_manual_hof_entry
 
-        previous = None
-        if change and obj.pk:
-            previous = (
-                HallOfFameEntry.objects.filter(pk=obj.pk)
-                .values_list("period_type", "period_key", "scope", "author_id")
-                .first()
-            )
-
-        post = Post.objects.select_related("author", "category").get(pk=obj.post_id)
-        shards, comments = engagement_for_post(post, obj.period_type, obj.period_key)
-        obj.is_manual = True
-        obj.curated_by = request.user
-        obj.author = post.author
-        obj.snapshot = build_hof_snapshot(post)
-        obj.shards = shards
-        obj.comments = comments
-        obj.score = float(3 * shards + 2 * comments)
-
-        super().save_model(request, obj, form, change)
-
-        transaction.on_commit(
-            partial(
-                invalidate_hof_cache,
-                obj.period_type,
-                obj.period_key,
-                [obj.scope],
-                [obj.author_id],
-            )
-        )
-        if previous is not None:
-            old_type, old_key, old_scope, old_author_id = previous
-            if (old_type, old_key, old_scope, old_author_id) != (
-                obj.period_type,
-                obj.period_key,
-                obj.scope,
-                obj.author_id,
-            ):
-                transaction.on_commit(
-                    partial(
-                        invalidate_hof_cache,
-                        old_type,
-                        old_key,
-                        [old_scope],
-                        [old_author_id],
-                    )
-                )
+        save_manual_hof_entry(obj, curated_by=request.user)
 
     def delete_model(self, request, obj):
-        from .apex_services import invalidate_hof_cache
+        from .apex_services import delete_hof_entry
 
-        period_type = obj.period_type
-        period_key = obj.period_key
-        scope = obj.scope
-        author_id = obj.author_id
-        super().delete_model(request, obj)
-        transaction.on_commit(
-            partial(invalidate_hof_cache, period_type, period_key, [scope], [author_id])
-        )
+        delete_hof_entry(obj)
 
     def delete_queryset(self, request, queryset):
-        from .apex_services import invalidate_hof_cache
+        from .apex_services import delete_hof_entries
 
-        affected: dict[tuple[str, str], tuple[set[str], set[int]]] = defaultdict(
-            lambda: (set(), set())
-        )
-        for period_type, period_key, scope, author_id in queryset.values_list(
-            "period_type", "period_key", "scope", "author_id"
-        ):
-            scopes, author_ids = affected[(period_type, period_key)]
-            scopes.add(scope)
-            if author_id is not None:
-                author_ids.add(author_id)
+        delete_hof_entries(queryset)
 
-        super().delete_queryset(request, queryset)
-
-        for (period_type, period_key), (scopes, author_ids) in affected.items():
-            transaction.on_commit(
-                partial(
-                    invalidate_hof_cache,
-                    period_type,
-                    period_key,
-                    list(scopes),
-                    list(author_ids),
-                )
-            )
-
-    @admin.action(description="Recompute selected periods")
+    @admin.action(description="Recompute selected periods", permissions=["change"])
     def recompute_selected_periods(self, request, queryset):
         from .apex_services import compute_hall_of_fame
 

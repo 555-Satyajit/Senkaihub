@@ -1,4 +1,5 @@
 import logging
+from collections import defaultdict
 from collections.abc import Iterable
 from datetime import datetime, timedelta
 from functools import partial
@@ -6,14 +7,14 @@ from functools import partial
 from django.conf import settings
 from django.contrib.auth import get_user_model
 from django.core.cache import cache
-from django.db import transaction
+from django.db import IntegrityError, connection, transaction
 from django.db.models import Count, F, Q
 from django.utils import timezone
 
 from apps.users.selectors import profile_cache_key
 
 from .models import HallOfFameEntry, Post, PostCategory, PostComment, SoulShard
-from .periods import PeriodType, period_bounds
+from .periods import PeriodType, latest_closed_period_key, period_bounds
 from .selectors import _serialize_author
 
 logger = logging.getLogger(__name__)
@@ -181,6 +182,15 @@ def invalidate_hof_cache(
         )
 
 
+def _acquire_hof_scope_lock(period_type: str, period_key: str, scope: str) -> None:
+    """Serialize concurrent Hall of Fame writes for (period_type, period_key, scope) on Postgres."""
+    if connection.vendor != "postgresql":
+        return
+    lock_key = f"apex:hof:{period_type}:{period_key}:{scope}"
+    with connection.cursor() as cursor:
+        cursor.execute("SELECT pg_advisory_xact_lock(hashtext(%s))", [lock_key])
+
+
 def compute_hall_of_fame_by_scope(
     period_type: PeriodType,
     period_key: str,
@@ -203,6 +213,7 @@ def compute_hall_of_fame_by_scope(
 
     for scope, candidates in ranked.items():
         with transaction.atomic():
+            _acquire_hof_scope_lock(period_type, period_key, scope)
             existing = list(
                 HallOfFameEntry.objects.select_for_update().filter(
                     period_type=period_type,
@@ -259,7 +270,14 @@ def compute_hall_of_fame_by_scope(
                 affected_author_ids.add(post.author_id)
 
             if to_create:
-                HallOfFameEntry.objects.bulk_create(to_create)
+                try:
+                    with transaction.atomic():
+                        HallOfFameEntry.objects.bulk_create(to_create)
+                except IntegrityError:
+                    if force:
+                        raise
+                    counts[scope] = 0
+                    continue
 
             counts[scope] = len(to_create)
             if to_create or deleted_count:
@@ -294,3 +312,108 @@ def compute_hall_of_fame(
             now=now,
         ).values()
     )
+
+
+def compute_latest_closed_hall_of_fame(
+    period_type: PeriodType, *, now: datetime | None = None
+) -> tuple[str, int]:
+    """Compute the latest closed period for `period_type` and return (period_key, written)."""
+    now = now or timezone.now()
+    period_key = latest_closed_period_key(period_type, now)
+    written = compute_hall_of_fame(period_type, period_key, now=now)
+    return period_key, written
+
+
+def save_manual_hof_entry(entry: HallOfFameEntry, *, curated_by) -> HallOfFameEntry:
+    """Persist a manually curated HallOfFameEntry with snapshot, engagement, and cache clear."""
+    with transaction.atomic():
+        previous = None
+        if entry.pk:
+            previous = (
+                HallOfFameEntry.objects.filter(pk=entry.pk)
+                .values_list("period_type", "period_key", "scope", "author_id")
+                .first()
+            )
+
+        post = Post.objects.select_related("author", "category").get(pk=entry.post_id)
+        shards, comments = engagement_for_post(post, entry.period_type, entry.period_key)
+        entry.is_manual = True
+        entry.curated_by = curated_by
+        entry.author = post.author
+        entry.snapshot = build_hof_snapshot(post)
+        entry.shards = shards
+        entry.comments = comments
+        entry.score = float(3 * shards + 2 * comments)
+        entry.save()
+
+        transaction.on_commit(
+            partial(
+                invalidate_hof_cache,
+                entry.period_type,
+                entry.period_key,
+                [entry.scope],
+                [entry.author_id],
+            )
+        )
+        if previous is not None:
+            old_type, old_key, old_scope, old_author_id = previous
+            if (old_type, old_key, old_scope, old_author_id) != (
+                entry.period_type,
+                entry.period_key,
+                entry.scope,
+                entry.author_id,
+            ):
+                transaction.on_commit(
+                    partial(
+                        invalidate_hof_cache,
+                        old_type,
+                        old_key,
+                        [old_scope],
+                        [old_author_id],
+                    )
+                )
+
+    return entry
+
+
+def delete_hof_entry(entry: HallOfFameEntry) -> None:
+    """Delete a single HallOfFameEntry and invalidate affected caches after commit."""
+    with transaction.atomic():
+        period_type = entry.period_type
+        period_key = entry.period_key
+        scope = entry.scope
+        author_id = entry.author_id
+        entry.delete()
+        transaction.on_commit(
+            partial(invalidate_hof_cache, period_type, period_key, [scope], [author_id])
+        )
+
+
+def delete_hof_entries(queryset) -> int:
+    """Bulk-delete HallOfFameEntry rows and invalidate all affected caches after commit."""
+    with transaction.atomic():
+        affected: dict[tuple[str, str], tuple[set[str], set[int]]] = defaultdict(
+            lambda: (set(), set())
+        )
+        for period_type, period_key, scope, author_id in queryset.values_list(
+            "period_type", "period_key", "scope", "author_id"
+        ):
+            scopes, author_ids = affected[(period_type, period_key)]
+            scopes.add(scope)
+            if author_id is not None:
+                author_ids.add(author_id)
+
+        deleted, _ = queryset.delete()
+
+        for (period_type, period_key), (scopes, author_ids) in affected.items():
+            transaction.on_commit(
+                partial(
+                    invalidate_hof_cache,
+                    period_type,
+                    period_key,
+                    list(scopes),
+                    list(author_ids),
+                )
+            )
+
+    return deleted
