@@ -26,7 +26,17 @@ def _drain(r, dirty_key: str):
         yield from batch
 
 
-def _sync_shards(r, *, obj_id, users_key, parent_model, shard_model, fk, count_field) -> bool:
+def _sync_shards(
+    r,
+    *,
+    obj_id,
+    users_key,
+    parent_model,
+    shard_model,
+    fk,
+    count_field,
+    non_self_count_field: str | None = None,
+) -> bool:
     """Make the DB shard rows and counter for one post/comment match its Valkey set.
 
     Runs in its own transaction, so one failing id cannot roll back or drop the rest of the batch.
@@ -34,7 +44,10 @@ def _sync_shards(r, *, obj_id, users_key, parent_model, shard_model, fk, count_f
     """
     try:
         with transaction.atomic():
-            if not parent_model.objects.filter(pk=obj_id).exists():
+            author_id = (
+                parent_model.objects.filter(pk=obj_id).values_list("author_id", flat=True).first()
+            )
+            if author_id is None:
                 r.delete(users_key)  # deleted since it was sharded; nothing to persist
                 return True
             user_ids = shard_store.members(r, users_key)
@@ -54,7 +67,10 @@ def _sync_shards(r, *, obj_id, users_key, parent_model, shard_model, fk, count_f
                 )
             if to_remove:
                 shard_model.objects.filter(**{fk: obj_id, "user_id__in": to_remove}).delete()
-            parent_model.objects.filter(pk=obj_id).update(**{count_field: len(user_ids)})
+            updates = {count_field: len(user_ids)}
+            if non_self_count_field is not None:
+                updates[non_self_count_field] = len(user_ids - {author_id})
+            parent_model.objects.filter(pk=obj_id).update(**updates)
         return True
     except Exception:
         logger.exception("Shard flush failed for %s %s; re-queued", parent_model.__name__, obj_id)
@@ -88,6 +104,7 @@ def flush_soul_shards_task() -> int:
         shard_model=SoulShard,
         fk="post_id",
         count_field="likes_count",
+        non_self_count_field="apex_shards_count",
     )
 
 

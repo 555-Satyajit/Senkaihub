@@ -56,6 +56,8 @@ class Post(models.Model):
         default="",
     )
     likes_count = models.PositiveIntegerField(default=0)
+    # Soul Shards from users other than the author (The Apex scoring).
+    apex_shards_count = models.PositiveIntegerField(default=0)
     comments_count = models.PositiveIntegerField(default=0)
     views_count = models.PositiveIntegerField(default=0)
     created_at = models.DateTimeField(auto_now_add=True, db_index=True)
