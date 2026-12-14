@@ -83,11 +83,18 @@ def test_create_post_accepts_own_upload(users, category):
     assert post.image_url == url
 
 
-@pytest.mark.parametrize("blur", ["javascript:alert(1)", "data:image/webp;base64," + "A" * 5000])
+@pytest.mark.parametrize(
+    "blur",
+    [
+        "javascript:alert(1)",
+        "data:image/png;base64,AAAA",  # only the WebP placeholder we generate is allowed
+        "data:image/webp;base64," + "A" * 5000,
+    ],
+)
 def test_create_post_rejects_bad_blur_placeholder(users, category, blur):
     with pytest.raises(HttpError) as exc:
         services.create_post(users[0], _payload(category, blur_data_url=blur))
-    assert exc.value.status_code == 422
+    assert exc.value.status_code == 400
 
 
 # --- B11: idempotent post creation ----------------------------------------------------

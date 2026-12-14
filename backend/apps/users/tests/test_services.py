@@ -9,7 +9,7 @@ VALID = {"username": "ShadowRonin_42", "avatar_url": "/avatars/12.svg", "accept_
 
 @pytest.mark.django_db
 def test_complete_onboarding_saves_profile_and_terms():
-    user = UserFactory()
+    user = UserFactory(onboarded_at=None)
     services.complete_onboarding(user, **VALID)
     user.refresh_from_db()
     assert user.username == "ShadowRonin_42"
@@ -21,7 +21,7 @@ def test_complete_onboarding_saves_profile_and_terms():
 
 @pytest.mark.django_db
 def test_complete_onboarding_runs_once():
-    user = UserFactory()
+    user = UserFactory(onboarded_at=None)
     services.complete_onboarding(user, **VALID)
     with pytest.raises(RuleViolation) as exc:
         services.complete_onboarding(user, **{**VALID, "username": "OtherName"})
@@ -30,16 +30,18 @@ def test_complete_onboarding_runs_once():
 
 @pytest.mark.django_db
 def test_complete_onboarding_requires_terms():
+    user = UserFactory(onboarded_at=None)
     with pytest.raises(RuleViolation) as exc:
-        services.complete_onboarding(UserFactory(), **{**VALID, "accept_terms": False})
+        services.complete_onboarding(user, **{**VALID, "accept_terms": False})
     assert exc.value.code == "terms_not_accepted"
 
 
 @pytest.mark.django_db
 @pytest.mark.parametrize("avatar", ["/avatars/0.svg", "/avatars/381.svg", "https://x.test/a.png"])
 def test_complete_onboarding_rejects_unknown_avatars(avatar):
+    user = UserFactory(onboarded_at=None)
     with pytest.raises(RuleViolation) as exc:
-        services.complete_onboarding(UserFactory(), **{**VALID, "avatar_url": avatar})
+        services.complete_onboarding(user, **{**VALID, "avatar_url": avatar})
     assert exc.value.code == "invalid_avatar"
 
 

@@ -2,7 +2,7 @@ import pytest
 from django.core.files.uploadedfile import SimpleUploadedFile
 
 from apps.media import images, services
-from apps.media.tests.images import image_bytes
+from apps.media.tests.images import image_bytes, png_declaring
 from apps.users.tests.factories import UserFactory
 
 URL = "/api/media/post-image"
@@ -47,6 +47,15 @@ def test_post_image_rejects_too_many_pixels_before_decoding(user_client, fake_r2
     res = _upload(user_client, image_bytes(size=(200, 200)))
     assert res.status_code == 400
     assert res.json()["code"] == "image_too_large"
+
+
+@pytest.mark.django_db
+def test_post_image_rejects_png_declaring_over_48_megapixels(user_client, fake_r2):
+    # Header-only PNG: decoding would fail as invalid_image, so this code proves it never decoded.
+    res = _upload(user_client, png_declaring(8000, 6001), "huge.png")
+    assert res.status_code == 400
+    assert res.json()["code"] == "image_too_large"
+    assert fake_r2.objects == {}
 
 
 @pytest.mark.django_db

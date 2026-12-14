@@ -4,8 +4,8 @@ from pathlib import Path
 import pytest
 from PIL import Image, ImageCms, ImageOps
 
-from apps.media.images import InvalidImage, to_webp_banner
-from apps.media.tests.images import image_bytes
+from apps.media.images import MAX_PIXELS, InvalidImage, open_image, to_webp_banner
+from apps.media.tests.images import image_bytes, png_declaring
 
 
 def _open(data: bytes) -> Image.Image:
@@ -71,6 +71,15 @@ def test_rejects_bad_images(data, code):
     with pytest.raises(InvalidImage) as exc:
         to_webp_banner(data)
     assert exc.value.code == code
+
+
+def test_open_image_rejects_oversized_header_before_decoding():
+    # 8000x6001 is just over 48 MP and under Pillow's own bomb limit. The file holds no real
+    # pixels, so "image_too_large" (not "invalid_image") proves the size check ran first.
+    assert MAX_PIXELS < 8000 * 6001
+    with pytest.raises(InvalidImage) as exc:
+        open_image(png_declaring(8000, 6001))
+    assert exc.value.code == "image_too_large"
 
 
 def test_malformed_exif_is_an_invalid_image(monkeypatch):

@@ -3,8 +3,9 @@ from uuid import UUID
 
 from django.http import HttpRequest
 from ninja import Router, Status
-from ninja.security import django_auth
 from ninja.throttling import BaseThrottle, UserRateThrottle
+
+from common.auth import onboarded_auth
 
 from .schemas import (
     BookmarkToggleOut,
@@ -78,7 +79,7 @@ def get_post(request: HttpRequest, public_id: UUID):
     return get_post_detail(viewer=request.user, public_id=public_id)
 
 
-@router.post("/", response={201: PostOut}, auth=django_auth)
+@router.post("/", response={201: PostOut}, auth=onboarded_auth)
 def create_post_endpoint(request: HttpRequest, payload: PostCreateIn):
     """Create a new post (authenticated + CSRF + optional Idempotency-Key)."""
     post = create_post_once(
@@ -104,19 +105,19 @@ def create_post_endpoint(request: HttpRequest, payload: PostCreateIn):
     )
 
 
-@router.post("/{public_id}/shard", response=ShardToggleOut, auth=django_auth)
+@router.post("/{public_id}/shard", response=ShardToggleOut, auth=onboarded_auth)
 def shard_post(request: HttpRequest, public_id: UUID):
     """Toggle Soul Shard on a post."""
     return toggle_soul_shard(request.user, public_id)
 
 
-@router.post("/{public_id}/vote", response=PollVoteOut, auth=django_auth)
+@router.post("/{public_id}/vote", response=PollVoteOut, auth=onboarded_auth)
 def vote_post_poll(request: HttpRequest, public_id: UUID, payload: PollVoteIn):
     """Cast or switch a poll vote on a post."""
     return vote_poll(request.user, public_id, payload.option_id)
 
 
-@router.post("/{public_id}/bookmark", response=BookmarkToggleOut, auth=django_auth)
+@router.post("/{public_id}/bookmark", response=BookmarkToggleOut, auth=onboarded_auth)
 def bookmark_post(request: HttpRequest, public_id: UUID):
     """Toggle bookmark on a post."""
     return toggle_bookmark(request.user, public_id)
@@ -133,7 +134,7 @@ def get_post_comments(
     return list_post_comments(request.user, public_id, cursor=cursor, limit=limit)
 
 
-@router.post("/{public_id}/comments", response={201: CommentOut}, auth=django_auth)
+@router.post("/{public_id}/comments", response={201: CommentOut}, auth=onboarded_auth)
 def create_comment(request: HttpRequest, public_id: UUID, payload: CommentCreateIn):
     """Add a comment (or WhatsApp-style reply) to a post."""
     raw_key = request.headers.get("Idempotency-Key")
@@ -151,21 +152,21 @@ def create_comment(request: HttpRequest, public_id: UUID, payload: CommentCreate
     return Status(201, serialize_comment(c))
 
 
-@router.patch("/comments/{comment_id}", response=CommentOut, auth=django_auth)
+@router.patch("/comments/{comment_id}", response=CommentOut, auth=onboarded_auth)
 def edit_comment(request: HttpRequest, comment_id: int, payload: CommentUpdateIn):
     """Edit an active comment owned by the authenticated user."""
     c = update_comment(request.user, comment_id, payload.content)
     return serialize_comment(c)
 
 
-@router.delete("/comments/{comment_id}", response={204: None}, auth=django_auth)
+@router.delete("/comments/{comment_id}", response={204: None}, auth=onboarded_auth)
 def delete_comment(request: HttpRequest, comment_id: int):
     """Tombstone soft-delete a comment owned by the authenticated user."""
     soft_delete_comment(request.user, comment_id)
     return Status(204, None)
 
 
-@router.post("/comments/{comment_id}/shard", response=ShardToggleOut, auth=django_auth)
+@router.post("/comments/{comment_id}/shard", response=ShardToggleOut, auth=onboarded_auth)
 def shard_comment(request: HttpRequest, comment_id: int):
     """Toggle a Soul Shard (like) on a comment."""
     return toggle_comment_soul_shard(request.user, comment_id)
@@ -181,14 +182,14 @@ def track_post_view(request: HttpRequest, public_id: UUID):
     return Status(204, None)
 
 
-@router.patch("/{public_id}", response=PostDetailOut, auth=django_auth)
+@router.patch("/{public_id}", response=PostDetailOut, auth=onboarded_auth)
 def edit_post(request: HttpRequest, public_id: UUID, payload: PostUpdateIn):
     """Edit a post owned by the authenticated user."""
     update_post(request.user, public_id, payload)
     return get_post_detail(viewer=request.user, public_id=public_id)
 
 
-@router.delete("/{public_id}", response={204: None}, auth=django_auth)
+@router.delete("/{public_id}", response={204: None}, auth=onboarded_auth)
 def remove_post(request: HttpRequest, public_id: UUID):
     """Delete a post owned by the authenticated user."""
     delete_post(request.user, public_id)

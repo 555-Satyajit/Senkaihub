@@ -1,14 +1,14 @@
 from uuid import UUID
 
 from ninja import File, Router, Schema, Status, UploadedFile
-from ninja.security import django_auth
 
 from apps.media import services
 from apps.media.models import MediaUpload
 from apps.media.schemas import BannerUploadIn, BannerUploadStartOut, UploadStatusOut
+from common.auth import onboarded_auth
 from common.errors import ErrorOut
 
-router = Router(tags=["media"], auth=django_auth)
+router = Router(tags=["media"], auth=onboarded_auth)
 
 
 def _status_out(upload: MediaUpload) -> dict:

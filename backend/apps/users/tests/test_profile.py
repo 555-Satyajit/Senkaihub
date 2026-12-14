@@ -57,7 +57,7 @@ def test_get_unknown_profile_returns_404():
 
 @pytest.mark.django_db
 def test_patch_profile_requires_auth_and_updates_fields():
-    user = User.objects.create_user(username="naruto", email="n@example.com")
+    user = UserFactory(username="naruto")
 
     anon_client = Client()
     res = anon_client.patch(

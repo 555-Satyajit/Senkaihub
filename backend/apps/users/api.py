@@ -12,6 +12,7 @@ from apps.users.schemas import (
     ProfileUpdateIn,
     UsernameAvailabilityOut,
 )
+from common.auth import onboarded_auth
 from common.errors import ErrorOut
 
 router = Router(tags=["users"], auth=django_auth)
@@ -51,7 +52,11 @@ def username_availability(request, username: str):
     return {"available": reason is None, "reason": reason}
 
 
-@router.patch("/me/profile", response={200: ProfileOut, 400: ErrorOut, 401: ErrorOut})
+@router.patch(
+    "/me/profile",
+    response={200: ProfileOut, 400: ErrorOut, 401: ErrorOut, 403: ErrorOut},
+    auth=onboarded_auth,
+)
 def update_profile(request, payload: ProfileUpdateIn):
     user = services.update_profile(request.auth, **payload.model_dump(exclude_unset=True))
     return services.view_profile(user.username, user)
@@ -67,13 +72,18 @@ def get_profile(request, username: str):
 @router.post(
     "/{username}/follow",
     response={204: None, 400: ErrorOut, 401: ErrorOut, 403: ErrorOut, 404: ErrorOut},
+    auth=onboarded_auth,
 )
 def follow_user(request, username: str):
     services.follow(request.auth, username)
     return Status(204, None)
 
 
-@router.delete("/{username}/follow", response={204: None, 401: ErrorOut, 404: ErrorOut})
+@router.delete(
+    "/{username}/follow",
+    response={204: None, 401: ErrorOut, 403: ErrorOut, 404: ErrorOut},
+    auth=onboarded_auth,
+)
 def unfollow_user(request, username: str):
     services.unfollow(request.auth, username)
     return Status(204, None)
