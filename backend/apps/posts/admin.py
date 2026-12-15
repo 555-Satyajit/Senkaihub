@@ -17,6 +17,7 @@ from django.utils.html import format_html_join
 from unfold.admin import ModelAdmin, TabularInline
 
 from . import shard_store
+from .apex_status import exclude_post, hold_post, release_post
 from .models import (
     ApexSpotlight,
     CommentSoulShard,
@@ -94,9 +95,10 @@ class PostAdmin(ModelAdmin):
         "comments_count",
         "views_count",
         "is_spoiler",
+        "apex_status",
         "created_at",
     )
-    list_filter = ("category", "is_spoiler", "created_at")
+    list_filter = ("category", "is_spoiler", "apex_status", "created_at")
     search_fields = ("title", "caption", "author__username")
     readonly_fields = (
         "public_id",
@@ -104,11 +106,34 @@ class PostAdmin(ModelAdmin):
         "apex_shards_count",
         "comments_count",
         "views_count",
+        # Changed only through the Apex actions below, so the reason and timestamp stay in sync.
+        "apex_status",
+        "apex_status_reason",
+        "apex_status_changed_at",
         "created_at",
         "updated_at",
         "reverse_image_search",
     )
     inlines = [PollOptionInline]
+    actions = ["hold_from_apex", "release_to_apex", "exclude_from_apex"]
+
+    def _apply_apex(self, request, queryset, change, verb: str) -> None:
+        changed = sum(1 for post in queryset if change(post))
+        self.message_user(request, f"{verb} {changed} post(s).")
+
+    @admin.action(description="Hold from Apex", permissions=["change"])
+    def hold_from_apex(self, request, queryset):
+        reason = f"admin {request.user.get_username()}"
+        self._apply_apex(request, queryset, lambda p: hold_post(p, reason), "Held")
+
+    @admin.action(description="Release to Apex", permissions=["change"])
+    def release_to_apex(self, request, queryset):
+        self._apply_apex(request, queryset, release_post, "Released")
+
+    @admin.action(description="Exclude from Apex", permissions=["change"])
+    def exclude_from_apex(self, request, queryset):
+        reason = f"admin {request.user.get_username()}"
+        self._apply_apex(request, queryset, lambda p: exclude_post(p, reason), "Excluded")
 
     @admin.display(description="Reverse image search")
     def reverse_image_search(self, obj):

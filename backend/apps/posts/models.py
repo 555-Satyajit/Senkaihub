@@ -44,6 +44,12 @@ class PostCategory(models.Model):
 class Post(models.Model):
     """A user-created post in a clan or the public feed."""
 
+    class ApexStatus(models.TextChoices):
+        # Integrity switch for The Apex only; held and excluded posts stay in the feed.
+        ELIGIBLE = "eligible"
+        HELD = "held"
+        EXCLUDED = "excluded"
+
     POLL_DURATION_CHOICES = [
         ("1 day", "1 day"),
         ("3 days", "3 days"),
@@ -81,6 +87,16 @@ class Post(models.Model):
     apex_shards_count = models.PositiveIntegerField(default=0)
     comments_count = models.PositiveIntegerField(default=0)
     views_count = models.PositiveIntegerField(default=0)
+    # Admin and integrity only; never exposed in the API. Change it via apps.posts.apex_status.
+    apex_status = models.CharField(
+        max_length=10,
+        choices=ApexStatus.choices,
+        default=ApexStatus.ELIGIBLE,
+        db_default=ApexStatus.ELIGIBLE,
+        db_index=True,
+    )
+    apex_status_reason = models.CharField(max_length=200, blank=True, default="", db_default="")
+    apex_status_changed_at = models.DateTimeField(null=True, blank=True)
     created_at = models.DateTimeField(auto_now_add=True, db_index=True)
     updated_at = models.DateTimeField(auto_now=True)
 
