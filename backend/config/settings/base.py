@@ -44,6 +44,7 @@ INSTALLED_APPS = [
     "apps.users",
     "apps.media",
     "apps.posts",
+    "apps.moderation",
 ]
 
 MIDDLEWARE = [
@@ -282,6 +283,17 @@ UNFOLD = {
                         "title": "Comment soul shards",
                         "icon": "thumb_up",
                         "link": "/admin/posts/commentsoulshard/",
+                    },
+                ],
+            },
+            {
+                "title": "Moderation",
+                "separator": True,
+                "items": [
+                    {
+                        "title": "Integrity signals",
+                        "icon": "gpp_maybe",
+                        "link": "/admin/moderation/integritysignal/",
                     },
                 ],
             },

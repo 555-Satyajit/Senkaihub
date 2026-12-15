@@ -1,0 +1,46 @@
+from django.contrib import admin
+from unfold.admin import ModelAdmin
+
+from common.errors import RuleViolation
+
+from .models import IntegritySignal
+from .services import resolve_signal
+
+
+@admin.register(IntegritySignal)
+class IntegritySignalAdmin(ModelAdmin):
+    list_display = ("id", "kind", "severity", "status", "post", "subject_user", "created_at")
+    list_filter = ("kind", "severity", "status")
+    search_fields = ("post__public_id", "subject_user__username")
+    list_select_related = ("post", "subject_user")
+    # Evidence is written by detectors; admins only add a note and confirm or dismiss.
+    readonly_fields = [f.name for f in IntegritySignal._meta.fields if f.name != "resolution_note"]
+    actions = ["confirm_signals", "dismiss_signals"]
+
+    def has_add_permission(self, request):
+        return False
+
+    def has_delete_permission(self, request, obj=None):
+        return False
+
+    def _resolve(self, request, queryset, *, confirmed: bool) -> int:
+        resolved = 0
+        for signal in queryset.filter(status=IntegritySignal.Status.OPEN):
+            try:
+                resolve_signal(
+                    signal, by=request.user, confirmed=confirmed, note=signal.resolution_note
+                )
+            except RuleViolation:
+                continue  # another admin resolved it in the meantime
+            resolved += 1
+        return resolved
+
+    @admin.action(description="Confirm selected signals", permissions=["change"])
+    def confirm_signals(self, request, queryset):
+        resolved = self._resolve(request, queryset, confirmed=True)
+        self.message_user(request, f"Confirmed {resolved} signal(s).")
+
+    @admin.action(description="Dismiss selected signals", permissions=["change"])
+    def dismiss_signals(self, request, queryset):
+        resolved = self._resolve(request, queryset, confirmed=False)
+        self.message_user(request, f"Dismissed {resolved} signal(s).")
