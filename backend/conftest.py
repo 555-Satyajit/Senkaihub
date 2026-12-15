@@ -2,6 +2,8 @@ import pytest
 from django.core.cache import cache
 
 from apps.media import storage
+from apps.posts import shard_store
+from apps.posts.tests.fake_valkey import FakeValkey
 
 
 class FakeR2:
@@ -35,6 +37,13 @@ def fake_r2(monkeypatch, settings):
     fake = FakeR2()
     for name in ("presigned_put_url", "download", "upload", "delete"):
         monkeypatch.setattr(storage, name, getattr(fake, name))
+    return fake
+
+
+@pytest.fixture
+def fake_valkey(monkeypatch):
+    fake = FakeValkey()
+    monkeypatch.setattr(shard_store, "get_client", lambda: fake)
     return fake
 
 

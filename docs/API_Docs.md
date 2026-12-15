@@ -281,7 +281,9 @@ cd frontend; pnpm test -- --run
 - **Hierarchy:** If a parent flag (e.g. `clans`) is disabled, all child flags (`clans.*`) evaluate to `false`.
 
 
-## Step 14: The Apex — Hall of Fame
+## Step 14: The Apex — Hall of Fame & Art Gallery
+
+### Hall of Fame
 - **Overview:** At each UTC period boundary (`weekly`, `monthly`, `yearly`), SenkaiHub snapshots the top 10 qualifying posts into permanent `HallOfFameEntry` rows — one set overall (`scope="all"`) and one set per active, gallery-eligible `PostCategory` (`scope=<slug>`). Public read endpoints follow in issue #28.
 - **Periods & Keys (UTC):**
   - `weekly`: `YYYY-WNN` (ISO week, Monday `00:00 UTC` to next Monday `00:00 UTC`)
@@ -315,6 +317,29 @@ cd frontend; pnpm test -- --run
   - **Permissions:** Standard Django model permissions (`posts.*_halloffameentry`); staff without `change_halloffameentry` receive `403` on the recompute view.
   - **Manual curation:** Admins can add/edit `period_type`, `period_key`, `scope`, `rank`, and `post` (validated against period key format, `"all"` or existing category slug, rank `1..10`, and both slot/post uniqueness constraints as form errors). Saving automatically sets `is_manual=True`, `curated_by`, `author`, `snapshot`, `shards`, `comments`, and `score`, and invalidates affected caches on commit. Deleting entries (`delete_model` / `delete_queryset`) also invalidates affected caches on commit.
   - **Recompute action & view:** Changelist action *"Recompute selected periods"* and custom view `/admin/posts/halloffameentry/hall-of-fame/recompute/` (with optional `allow_open`) run `compute_hall_of_fame(..., force=True)`, keeping `is_manual=True` entries pinned in their ranks while refilling all remaining slots.
+
+### Art Gallery (Ranking & Valkey Sorted-Set Rebuild)
+- **Overview:** The Art Gallery maintains two ranking lanes (`trending` and `top`) as Valkey sorted sets (ZSETs), rebuilt periodically from PostgreSQL by Celery Beat. Valkey is treated as a rebuildable cache (public read endpoint and Postgres fallback follow in issue #24).
+- **Eligibility Gates (`apps.posts.apex_services.gallery_candidates`):**
+  - `include_in_gallery=True`
+  - `category.is_gallery_eligible=True` and `category.is_active=True`
+  - `image_url != ""`
+  - Author passes `eligible_author_q(now)` (`date_joined <= now - APEX_MIN_ACCOUNT_AGE_DAYS`, `shards_earned >= APEX_MIN_SHARDS_EARNED`, `is_private=False`, `is_active=True`)
+  - `trending` lane only: `created_at >= now - APEX_TRENDING_WINDOW_DAYS` (default `14` days); `top` includes all ages.
+- **Scoring Formulas (self-engagement excluded):**
+  - `S = post.apex_shards_count`, `C` = count of `PostComment` rows with `is_deleted=False` and `author_id != post.author_id`, `V = post.views_count`, `h = max(0, (now - post.created_at) / 3600s)`.
+  - `score_trending`: `(3*S + 2*C + 0.1*min(V, 50*S + 500)) / (h + 2) ** 1.5`
+  - `score_top`: `S * 1_000_000 + 2*C`
+- **Valkey Keys & Refresh Cadence (`CELERY_BEAT_SCHEDULE` in `config/settings/base.py`):**
+  - `apex:gallery:{category_slug}:{lane}`: one ZSET per active, gallery-eligible category (members = post IDs as strings).
+  - `apex:gallery:all:{lane}`: union ZSET across all eligible categories.
+  - `apex:gallery:meta:built:{lane}`: ISO UTC timestamp string of the last successful rebuild (no expiry; disjoint `meta:` namespace so a category slug like `built` cannot collide).
+  - `apex:gallery:meta:lock:{lane}`: per-lane rebuild mutex (`SET NX EX 240`, released via token-checked Lua delete) so overlapping refreshes cannot overwrite newer state or collide on `:tmp` keys.
+  - `apex-gallery-trending`: `apps.posts.tasks.refresh_apex_gallery_scores_task("trending")` — every `300` s (5 min).
+  - `apex-gallery-top`: `apps.posts.tasks.refresh_apex_gallery_scores_task("top")` — every `1800` s (30 min).
+- **Atomic Rebuild-and-Rename (`apps.posts.apex_services.rebuild_gallery_sets`):**
+  - Returns `0` gracefully if Valkey is unavailable (`shard_store.get_client() is None`), if another rebuild already holds `apex:gallery:meta:lock:{lane}`, or if the pipeline raises (error logged; lock released in `finally`).
+  - In a single Valkey pipeline across `all` and every active, gallery-eligible category: non-empty sets run `DEL key:tmp` → chunked `ZADD key:tmp` (chunks of 1000) → `RENAME key:tmp key`; empty categories run `DEL key:tmp key` so removed candidates never linger (the `meta:built` marker distinguishes an empty category from an unbuilt cache); finally `SET apex:gallery:meta:built:{lane} <iso now>`.
 
 
 ## Step 15: Integrity — Signals & Trust Levels (no public endpoints)

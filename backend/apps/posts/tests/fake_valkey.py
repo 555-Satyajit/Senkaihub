@@ -3,6 +3,7 @@
 Covers only the commands the posts app uses. Values come back as bytes, like the real client.
 """
 
+import fnmatch
 import random
 import time
 
@@ -64,7 +65,79 @@ class FakeValkey:
         if nx and _b(key) in self.data:
             return None
         self.data[_b(key)] = _b(value)
+        if ex is not None:
+            self.ttl[_b(key)] = ex
         return True
+
+    def eval(self, script, numkeys, *keys_and_args):
+        if numkeys == 1 and "redis.call('get', KEYS[1]) == ARGV[1]" in script:
+            key, token = keys_and_args[0], keys_and_args[1]
+            if self.data.get(_b(key)) == _b(token):
+                return self.delete(key)
+            return 0
+        raise NotImplementedError("Unsupported Lua script in FakeValkey.eval")
+
+    def get(self, key):
+        value = self.data.get(_b(key))
+        return value if isinstance(value, bytes) else None
+
+    def rename(self, src, dst):
+        src_b, dst_b = _b(src), _b(dst)
+        if src_b not in self.data:
+            raise KeyError(f"no such key: {src}")
+        self.data[dst_b] = self.data.pop(src_b)
+        if src_b in self.ttl:
+            self.ttl[dst_b] = self.ttl.pop(src_b)
+        else:
+            self.ttl.pop(dst_b, None)
+        return True
+
+    def keys(self, pattern="*"):
+        pat = pattern.decode() if isinstance(pattern, bytes) else str(pattern)
+        return [k for k in self.data if fnmatch.fnmatch(k.decode(), pat)]
+
+    def zadd(self, key, mapping):
+        zset = self.data.setdefault(_b(key), {})
+        added = 0
+        for member, score in mapping.items():
+            member_b = _b(member)
+            if member_b not in zset:
+                added += 1
+            zset[member_b] = float(score)
+        return added
+
+    def zcard(self, key):
+        zset = self.data.get(_b(key))
+        return len(zset) if isinstance(zset, dict) else 0
+
+    def zscore(self, key, member):
+        zset = self.data.get(_b(key))
+        if not isinstance(zset, dict):
+            return None
+        return zset.get(_b(member))
+
+    def _slice_zset(self, key, start, end, *, reverse: bool, withscores: bool):
+        zset = self.data.get(_b(key))
+        if not isinstance(zset, dict) or not zset:
+            return []
+        ordered = sorted(zset.items(), key=lambda item: (item[1], item[0]), reverse=reverse)
+        length = len(ordered)
+        if start < 0:
+            start = max(length + start, 0)
+        if end < 0:
+            end = length + end
+        if start > end or start >= length:
+            return []
+        sliced = ordered[start : end + 1]
+        if withscores:
+            return sliced
+        return [member for member, _ in sliced]
+
+    def zrange(self, key, start, end, withscores=False):
+        return self._slice_zset(key, start, end, reverse=False, withscores=withscores)
+
+    def zrevrange(self, key, start, end, withscores=False):
+        return self._slice_zset(key, start, end, reverse=True, withscores=withscores)
 
     def incrby(self, key, amount):
         value = int(self.data.get(_b(key), b"0")) + amount
