@@ -44,6 +44,7 @@ INSTALLED_APPS = [
     "apps.users",
     "apps.media",
     "apps.posts",
+    "apps.moderation",
 ]
 
 MIDDLEWARE = [
@@ -193,6 +194,11 @@ CELERY_BEAT_SCHEDULE = {
         "task": "apps.posts.tasks.flush_post_views_task",
         "schedule": 30,
     },
+    # Integrity: refresh every user's trust level (apps.users.trust) nightly.
+    "recompute-trust-levels": {
+        "task": "apps.users.tasks.recompute_trust_levels_task",
+        "schedule": crontab(minute=0, hour=3),
+    },
     # The Apex: Hall of Fame periodic snapshots (UTC).
     "apex-hof-weekly": {
         "task": "apps.posts.tasks.compute_hall_of_fame_task",
@@ -232,6 +238,14 @@ APEX_TRENDING_WINDOW_DAYS = env.int("APEX_TRENDING_WINDOW_DAYS", default=14)
 APEX_GALLERY_PAGE_CACHE_TTL = 60
 APEX_BOOST_SLOT_INDEX = 3  # 0-based: the 4th card on the first feed page
 APEX_BOOST_POOL_SIZE = 20
+
+# Integrity trust levels (apps.users.trust). TL0 new or inactive, TL1 established after
+# TL1_MIN_DAYS since onboarding with any activity, TL2 trusted after TL2_MIN_DAYS with
+# TL2_MIN_ACTIVITY posts + comments and few rejected reports, TL3 verified artists.
+TRUST_TL1_MIN_DAYS = env.int("TRUST_TL1_MIN_DAYS", default=7)
+TRUST_TL2_MIN_DAYS = env.int("TRUST_TL2_MIN_DAYS", default=30)
+TRUST_TL2_MIN_ACTIVITY = env.int("TRUST_TL2_MIN_ACTIVITY", default=10)
+TRUST_TL2_MAX_REJECTED_REPORTS = env.int("TRUST_TL2_MAX_REJECTED_REPORTS", default=3)
 
 LOGGING = {
     "version": 1,
@@ -282,6 +296,17 @@ UNFOLD = {
                         "title": "Comment soul shards",
                         "icon": "thumb_up",
                         "link": "/admin/posts/commentsoulshard/",
+                    },
+                ],
+            },
+            {
+                "title": "Moderation",
+                "separator": True,
+                "items": [
+                    {
+                        "title": "Integrity signals",
+                        "icon": "gpp_maybe",
+                        "link": "/admin/moderation/integritysignal/",
                     },
                 ],
             },

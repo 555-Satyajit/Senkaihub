@@ -1,4 +1,8 @@
 import { API_BASE_URL as API_BASE, csrfHeaders } from "@/lib/api/client";
+import type { components } from "@/lib/api/schema";
+
+type PostCreateSchema = components["schemas"]["PostCreateIn"];
+type PostSchema = components["schemas"]["PostOut"];
 
 export interface ApiPostCategory {
   id: number;
@@ -17,6 +21,10 @@ export interface CreatePostPayload {
   blur_data_url?: string;
   is_spoiler: boolean;
   include_in_gallery?: boolean;
+  /** Defaults to "original" on the server. */
+  provenance?: PostCreateSchema["provenance"];
+  /** Required when provenance is "repost": a public http(s) link to the original. */
+  source_url?: PostCreateSchema["source_url"];
   spoiler_threshold: string;
   poll_options?: string[];
   poll_duration?: string;
@@ -31,6 +39,8 @@ export interface CreatePostResponse {
   image_url: string;
   is_spoiler: boolean;
   include_in_gallery?: boolean;
+  provenance: NonNullable<PostSchema["provenance"]>;
+  source_url: NonNullable<PostSchema["source_url"]>;
   spoiler_threshold: string;
   poll_duration: string;
   poll_options: { id: number; text: string; order: number }[];

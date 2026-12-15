@@ -1,11 +1,15 @@
 import base64
 import binascii
 import hashlib
+import unicodedata
 from datetime import timedelta
+from urllib.parse import urlsplit
 from uuid import UUID
 
 from django.conf import settings
 from django.core.cache import cache
+from django.core.exceptions import ValidationError
+from django.core.validators import URLValidator
 from django.db import IntegrityError, transaction
 from django.db.models import F
 from django.db.models.functions import Greatest
@@ -37,6 +41,9 @@ BLUR_DATA_URL_PREFIX = "data:image/webp;base64,"
 MAX_BLUR_DATA_URL_LENGTH = 4096
 POST_IDEMPOTENCY_TTL = 24 * 60 * 60  # seconds a replayed Idempotency-Key returns the same post
 POST_IDEMPOTENCY_LOCK_TTL = 30
+MAX_SOURCE_URL_LENGTH = 500
+MAX_APEX_REASON = 200
+_source_url_validator = URLValidator(schemes=["http", "https"])
 
 
 def _is_webp_data_url(value: str) -> bool:
@@ -56,6 +63,49 @@ def _is_own_post_media(url: str, author) -> bool:
         return True  # storage not configured (local dev / tests without R2)
     key = storage.key_from_public_url(url)
     return key is not None and key.startswith(f"posts/{author.id}/")
+
+
+def _host(url: str) -> str:
+    # NFKC folds lookalikes browsers resolve to ASCII (e.g. fullwidth letters) before comparing.
+    host = unicodedata.normalize("NFKC", urlsplit(url).hostname or "")
+    return host.rstrip(".").lower()
+
+
+def _clean_source_url(raw: str, provenance: str) -> str:
+    """Validate a post's source link: a public http(s) URL that isn't on our own hosts."""
+    url = raw.strip()
+    if not url:
+        if provenance == Post.Provenance.REPOST:
+            raise RuleViolation(
+                "source_url_required", "Reposts need a link to the original.", status=422
+            )
+        return ""
+    invalid = RuleViolation(
+        "invalid_source_url", "Source link must be a public http(s) URL.", status=422
+    )
+    if len(url) > MAX_SOURCE_URL_LENGTH:
+        raise RuleViolation(
+            "invalid_source_url",
+            f"Source link must be {MAX_SOURCE_URL_LENGTH} characters or fewer.",
+            status=422,
+        )
+    try:
+        _source_url_validator(url)
+    except ValidationError as exc:
+        raise invalid from exc
+    parts = urlsplit(url)
+    # "https://pixiv.net@evil.example" would show one host and link to another.
+    if parts.username is not None or parts.password is not None:
+        raise invalid
+    host = _host(url)
+    own_hosts = {h for h in (_host(settings.FRONTEND_URL), _host(settings.R2_PUBLIC_BASE_URL)) if h}
+    if any(host == own or host.endswith(f".{own}") for own in own_hosts):
+        raise RuleViolation(
+            "invalid_source_url",
+            "Source link must point to the original, not to SenkaiHub.",
+            status=422,
+        )
+    return url
 
 
 def _validate_gallery_opt_in(category: PostCategory, image_url: str) -> None:
@@ -117,6 +167,9 @@ def create_post(author, data: PostCreateIn) -> Post:
         if not spoiler_threshold or len(spoiler_threshold) > 60:
             raise HttpError(422, "Spoiler threshold is required when spoiler blur is enabled.")
 
+    provenance = Post.Provenance(data.provenance)
+    source_url = _clean_source_url(data.source_url, provenance)
+
     clan_name = (data.clan_name or "").strip()[:80]
     poll_duration = data.poll_duration if cleaned_poll_options else ""
 
@@ -132,6 +185,8 @@ def create_post(author, data: PostCreateIn) -> Post:
             blur_data_url=blur_data_url,
             is_spoiler=data.is_spoiler,
             include_in_gallery=data.include_in_gallery,
+            provenance=provenance,
+            source_url=source_url,
             spoiler_threshold=spoiler_threshold,
             poll_duration=poll_duration,
         )
@@ -188,8 +243,12 @@ def _get_visible_post_or_404(user, public_id: UUID) -> Post:
     return post
 
 
-def toggle_soul_shard(user, public_id: UUID) -> dict:
-    """Toggle a user's Soul Shard using Valkey write-behind (zero DB row locks on hot path)."""
+def toggle_soul_shard(user, public_id: UUID, ip_hash: str = "") -> dict:
+    """Toggle a user's Soul Shard using Valkey write-behind (zero DB row locks on hot path).
+
+    With Valkey, the toggle is also appended to the post's shard log with the keyed `ip_hash`
+    (never the raw IP). The sync fallback skips the log.
+    """
     post = _get_visible_post_or_404(user, public_id)
     r = shard_store.get_client()
     if r is None:
@@ -221,6 +280,7 @@ def toggle_soul_shard(user, public_id: UUID) -> dict:
         lambda: SoulShard.objects.filter(post=post).values_list("user_id", flat=True),
     )
     r.sadd(shard_store.DIRTY_POSTS, str(post.id))
+    shard_store.log_shard_event(r, post.id, user.id, ip_hash, sharded)
     return {"sharded": sharded, "likes_count": likes_count}
 
 
@@ -596,3 +656,46 @@ def moderator_soft_delete_comments(comment_ids) -> int:
     for post_id in per_post:
         _bump_post_comments_cache_version(post_id)
     return len(targets)
+
+
+# --- Apex eligibility switch (Post.apex_status). Holding never touches the normal feed. ---
+
+
+def _apex_transition(post: Post, *, allowed_from: set[str], to: str, reason: str) -> bool:
+    """Move post to `to` if its locked DB status is in allowed_from. True if it changed."""
+    with transaction.atomic():
+        current = Post.objects.select_for_update().only("apex_status").filter(pk=post.pk).first()
+        if current is None:  # deleted meanwhile (e.g. during a bulk admin action)
+            return False
+        if current.apex_status not in allowed_from:
+            post.apex_status = current.apex_status
+            return False
+        post.apex_status = to
+        post.apex_status_reason = reason.strip()[:MAX_APEX_REASON]
+        post.apex_status_changed_at = timezone.now()
+        post.save(update_fields=["apex_status", "apex_status_reason", "apex_status_changed_at"])
+    return True
+
+
+def hold_post(post: Post, reason: str) -> bool:
+    """eligible -> held. A no-op if the post is already held or excluded."""
+    return _apex_transition(
+        post, allowed_from={Post.ApexStatus.ELIGIBLE}, to=Post.ApexStatus.HELD, reason=reason
+    )
+
+
+def release_post(post: Post) -> bool:
+    """held -> eligible only; never un-excludes a post."""
+    return _apex_transition(
+        post, allowed_from={Post.ApexStatus.HELD}, to=Post.ApexStatus.ELIGIBLE, reason=""
+    )
+
+
+def exclude_post(post: Post, reason: str) -> bool:
+    """Any status -> excluded."""
+    return _apex_transition(
+        post,
+        allowed_from={Post.ApexStatus.ELIGIBLE, Post.ApexStatus.HELD},
+        to=Post.ApexStatus.EXCLUDED,
+        reason=reason,
+    )

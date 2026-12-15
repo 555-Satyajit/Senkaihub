@@ -16,6 +16,8 @@ from django.urls import path, reverse
 from django.utils.html import format_html_join
 from unfold.admin import ModelAdmin, TabularInline
 
+from common.admin_save import save_changed_fields
+
 from . import shard_store
 from .models import (
     ApexSpotlight,
@@ -29,6 +31,7 @@ from .models import (
 )
 from .periods import is_valid_period_key
 from .reverse_image import reverse_image_links
+from .services import exclude_post, hold_post, release_post
 
 CATEGORIES_CACHE_KEY = "posts:active_categories"
 APEX_GALLERY_CACHE_VER_KEY = "apex:gallery:ver"
@@ -58,9 +61,9 @@ def _author_sum(model, author_field: str, value_field: str):
 
 @admin.register(PostCategory)
 class PostCategoryAdmin(ModelAdmin):
-    list_display = ("name", "slug", "is_active", "is_gallery_eligible", "order")
-    list_editable = ("is_active", "is_gallery_eligible", "order")
-    list_filter = ("is_active", "is_gallery_eligible")
+    list_display = ("name", "slug", "is_active", "is_gallery_eligible", "is_ai_category", "order")
+    list_editable = ("is_active", "is_gallery_eligible", "is_ai_category", "order")
+    list_filter = ("is_active", "is_gallery_eligible", "is_ai_category")
     prepopulated_fields = {"slug": ("name",)}
     search_fields = ("name",)
 
@@ -94,9 +97,11 @@ class PostAdmin(ModelAdmin):
         "comments_count",
         "views_count",
         "is_spoiler",
+        "provenance",
+        "apex_status",
         "created_at",
     )
-    list_filter = ("category", "is_spoiler", "created_at")
+    list_filter = ("category", "is_spoiler", "provenance", "apex_status", "created_at")
     search_fields = ("title", "caption", "author__username")
     readonly_fields = (
         "public_id",
@@ -104,11 +109,41 @@ class PostAdmin(ModelAdmin):
         "apex_shards_count",
         "comments_count",
         "views_count",
+        # Fixed after creation in v1; editing here would skip the source-link validation.
+        "provenance",
+        "source_url",
+        # Changed only through the Apex actions below, so the reason and timestamp stay in sync.
+        "apex_status",
+        "apex_status_reason",
+        "apex_status_changed_at",
         "created_at",
         "updated_at",
         "reverse_image_search",
     )
     inlines = [PollOptionInline]
+    actions = ["hold_from_apex", "release_to_apex", "exclude_from_apex"]
+
+    def save_model(self, request, obj, form, change):
+        # Don't rewrite counters or apex_status loaded before a concurrent service update.
+        save_changed_fields(obj, form, change)
+
+    def _apply_apex(self, request, queryset, change, verb: str) -> None:
+        changed = sum(1 for post in queryset if change(post))
+        self.message_user(request, f"{verb} {changed} post(s).")
+
+    @admin.action(description="Hold from Apex", permissions=["change"])
+    def hold_from_apex(self, request, queryset):
+        reason = f"admin {request.user.get_username()}"
+        self._apply_apex(request, queryset, lambda p: hold_post(p, reason), "Held")
+
+    @admin.action(description="Release to Apex", permissions=["change"])
+    def release_to_apex(self, request, queryset):
+        self._apply_apex(request, queryset, release_post, "Released")
+
+    @admin.action(description="Exclude from Apex", permissions=["change"])
+    def exclude_from_apex(self, request, queryset):
+        reason = f"admin {request.user.get_username()}"
+        self._apply_apex(request, queryset, lambda p: exclude_post(p, reason), "Excluded")
 
     @admin.display(description="Reverse image search")
     def reverse_image_search(self, obj):

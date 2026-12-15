@@ -5,12 +5,19 @@ The sentinel keeps the set alive when the last user unshards: Valkey deletes emp
 missing set would be re-seeded from PostgreSQL before the flush task has caught up.
 """
 
+import logging
+
 from django.core.cache import cache
+
+logger = logging.getLogger(__name__)
 
 SEEDED = "seeded"  # sentinel member; never a user id
 DIRTY_POSTS = "shards:dirty_posts"
 DIRTY_COMMENTS = "shards:dirty_comments"
 DIRTY_VIEWS = "views:dirty_posts"
+# Shard event log for anomaly checks: a capped stream per post that expires after 30 days.
+SHARD_LOG_MAXLEN = 5000
+SHARD_LOG_TTL = 30 * 24 * 60 * 60
 
 
 def get_client():
@@ -35,6 +42,27 @@ def comment_key(comment_id: int) -> str:
 
 def view_delta_key(post_id: int) -> str:
     return f"views:post:{post_id}:delta"
+
+
+def shard_log_key(post_id: int) -> str:
+    return f"shards:log:{post_id}"
+
+
+def log_shard_event(r, post_id: int, user_id: int, ip_hash: str, sharded: bool) -> None:
+    """Append one shard toggle to the post's capped stream. Never raises: it's evidence only."""
+    key = shard_log_key(post_id)
+    try:
+        pipe = r.pipeline()
+        pipe.xadd(
+            key,
+            {"user": str(user_id), "ip": ip_hash, "op": "add" if sharded else "remove"},
+            maxlen=SHARD_LOG_MAXLEN,
+            approximate=True,
+        )
+        pipe.expire(key, SHARD_LOG_TTL)
+        pipe.execute()
+    except Exception:
+        logger.warning("Could not log shard event for post %s", post_id, exc_info=True)
 
 
 def _text(value) -> str:

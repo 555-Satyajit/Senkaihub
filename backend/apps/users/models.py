@@ -16,6 +16,13 @@ class User(AbstractUser):
     terms_accepted_at = models.DateTimeField(null=True, blank=True)
     # Null until the user picks a handle, avatar, and accepts the terms after first sign-in.
     onboarded_at = models.DateTimeField(null=True, blank=True)
+    # Integrity trust level 0-3 (apps.users.trust), recomputed nightly. Never exposed in the API.
+    trust_level = models.PositiveSmallIntegerField(default=0, db_default=0, db_index=True)
+    trust_level_updated_at = models.DateTimeField(null=True, blank=True)
+    is_verified_artist = models.BooleanField(default=False, db_default=False)
+    # Outcomes of this user's reports, written by the reports flow.
+    reports_upheld = models.PositiveIntegerField(default=0, db_default=0)
+    reports_rejected = models.PositiveIntegerField(default=0, db_default=0)
 
     class Meta(AbstractUser.Meta):
         constraints = [
