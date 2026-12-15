@@ -341,7 +341,9 @@ def test_gallery_viewer_state_overlaid_and_not_leaked_in_cache(fake_valkey):
 
 
 @pytest.mark.django_db
-def test_gallery_page1_served_from_cache(fake_valkey, django_assert_num_queries):
+def test_gallery_page1_served_from_cache(fake_valkey, django_assert_num_queries, monkeypatch):
+    from apps.posts import apex_selectors
+
     cat = PostCategory.objects.create(
         name="Fan Art", slug="fan-art", is_active=True, is_gallery_eligible=True
     )
@@ -355,16 +357,107 @@ def test_gallery_page1_served_from_cache(fake_valkey, django_assert_num_queries)
     assert first.status_code == 200
     assert len(first.json()["items"]) == 1
 
-    # Second call must be served purely from cache (0 DB queries).
-    with django_assert_num_queries(0):
+    # Second call skips _load_gallery_page and runs only the 1 PK visibility recheck query.
+    load_spy = MagicMock(side_effect=AssertionError("should not reload cached page 1"))
+    monkeypatch.setattr(apex_selectors, "_load_gallery_page", load_spy)
+    with django_assert_num_queries(1):
         second = client.get(f"{GALLERY_URL}?category={cat.slug}&lane=trending")
     assert second.status_code == 200
     assert second.json() == first.json()
+    assert load_spy.call_count == 0
 
     # Bumping cache version forces a fresh load.
+    monkeypatch.undo()
     cache.set(APEX_GALLERY_CACHE_VER_KEY, "bumped", timeout=None)
     p_new = _make_post(author, cat, title="New Art", apex_shards_count=50)
     rebuild_gallery_sets("trending")
     third = client.get(f"{GALLERY_URL}?category={cat.slug}&lane=trending")
     assert third.status_code == 200
     assert str(p_new.public_id) in [item["public_id"] for item in third.json()["items"]]
+
+
+@pytest.mark.django_db
+def test_gallery_excludes_held_and_excluded_posts(fake_valkey, monkeypatch):
+    cat = PostCategory.objects.create(
+        name="Fan Art", slug="fan-art", is_active=True, is_gallery_eligible=True
+    )
+    author = _make_user("artist_status")
+    eligible = _make_post(author, cat, title="Eligible", apex_shards_count=10)
+    held = _make_post(author, cat, title="Held", apex_shards_count=50)
+    excluded = _make_post(author, cat, title="Excluded", apex_shards_count=80)
+    Post.objects.filter(pk=held.pk).update(apex_status=Post.ApexStatus.HELD)
+    Post.objects.filter(pk=excluded.pk).update(apex_status=Post.ApexStatus.EXCLUDED)
+
+    client = Client()
+    # Valkey rebuild excludes held/excluded posts.
+    rebuild_gallery_sets("top")
+    resp = client.get(f"{GALLERY_URL}?lane=top")
+    assert resp.status_code == 200
+    assert [item["public_id"] for item in resp.json()["items"]] == [str(eligible.public_id)]
+
+    # Postgres fallback also excludes held/excluded posts.
+    cache.clear()
+    monkeypatch.setattr(shard_store, "get_client", lambda: None)
+    fb_resp = client.get(f"{GALLERY_URL}?lane=top")
+    assert fb_resp.status_code == 200
+    assert [item["public_id"] for item in fb_resp.json()["items"]] == [str(eligible.public_id)]
+
+
+@pytest.mark.django_db
+def test_gallery_warm_cache_hides_private_deleted_opted_out_and_held_posts(fake_valkey):
+    cat = PostCategory.objects.create(
+        name="Fan Art", slug="fan-art", is_active=True, is_gallery_eligible=True
+    )
+    a_keep = _make_user("keep_artist")
+    a_priv = _make_user("priv_artist")
+    viewer = _make_user("warm_viewer")
+
+    p_keep = _make_post(a_keep, cat, title="Keep", apex_shards_count=10)
+    _make_post(a_priv, cat, title="Priv", apex_shards_count=50)
+    p_del = _make_post(a_keep, cat, title="Del", apex_shards_count=40)
+    p_opt = _make_post(a_keep, cat, title="OptOut", apex_shards_count=30)
+    p_held = _make_post(a_keep, cat, title="Held", apex_shards_count=20)
+    SoulShard.objects.create(post=p_keep, user=viewer)
+    rebuild_gallery_sets("top")
+
+    # Warm page-1 cache with all 5 posts.
+    anon = Client()
+    warm = anon.get(f"{GALLERY_URL}?lane=top")
+    assert warm.status_code == 200
+    assert len(warm.json()["items"]) == 5
+
+    # Mutate after page 1 is already cached (without clearing cache or rebuilding ZSET).
+    User.objects.filter(pk=a_priv.pk).update(is_private=True)
+    Post.objects.filter(pk=p_del.pk).delete()
+    Post.objects.filter(pk=p_opt.pk).update(include_in_gallery=False)
+    Post.objects.filter(pk=p_held.pk).update(apex_status=Post.ApexStatus.HELD)
+
+    # Warm cache drops all 4 invalid posts and overlays viewer state cleanly.
+    auth = Client()
+    auth.force_login(viewer)
+    after = auth.get(f"{GALLERY_URL}?lane=top")
+    assert after.status_code == 200
+    items = after.json()["items"]
+    assert [item["public_id"] for item in items] == [str(p_keep.public_id)]
+    assert items[0]["is_sharded"] is True
+
+
+@pytest.mark.django_db
+def test_gallery_cache_outage_falls_back_to_postgres(monkeypatch):
+    cat = PostCategory.objects.create(
+        name="Fan Art", slug="fan-art", is_active=True, is_gallery_eligible=True
+    )
+    author = _make_user("outage_artist")
+    post = _make_post(author, cat, title="Survives Outage", apex_shards_count=15)
+
+    def _boom(*args, **kwargs):
+        raise ConnectionError("valkey unreachable")
+
+    monkeypatch.setattr(shard_store, "get_client", _boom)
+    monkeypatch.setattr(cache, "get", _boom)
+    monkeypatch.setattr(cache, "set", _boom)
+    monkeypatch.setattr(cache, "add", _boom)
+
+    resp = Client().get(f"{GALLERY_URL}?category={cat.slug}&lane=trending")
+    assert resp.status_code == 200
+    assert [item["public_id"] for item in resp.json()["items"]] == [str(post.public_id)]

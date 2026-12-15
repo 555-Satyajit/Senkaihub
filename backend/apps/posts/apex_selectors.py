@@ -5,6 +5,7 @@ from datetime import datetime
 
 from django.conf import settings
 from django.core.cache import cache
+from django.db.models import Q
 from django.utils import timezone
 
 from common.errors import RuleViolation
@@ -12,6 +13,7 @@ from common.errors import RuleViolation
 from . import shard_store
 from .admin import APEX_GALLERY_CACHE_VER_KEY
 from .apex_services import (
+    APEX_SPOTLIGHT_CACHE_VER_KEY,
     SPOTLIGHT_CACHE_TTL,
     GalleryLane,
     gallery_built_key,
@@ -21,6 +23,7 @@ from .apex_services import (
     score_trending,
     spotlight_cache_key,
 )
+from .apex_status import apex_allowed_q
 from .models import ApexSpotlight, Post, PostCategory
 from .periods import period_key_for
 from .selectors import (
@@ -35,6 +38,47 @@ logger = logging.getLogger(__name__)
 FALLBACK_CANDIDATE_CAP = 500
 FALLBACK_REBUILD_LOCK_TTL = 60  # seconds
 _SPOTLIGHT_NONE_SENTINEL = "__none__"
+
+
+def _cache_get(key: str, default=None):
+    """Read from Django's cache, treating Valkey/cache outages as cache misses."""
+    try:
+        return cache.get(key, default)
+    except Exception:
+        logger.exception("Cache read failed for %s; falling back to Postgres", key)
+        return default
+
+
+def _cache_set(key: str, value, timeout: int | None) -> None:
+    """Write to Django's cache without failing the request on Valkey/cache outages."""
+    try:
+        cache.set(key, value, timeout)
+    except Exception:
+        logger.exception("Cache write failed for %s", key)
+
+
+def _cache_add(key: str, value, timeout: int) -> bool:
+    """Acquire a short cache lock, returning False if the cache backend is unreachable."""
+    try:
+        return bool(cache.add(key, value, timeout))
+    except Exception:
+        logger.exception("Cache lock add failed for %s", key)
+        return False
+
+
+def _live_gallery_post_q() -> Q:
+    """Current visibility, opt-in, category, and Apex status predicate for gallery posts."""
+    return (
+        Q(
+            author__is_private=False,
+            author__is_active=True,
+            include_in_gallery=True,
+            category__is_active=True,
+            category__is_gallery_eligible=True,
+        )
+        & ~Q(image_url="")
+        & apex_allowed_q()
+    )
 
 
 def encode_gallery_cursor(offset: int) -> str:
@@ -99,7 +143,7 @@ def _validate_gallery_category(category: str) -> str:
 def _enqueue_gallery_rebuild(lane: GalleryLane) -> None:
     """Trigger a background gallery rebuild at most once per 60s when the cache is cold."""
     lock_key = f"apex:gallery:rebuild_lock:{lane}"
-    if not cache.add(lock_key, 1, FALLBACK_REBUILD_LOCK_TTL):
+    if not _cache_add(lock_key, 1, FALLBACK_REBUILD_LOCK_TTL):
         return
     try:
         from .tasks import refresh_apex_gallery_scores_task
@@ -173,11 +217,8 @@ def _load_gallery_page(
     ordered_posts: list[Post] = []
     if page_ids:
         posts = (
-            Post.objects.filter(
-                id__in=page_ids,
-                author__is_private=False,
-                author__is_active=True,
-            )
+            Post.objects.filter(id__in=page_ids)
+            .filter(_live_gallery_post_q())
             .select_related("author", "category")
             .prefetch_related("poll_options")
         )
@@ -189,6 +230,33 @@ def _load_gallery_page(
         "post_ids": [post.id for post in ordered_posts],
         "items": [_serialize_gallery_post(post) for post in ordered_posts],
         "next_cursor": next_cursor,
+    }
+
+
+def _filter_cached_page(page: dict) -> dict:
+    """Drop posts from a cached page that are now deleted, private, opted out, or held."""
+    post_ids: list[int] = page["post_ids"]
+    if not post_ids:
+        return page
+
+    live_ids = set(
+        Post.objects.filter(id__in=post_ids)
+        .filter(_live_gallery_post_q())
+        .values_list("id", flat=True)
+    )
+    if len(live_ids) == len(post_ids):
+        return page
+
+    filtered_ids: list[int] = []
+    filtered_items: list[dict] = []
+    for post_id, item in zip(post_ids, page["items"], strict=True):
+        if post_id in live_ids:
+            filtered_ids.append(post_id)
+            filtered_items.append(item)
+    return {
+        "post_ids": filtered_ids,
+        "items": filtered_items,
+        "next_cursor": page["next_cursor"],
     }
 
 
@@ -213,9 +281,10 @@ def get_current_spotlight(now: datetime | None = None) -> dict | None:
     """Return the active Category of the Week for `now`'s ISO week, cached for 300s."""
     now = now or timezone.now()
     week_key = period_key_for("weekly", now)
-    key = spotlight_cache_key(week_key)
+    ver = _cache_get(APEX_SPOTLIGHT_CACHE_VER_KEY, 1)
+    key = spotlight_cache_key(week_key, ver)
 
-    cached = cache.get(key)
+    cached = _cache_get(key)
     if cached == _SPOTLIGHT_NONE_SENTINEL:
         return None
     if cached is not None:
@@ -223,7 +292,7 @@ def get_current_spotlight(now: datetime | None = None) -> dict | None:
 
     row = ApexSpotlight.objects.select_related("category").filter(week_key=week_key).first()
     if row is None or not row.category.is_active or not row.category.is_gallery_eligible:
-        cache.set(key, _SPOTLIGHT_NONE_SENTINEL, SPOTLIGHT_CACHE_TTL)
+        _cache_set(key, _SPOTLIGHT_NONE_SENTINEL, SPOTLIGHT_CACHE_TTL)
         return None
 
     data = {
@@ -231,7 +300,7 @@ def get_current_spotlight(now: datetime | None = None) -> dict | None:
         "category": _serialize_category(row.category),
         "headline": row.headline,
     }
-    cache.set(key, data, SPOTLIGHT_CACHE_TTL)
+    _cache_set(key, data, SPOTLIGHT_CACHE_TTL)
     return dict(data)
 
 
@@ -251,12 +320,14 @@ def list_gallery(
     limit = max(1, min(limit, 30))
 
     if cursor is None:
-        ver = cache.get(APEX_GALLERY_CACHE_VER_KEY, 1)
+        ver = _cache_get(APEX_GALLERY_CACHE_VER_KEY, 1)
         cache_key = f"apex:gallery:page1:{category}:{lane}:{limit}:v{ver}"
-        page = cache.get(cache_key)
-        if page is None:
+        cached_page = _cache_get(cache_key)
+        if cached_page is None:
             page = _load_gallery_page(category, lane, offset, limit, now)
-            cache.set(cache_key, page, settings.APEX_GALLERY_PAGE_CACHE_TTL)
+            _cache_set(cache_key, page, settings.APEX_GALLERY_PAGE_CACHE_TTL)
+        else:
+            page = _filter_cached_page(cached_page)
     else:
         page = _load_gallery_page(category, lane, offset, limit, now)
 

@@ -28,11 +28,18 @@ logger = logging.getLogger(__name__)
 
 def list_active_categories() -> list[PostCategory]:
     """Return active post categories ordered for display, cached in Valkey."""
-    cached = cache.get(CATEGORIES_CACHE_KEY)
+    try:
+        cached = cache.get(CATEGORIES_CACHE_KEY)
+    except Exception:
+        logger.exception("Failed to read active categories cache; falling back to Postgres")
+        cached = None
     if cached is not None:
         return cached
     categories = list(PostCategory.objects.filter(is_active=True).order_by("order", "name"))
-    cache.set(CATEGORIES_CACHE_KEY, categories, CATEGORIES_CACHE_TTL)
+    try:
+        cache.set(CATEGORIES_CACHE_KEY, categories, CATEGORIES_CACHE_TTL)
+    except Exception:
+        logger.exception("Failed to write active categories cache")
     return categories
 
 

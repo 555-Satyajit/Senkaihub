@@ -342,15 +342,16 @@ cd frontend; pnpm test -- --run
   - **Serving & Fallback (`apps.posts.apex_selectors.list_gallery`):**
     - **Valkey path** (client available and `apex:gallery:meta:built:{lane}` exists): reads `ZREVRANGE apex:gallery:{category}:{lane} offset offset+limit` (`limit + 1` members to detect `next_cursor`). A missing ZSET key means the category is empty.
     - **Postgres fallback** (Valkey client is `None`, raises, or `meta:built:{lane}` is missing): queries `gallery_candidates(lane, ...)` capped at `500` (ordered by `-created_at` for `trending`, `-apex_shards_count` for `top`), scores in Python with `score_trending` / `score_top`, and slices by offset. When a Valkey client is present without a built marker, enqueues `refresh_apex_gallery_scores_task.delay(lane)` guarded by `cache.add("apex:gallery:rebuild_lock:{lane}", 1, 60)`.
-    - **Post loading & privacy:** Loads posts with `author__is_private=False, author__is_active=True` and preserves ranked order; private/deleted posts are dropped immediately while `next_cursor` advances by the raw offset.
-    - **First-page cache & viewer overlay:** When `cursor is None`, caches the viewer-independent page payload under `apex:gallery:page1:{category}:{lane}:{limit}:v{ver}` for `APEX_GALLERY_PAGE_CACHE_TTL` (`60` s), where `ver = cache.get("apex:gallery:ver", 1)` (bumped by `PostCategoryAdmin` and `ApexSpotlightAdmin`). Per-viewer state (`_viewer_state` + live Valkey post shards) is overlaid on every request and never stored in the shared cache.
+    - **Post loading & privacy:** Loads posts with `author__is_private=False, author__is_active=True, include_in_gallery=True, category__is_active=True, category__is_gallery_eligible=True, image_url != "", apex_status="eligible"` (`apex_allowed_q()`) and preserves ranked order; invalid/private/deleted/held posts are dropped immediately while `next_cursor` advances by the raw offset.
+    - **First-page cache & viewer overlay:** When `cursor is None`, caches the viewer-independent page payload under `apex:gallery:page1:{category}:{lane}:{limit}:v{ver}` for `APEX_GALLERY_PAGE_CACHE_TTL` (`60` s), where `ver = cache.get("apex:gallery:ver", 1)` (bumped by `PostCategoryAdmin` and `ApexSpotlightAdmin`). On warm cache hits, cached post IDs are rechecked against the live visibility/eligibility predicate before overlaying per-viewer state (`_viewer_state` + live Valkey post shards). All cache reads/writes are guarded so a Valkey outage degrades cleanly to Postgres.
 - **Category of the Week (Spotlight):**
   - **Model:** `ApexSpotlight(week_key, category, headline, is_auto)` keyed by ISO UTC week (`period_key_for("weekly", now)`).
   - **Auto-pick (`apps.posts.apex_services.pick_apex_spotlight`):** If a row already exists for `week_key` (manual or auto), returns it unchanged. Otherwise picks the active, gallery-eligible `PostCategory` with the most posts where `include_in_gallery=True`, `image_url != ""`, and `created_at ∈ [now - 7d, now)`, breaking ties by lower `order` then `name`. Returns `None` without creating a row if every count is `0`. Uses `get_or_create` with `IntegrityError` handling so concurrent admin saves win.
   - **Celery Beat:** `apex-spotlight` → `apps.posts.tasks.pick_apex_spotlight_task` every Monday at `00:05 UTC`.
-  - **Caching & Invalidation (`apps.posts.apex_selectors.get_current_spotlight`):** Cached under `apex:spotlight:{week_key}` for `300` s (including a sentinel for `None`), attached to every gallery page. `ApexSpotlightAdmin` (`save_model`, `delete_model`, `delete_queryset`) and `PostCategoryAdmin` clear affected spotlight keys on commit.
+  - **Caching & Invalidation (`apps.posts.apex_selectors.get_current_spotlight`):** Cached under `apex:spotlight:{week_key}:v{ver}` (`ver` from `apex:spotlight:ver`) for `300` s (including a sentinel for `None`), attached to every gallery page. `ApexSpotlightAdmin`, `PostCategoryAdmin`, and `pick_apex_spotlight` advance `apex:spotlight:ver` on commit so in-flight readers cannot restore stale values.
 - **Eligibility Gates (`apps.posts.apex_services.gallery_candidates`):**
   - `include_in_gallery=True`
+  - `apex_status="eligible"` (`apex_allowed_q()`)
   - `category.is_gallery_eligible=True` and `category.is_active=True`
   - `image_url != ""`
   - Author passes `eligible_author_q(now)` (`date_joined <= now - APEX_MIN_ACCOUNT_AGE_DAYS`, `shards_earned >= APEX_MIN_SHARDS_EARNED`, `is_private=False`, `is_active=True`)
@@ -366,7 +367,7 @@ cd frontend; pnpm test -- --run
   - `apex:gallery:meta:lock:{lane}`: per-lane rebuild mutex (`SET NX EX 240`, released via token-checked Lua delete) so overlapping refreshes cannot overwrite newer state or collide on `:tmp` keys.
   - `apex:gallery:rebuild_lock:{lane}`: `60` s stampede lock (`cache.add`) guarding fallback-triggered rebuilds.
   - `apex:gallery:page1:{category}:{lane}:{limit}:v{ver}`: `60` s viewer-independent first-page cache.
-  - `apex:spotlight:{week_key}`: `300` s Category of the Week cache (including `None` sentinel).
+  - `apex:spotlight:{week_key}:v{ver}`: `300` s versioned Category of the Week cache (generation key `apex:spotlight:ver`, including `None` sentinel).
   - `apex-gallery-trending`: `apps.posts.tasks.refresh_apex_gallery_scores_task("trending")` — every `300` s (5 min).
   - `apex-gallery-top`: `apps.posts.tasks.refresh_apex_gallery_scores_task("top")` — every `1800` s (30 min).
   - `apex-spotlight`: `apps.posts.tasks.pick_apex_spotlight_task` — Mondays `00:05 UTC`.

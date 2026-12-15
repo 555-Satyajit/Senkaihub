@@ -12,7 +12,13 @@ from django.utils import timezone
 
 from apps.posts.admin import ApexSpotlightAdmin
 from apps.posts.apex_selectors import get_current_spotlight
-from apps.posts.apex_services import pick_apex_spotlight, rebuild_gallery_sets, spotlight_cache_key
+from apps.posts.apex_services import (
+    APEX_SPOTLIGHT_CACHE_VER_KEY,
+    invalidate_spotlight_cache,
+    pick_apex_spotlight,
+    rebuild_gallery_sets,
+    spotlight_cache_key,
+)
 from apps.posts.models import ApexSpotlight, Post, PostCategory
 from apps.posts.periods import period_key_for
 from apps.posts.tasks import pick_apex_spotlight_task
@@ -202,9 +208,7 @@ def test_gallery_api_returns_spotlight_on_every_page_and_null_when_absent(fake_v
         headline="Inktober Showcase",
         is_auto=False,
     )
-    from django.core.cache import cache
-
-    cache.delete(spotlight_cache_key(week_key))
+    invalidate_spotlight_cache([week_key])
 
     page1 = client.get(f"{GALLERY_URL}?lane=top&limit=2")
     assert page1.status_code == 200
@@ -313,3 +317,44 @@ def test_spotlight_beat_schedule_and_task():
     _make_post(author, cat, created_at=timezone.now() - timedelta(hours=3))
 
     assert pick_apex_spotlight_task() == cat.slug
+
+
+@pytest.mark.django_db
+def test_spotlight_in_flight_reader_cannot_restore_stale_value():
+    from django.core.cache import cache
+
+    cat = PostCategory.objects.create(
+        name="Fan Art", slug="fan-art", is_active=True, is_gallery_eligible=True
+    )
+    week_key = period_key_for("weekly", NOW)
+    row = ApexSpotlight.objects.create(week_key=week_key, category=cat, headline="Old")
+
+    # Simulate reader capturing generation before admin update.
+    old_ver = cache.get(APEX_SPOTLIGHT_CACHE_VER_KEY, 1)
+    old_key = spotlight_cache_key(week_key, old_ver)
+
+    # Admin updates spotlight and advances generation.
+    row.headline = "New"
+    row.save(update_fields=["headline"])
+    invalidate_spotlight_cache([week_key])
+
+    # In-flight reader writes stale snapshot back to the old generation key.
+    cache.set(
+        old_key,
+        {
+            "week_key": week_key,
+            "category": {
+                "id": cat.id,
+                "name": cat.name,
+                "slug": cat.slug,
+                "is_gallery_eligible": True,
+            },
+            "headline": "Old",
+        },
+        300,
+    )
+
+    # Subsequent reads use the new generation and see "New", not "Old".
+    fresh = get_current_spotlight(now=NOW)
+    assert fresh is not None
+    assert fresh["headline"] == "New"
