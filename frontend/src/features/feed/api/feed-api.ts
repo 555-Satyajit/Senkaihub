@@ -2,6 +2,9 @@ import { PostItem, PostCategory } from "../model/feed-types";
 
 import { API_BASE_URL as API_BASE, csrfHeaders } from "@/lib/api/client";
 
+/** How the work was made; fixed after creation. Only originals and AI work in AI categories compete in The Apex. */
+export type PostProvenance = "original" | "repost" | "ai_assisted" | "ai_generated";
+
 export interface ApiFeedPost {
   public_id: string;
   author: {
@@ -18,6 +21,8 @@ export interface ApiFeedPost {
   blur_data_url?: string;
   is_spoiler: boolean;
   include_in_gallery?: boolean;
+  provenance: PostProvenance;
+  source_url: string;
   spoiler_threshold: string;
   poll_duration: string;
   poll_options: { id: number; text: string; votes_count: number; order: number }[];

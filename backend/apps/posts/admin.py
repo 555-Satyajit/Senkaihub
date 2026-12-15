@@ -59,9 +59,9 @@ def _author_sum(model, author_field: str, value_field: str):
 
 @admin.register(PostCategory)
 class PostCategoryAdmin(ModelAdmin):
-    list_display = ("name", "slug", "is_active", "is_gallery_eligible", "order")
-    list_editable = ("is_active", "is_gallery_eligible", "order")
-    list_filter = ("is_active", "is_gallery_eligible")
+    list_display = ("name", "slug", "is_active", "is_gallery_eligible", "is_ai_category", "order")
+    list_editable = ("is_active", "is_gallery_eligible", "is_ai_category", "order")
+    list_filter = ("is_active", "is_gallery_eligible", "is_ai_category")
     prepopulated_fields = {"slug": ("name",)}
     search_fields = ("name",)
 
@@ -95,10 +95,11 @@ class PostAdmin(ModelAdmin):
         "comments_count",
         "views_count",
         "is_spoiler",
+        "provenance",
         "apex_status",
         "created_at",
     )
-    list_filter = ("category", "is_spoiler", "apex_status", "created_at")
+    list_filter = ("category", "is_spoiler", "provenance", "apex_status", "created_at")
     search_fields = ("title", "caption", "author__username")
     readonly_fields = (
         "public_id",

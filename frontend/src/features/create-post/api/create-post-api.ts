@@ -1,3 +1,4 @@
+import type { PostProvenance } from "@/features/feed/api/feed-api";
 import { API_BASE_URL as API_BASE, csrfHeaders } from "@/lib/api/client";
 
 export interface ApiPostCategory {
@@ -17,6 +18,10 @@ export interface CreatePostPayload {
   blur_data_url?: string;
   is_spoiler: boolean;
   include_in_gallery?: boolean;
+  /** Defaults to "original" on the server. */
+  provenance?: PostProvenance;
+  /** Required when provenance is "repost": a public http(s) link to the original. */
+  source_url?: string;
   spoiler_threshold: string;
   poll_options?: string[];
   poll_duration?: string;
@@ -31,6 +36,8 @@ export interface CreatePostResponse {
   image_url: string;
   is_spoiler: boolean;
   include_in_gallery?: boolean;
+  provenance: PostProvenance;
+  source_url: string;
   spoiler_threshold: string;
   poll_duration: string;
   poll_options: { id: number; text: string; order: number }[];

@@ -1,4 +1,5 @@
 from datetime import datetime
+from typing import Literal
 from uuid import UUID
 
 from ninja import Schema
@@ -96,6 +97,8 @@ class FeedPostOut(Schema):
     blur_data_url: str = ""
     is_spoiler: bool
     include_in_gallery: bool = False
+    provenance: str = "original"
+    source_url: str = ""
     spoiler_threshold: str
     poll_duration: str
     poll_options: list[PollOptionOut]
@@ -127,6 +130,8 @@ class PostCreateIn(Schema):
     blur_data_url: str = ""
     is_spoiler: bool = False
     include_in_gallery: bool = False
+    provenance: Literal["original", "repost", "ai_assisted", "ai_generated"] = "original"
+    source_url: str = ""
     spoiler_threshold: str = ""
     poll_options: list[str] | None = None
     poll_duration: str = "1 day"
@@ -143,6 +148,8 @@ class PostOut(Schema):
     blur_data_url: str = ""
     is_spoiler: bool
     include_in_gallery: bool = False
+    provenance: str = "original"
+    source_url: str = ""
     spoiler_threshold: str
     poll_duration: str
     poll_options: list[PollOptionOut]

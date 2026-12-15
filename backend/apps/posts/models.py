@@ -17,6 +17,8 @@ class PostCategory(models.Model):
     is_active = models.BooleanField(default=True, db_index=True)
     # Posts in this category may opt into the Apex Art Gallery.
     is_gallery_eligible = models.BooleanField(default=False, db_default=False, db_index=True)
+    # AI-assisted and AI-generated posts may compete in The Apex only in these categories.
+    is_ai_category = models.BooleanField(default=False, db_default=False)
     order = models.PositiveIntegerField(default=0)
 
     class Meta:
@@ -50,6 +52,13 @@ class Post(models.Model):
         HELD = "held"
         EXCLUDED = "excluded"
 
+    class Provenance(models.TextChoices):
+        # How the work was made (category says what it is). Fixed after creation in v1.
+        ORIGINAL = "original"
+        REPOST = "repost"
+        AI_ASSISTED = "ai_assisted"
+        AI_GENERATED = "ai_generated"
+
     POLL_DURATION_CHOICES = [
         ("1 day", "1 day"),
         ("3 days", "3 days"),
@@ -73,6 +82,15 @@ class Post(models.Model):
     image_url = models.URLField(max_length=500, blank=True, default="")
     thumbnail_url = models.URLField(max_length=500, blank=True, default="")
     blur_data_url = models.TextField(blank=True, default="")
+    provenance = models.CharField(
+        max_length=16,
+        choices=Provenance.choices,
+        default=Provenance.ORIGINAL,
+        db_default=Provenance.ORIGINAL,
+        db_index=True,
+    )
+    # Link to the original work: required for reposts, optional credit for the rest.
+    source_url = models.URLField(max_length=500, blank=True, default="", db_default="")
     is_spoiler = models.BooleanField(default=False)
     include_in_gallery = models.BooleanField(default=False, db_default=False)
     spoiler_threshold = models.CharField(max_length=60, blank=True, default="")

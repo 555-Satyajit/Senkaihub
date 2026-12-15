@@ -2,10 +2,13 @@ import base64
 import binascii
 import hashlib
 from datetime import timedelta
+from urllib.parse import urlsplit
 from uuid import UUID
 
 from django.conf import settings
 from django.core.cache import cache
+from django.core.exceptions import ValidationError
+from django.core.validators import URLValidator
 from django.db import IntegrityError, transaction
 from django.db.models import F
 from django.db.models.functions import Greatest
@@ -37,6 +40,8 @@ BLUR_DATA_URL_PREFIX = "data:image/webp;base64,"
 MAX_BLUR_DATA_URL_LENGTH = 4096
 POST_IDEMPOTENCY_TTL = 24 * 60 * 60  # seconds a replayed Idempotency-Key returns the same post
 POST_IDEMPOTENCY_LOCK_TTL = 30
+MAX_SOURCE_URL_LENGTH = 500
+_source_url_validator = URLValidator(schemes=["http", "https"])
 
 
 def _is_webp_data_url(value: str) -> bool:
@@ -56,6 +61,47 @@ def _is_own_post_media(url: str, author) -> bool:
         return True  # storage not configured (local dev / tests without R2)
     key = storage.key_from_public_url(url)
     return key is not None and key.startswith(f"posts/{author.id}/")
+
+
+def _host(url: str) -> str:
+    return (urlsplit(url).hostname or "").rstrip(".").lower()
+
+
+def _clean_source_url(raw: str, provenance: str) -> str:
+    """Validate a post's source link: a public http(s) URL that isn't on our own hosts."""
+    url = raw.strip()
+    if not url:
+        if provenance == Post.Provenance.REPOST:
+            raise RuleViolation(
+                "source_url_required", "Reposts need a link to the original.", status=422
+            )
+        return ""
+    invalid = RuleViolation(
+        "invalid_source_url", "Source link must be a public http(s) URL.", status=422
+    )
+    if len(url) > MAX_SOURCE_URL_LENGTH:
+        raise RuleViolation(
+            "invalid_source_url",
+            f"Source link must be {MAX_SOURCE_URL_LENGTH} characters or fewer.",
+            status=422,
+        )
+    try:
+        _source_url_validator(url)
+    except ValidationError as exc:
+        raise invalid from exc
+    parts = urlsplit(url)
+    # "https://pixiv.net@evil.example" would show one host and link to another.
+    if parts.username is not None or parts.password is not None:
+        raise invalid
+    host = _host(url)
+    own_hosts = {h for h in (_host(settings.FRONTEND_URL), _host(settings.R2_PUBLIC_BASE_URL)) if h}
+    if any(host == own or host.endswith(f".{own}") for own in own_hosts):
+        raise RuleViolation(
+            "invalid_source_url",
+            "Source link must point to the original, not to SenkaiHub.",
+            status=422,
+        )
+    return url
 
 
 def _validate_gallery_opt_in(category: PostCategory, image_url: str) -> None:
@@ -117,6 +163,9 @@ def create_post(author, data: PostCreateIn) -> Post:
         if not spoiler_threshold or len(spoiler_threshold) > 60:
             raise HttpError(422, "Spoiler threshold is required when spoiler blur is enabled.")
 
+    provenance = Post.Provenance(data.provenance)
+    source_url = _clean_source_url(data.source_url, provenance)
+
     clan_name = (data.clan_name or "").strip()[:80]
     poll_duration = data.poll_duration if cleaned_poll_options else ""
 
@@ -132,6 +181,8 @@ def create_post(author, data: PostCreateIn) -> Post:
             blur_data_url=blur_data_url,
             is_spoiler=data.is_spoiler,
             include_in_gallery=data.include_in_gallery,
+            provenance=provenance,
+            source_url=source_url,
             spoiler_threshold=spoiler_threshold,
             poll_duration=poll_duration,
         )

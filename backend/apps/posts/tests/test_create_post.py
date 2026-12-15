@@ -333,3 +333,102 @@ def test_create_post_include_in_gallery_idempotent_replay(authed_client, setting
     assert r2.status_code == 201
     assert r1.json()["public_id"] == r2.json()["public_id"]
     assert r2.json()["include_in_gallery"] is True
+
+
+# --- Provenance + source_url (#45) ----------------------------------------------------
+
+
+@pytest.mark.django_db
+def test_create_post_defaults_to_original_provenance(authed_client, category):
+    client, _ = authed_client
+    res = _create(client, category, caption="Mine")
+    assert res.status_code == 201
+    assert res.json()["provenance"] == "original"
+    assert res.json()["source_url"] == ""
+
+
+@pytest.mark.django_db
+def test_create_repost_without_source_url_is_422(authed_client, category):
+    client, _ = authed_client
+    res = _create(client, category, caption="Found this", provenance="repost")
+    assert res.status_code == 422
+    assert res.json()["code"] == "source_url_required"
+    assert res.json()["message"] == "Reposts need a link to the original."
+    assert not Post.objects.exists()
+
+
+@pytest.mark.django_db
+def test_create_repost_with_pixiv_source_is_201(authed_client, category):
+    client, _ = authed_client
+    url = "https://www.pixiv.net/en/artworks/12345678"
+    res = _create(client, category, caption="Credit", provenance="repost", source_url=url)
+    assert res.status_code == 201
+    assert res.json()["provenance"] == "repost"
+    assert res.json()["source_url"] == url
+    post = Post.objects.get()
+    assert (post.provenance, post.source_url) == ("repost", url)
+
+
+@pytest.mark.django_db
+def test_create_post_rejects_unknown_provenance(authed_client, category):
+    client, _ = authed_client
+    res = _create(client, category, caption="x", provenance="stolen")
+    assert res.status_code == 422
+    assert res.json()["code"] == "validation_error"
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize(
+    "url",
+    [
+        "http://localhost:3000/posts/abc",  # our frontend host (FRONTEND_URL in tests)
+        "https://media.test/posts/1/a.webp",  # our R2 public host
+        "https://cdn.media.test/a.webp",  # subdomain of our R2 host
+        "ftp://www.pixiv.net/artworks/1",
+        "javascript:alert(1)",
+        "https://",
+        "pixiv.net/artworks/1",
+        "https://www.pixiv.net@evil.example/artworks/1",
+        "https://www.pixiv.net/" + "a" * 500,
+        "https://exa mple.com/x",
+    ],
+)
+def test_create_post_rejects_bad_source_urls(authed_client, category, settings, url):
+    settings.R2_PUBLIC_BASE_URL = MEDIA
+    settings.FRONTEND_URL = "http://localhost:3000"
+    client, _ = authed_client
+    res = _create(client, category, caption="x", provenance="repost", source_url=url)
+    assert res.status_code == 422
+    assert res.json()["code"] == "invalid_source_url"
+
+
+@pytest.mark.django_db
+def test_source_url_is_optional_credit_for_other_provenances(authed_client, category):
+    client, _ = authed_client
+    url = "https://x.com/artist/status/1"
+    res = _create(client, category, caption="x", provenance="ai_assisted", source_url=url)
+    assert res.status_code == 201
+    assert res.json()["source_url"] == url
+    res = _create(client, category, caption="y", provenance="ai_generated")
+    assert res.status_code == 201
+
+
+@pytest.mark.django_db
+def test_create_post_idempotent_replay_returns_provenance_fields(authed_client, category):
+    client, _ = authed_client
+    body = json.dumps(
+        {
+            "title": "Credit",
+            "caption": "Repost",
+            "category_slug": category.slug,
+            "provenance": "repost",
+            "source_url": "https://www.pixiv.net/en/artworks/1",
+        }
+    )
+    headers = {"HTTP_IDEMPOTENCY_KEY": "provenance-idem-key"}
+    r1 = client.post("/api/posts/", data=body, content_type="application/json", **headers)
+    r2 = client.post("/api/posts/", data=body, content_type="application/json", **headers)
+    assert r1.status_code == r2.status_code == 201
+    assert r1.json()["public_id"] == r2.json()["public_id"]
+    assert r2.json()["provenance"] == "repost"
+    assert r2.json()["source_url"] == "https://www.pixiv.net/en/artworks/1"
