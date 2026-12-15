@@ -3,13 +3,15 @@ import re
 
 from django.core.cache import cache
 from django.db import IntegrityError, transaction
-from django.db.models import Sum
+from django.db.models import Count, IntegerField, OuterRef, Subquery, Sum
+from django.db.models.functions import Coalesce
 from django.utils import timezone
 
 from apps.media import selectors as media_selectors
 from apps.media import services as media_services
 from apps.users import selectors
 from apps.users.models import Follow, User
+from apps.users.trust import compute_trust_level
 from common.blocklist import contains_blocked_term
 from common.errors import RuleViolation
 
@@ -204,3 +206,62 @@ def recompute_shards_earned(user_id: int) -> int:
         cache_key = selectors.profile_cache_key(username)
         transaction.on_commit(lambda: _invalidate_profile_cache(cache_key))
     return value
+
+
+TRUST_BATCH_SIZE = 1000
+
+
+def _count_by_author(model, **filters):
+    """Per-user COUNT(model) as an independent subquery (0 when the user has none)."""
+    counts = (
+        model.objects.filter(author=OuterRef("pk"), **filters)
+        .order_by()
+        .values("author")
+        .annotate(n=Count("pk"))
+        .values("n")
+    )
+    return Coalesce(Subquery(counts, output_field=IntegerField()), 0)
+
+
+def recompute_trust_levels(users=None, *, now=None, batch_size: int = TRUST_BATCH_SIZE) -> int:
+    """Recompute trust levels for `users` (default: everyone). Returns how many changed.
+
+    Activity is annotated in SQL and rows are walked in primary-key batches, so each batch costs
+    one SELECT plus at most one bulk UPDATE, and only users whose level changed are written.
+    """
+    from apps.posts.models import Post, PostComment
+
+    now = now or timezone.now()
+    base = (users if users is not None else User.objects.all()).order_by("pk")
+    base = base.annotate(
+        activity=_count_by_author(Post) + _count_by_author(PostComment, is_deleted=False)
+    ).only(
+        "pk",
+        "onboarded_at",
+        "is_verified_artist",
+        "reports_upheld",
+        "reports_rejected",
+        "trust_level",
+    )
+    changed_total = 0
+    last_pk = 0
+    while batch := list(base.filter(pk__gt=last_pk)[:batch_size]):
+        last_pk = batch[-1].pk
+        changed = []
+        for user in batch:
+            level = compute_trust_level(
+                onboarded_at=user.onboarded_at,
+                activity=user.activity,
+                is_verified_artist=user.is_verified_artist,
+                reports_upheld=user.reports_upheld,
+                reports_rejected=user.reports_rejected,
+                now=now,
+            )
+            if level != user.trust_level:
+                user.trust_level = level
+                user.trust_level_updated_at = now
+                changed.append(user)
+        if changed:
+            User.objects.bulk_update(changed, ["trust_level", "trust_level_updated_at"])
+            changed_total += len(changed)
+    return changed_total

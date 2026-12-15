@@ -56,6 +56,7 @@ def test_celery_beat_schedules_banner_purge_and_every_flush_task_once():
             "apps.posts.tasks.compute_hall_of_fame_task",
             "apps.posts.tasks.compute_hall_of_fame_task",
             "apps.posts.tasks.compute_hall_of_fame_task",
+            "apps.users.tasks.recompute_trust_levels_task",
         ]
     )
 
