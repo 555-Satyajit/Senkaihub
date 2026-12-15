@@ -24,6 +24,8 @@ export interface ApiFeedPost {
   blur_data_url?: string;
   is_spoiler: boolean;
   include_in_gallery?: boolean;
+  is_apex_gallery: FeedPostSchema["is_apex_gallery"];
+  is_boosted: FeedPostSchema["is_boosted"];
   provenance: PostProvenance;
   source_url: NonNullable<FeedPostSchema["source_url"]>;
   spoiler_threshold: string;
@@ -88,6 +90,8 @@ export function mapApiPostToPostItem(p: ApiFeedPost): PostItem {
     likesCount: p.likes_count,
     isSharded: p.is_sharded,
     isBookmarked: p.is_bookmarked,
+    isApexGallery: p.is_apex_gallery ?? false,
+    isBoosted: p.is_boosted ?? false,
     userVoteOptionId: p.user_vote_option_id,
     commentsCount: p.comments_count,
     clanPointsEarned: 0,

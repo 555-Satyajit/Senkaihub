@@ -4,14 +4,17 @@ from dataclasses import dataclass
 from datetime import UTC, datetime
 from uuid import UUID
 
+from django.conf import settings
 from django.core.cache import cache
-from django.db.models import Q
+from django.db.models import Case, Exists, OuterRef, Q, When
 from ninja.errors import HttpError
 
 from apps.users.models import Follow
 
 from . import shard_store
 from .admin import CATEGORIES_CACHE_KEY
+from .apex_keys import gallery_zset_key
+from .apex_status import apex_allowed_q
 from .models import (
     CommentSoulShard,
     PollVote,
@@ -65,6 +68,7 @@ def _serialize_feed_post(
     sharded_ids: set[int],
     bookmarked_ids: set[int],
     vote_map: dict[int, int],
+    is_boosted: bool = False,
 ) -> dict:
     return {
         "public_id": post.public_id,
@@ -78,6 +82,8 @@ def _serialize_feed_post(
         "blur_data_url": post.blur_data_url,
         "is_spoiler": post.is_spoiler,
         "include_in_gallery": post.include_in_gallery,
+        "is_apex_gallery": bool(post.include_in_gallery and post.category.is_gallery_eligible),
+        "is_boosted": is_boosted,
         "provenance": post.provenance,
         "source_url": post.source_url,
         "spoiler_threshold": post.spoiler_threshold,
@@ -147,6 +153,82 @@ def _overlay_live_post_shards(items: list[dict], posts: list[Post], viewer) -> N
     _overlay_live_post_shards_by_id(items, [p.id for p in posts], viewer)
 
 
+def _select_boosted_post(viewer, page_ids: set[int]) -> Post | None:
+    """Pick the highest-ranked trending gallery post eligible for the feed discovery boost.
+
+    Returns None on any Valkey outage, missing client, or empty eligible pool so
+    GET /api/posts/ never fails because of boost lookup. Uses at most 2 DB queries.
+    """
+    pool_size = max(0, int(getattr(settings, "APEX_BOOST_POOL_SIZE", 20)))
+    if pool_size <= 0:
+        return None
+
+    try:
+        r = shard_store.get_client()
+        if r is None:
+            return None
+        raw_ids = r.zrevrange(gallery_zset_key("all", "trending"), 0, pool_size - 1)
+    except Exception:
+        logger.exception("Failed to read Apex gallery boost pool from Valkey; skipping boost")
+        return None
+
+    candidate_ids: list[int] = []
+    for raw in raw_ids:
+        try:
+            pid = int(raw)
+        except (TypeError, ValueError):
+            continue
+        if pid not in page_ids and pid not in candidate_ids:
+            candidate_ids.append(pid)
+
+    if not candidate_ids:
+        return None
+
+    viewer_id = _viewer_id(viewer)
+    live_unsharded: set[int] = set()
+    if viewer_id is not None:
+        try:
+            live = shard_store.live_state(
+                r, {pid: shard_store.post_key(pid) for pid in candidate_ids}, viewer_id
+            )
+        except Exception:
+            logger.exception("Failed to check live shard state for Apex boost; skipping boost")
+            return None
+        live_sharded = {pid for pid, (_, sharded) in live.items() if sharded}
+        live_unsharded = {pid for pid, (_, sharded) in live.items() if not sharded}
+        if live_sharded:
+            candidate_ids = [pid for pid in candidate_ids if pid not in live_sharded]
+            if not candidate_ids:
+                return None
+
+    rank_order = Case(
+        *[When(id=pid, then=idx) for idx, pid in enumerate(candidate_ids)],
+        default=len(candidate_ids),
+    )
+    qs = (
+        Post.objects.filter(
+            id__in=candidate_ids,
+            author__is_active=True,
+            include_in_gallery=True,
+            category__is_active=True,
+            category__is_gallery_eligible=True,
+        )
+        .exclude(image_url="")
+        .filter(_visibility_q(viewer), apex_allowed_q())
+        .select_related("author", "category")
+        .prefetch_related("poll_options")
+    )
+    if viewer_id is not None:
+        qs = qs.exclude(author_id=viewer_id)
+        sharded_subq = Exists(SoulShard.objects.filter(user_id=viewer_id, post_id=OuterRef("pk")))
+        if live_unsharded:
+            qs = qs.exclude(sharded_subq & ~Q(id__in=live_unsharded))
+        else:
+            qs = qs.exclude(sharded_subq)
+
+    return qs.order_by(rank_order).first()
+
+
 def list_feed_posts(
     *,
     viewer,
@@ -190,15 +272,29 @@ def list_feed_posts(
         last = posts[-1]
         next_cursor = f"{last.created_at.timestamp()}|{last.id}"
 
-    sharded_ids, bookmarked_ids, vote_map = _viewer_state(viewer, posts)
+    boosted_post: Post | None = None
+    if cursor is None and category_slug is None and clan_name is None and author_username is None:
+        boosted_post = _select_boosted_post(viewer, {p.id for p in posts})
+
+    all_posts = list(posts)
+    slot_idx: int | None = None
+    if boosted_post is not None:
+        slot_idx = min(max(0, int(getattr(settings, "APEX_BOOST_SLOT_INDEX", 3))), len(all_posts))
+        all_posts.insert(slot_idx, boosted_post)
+
+    sharded_ids, bookmarked_ids, vote_map = _viewer_state(viewer, all_posts)
 
     items = [
         _serialize_feed_post(
-            p, sharded_ids=sharded_ids, bookmarked_ids=bookmarked_ids, vote_map=vote_map
+            p,
+            sharded_ids=sharded_ids,
+            bookmarked_ids=bookmarked_ids,
+            vote_map=vote_map,
+            is_boosted=(slot_idx is not None and idx == slot_idx),
         )
-        for p in posts
+        for idx, p in enumerate(all_posts)
     ]
-    _overlay_live_post_shards(items, posts, viewer)
+    _overlay_live_post_shards(items, all_posts, viewer)
     return {"items": items, "next_cursor": next_cursor}
 
 

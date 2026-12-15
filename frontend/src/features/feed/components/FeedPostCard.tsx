@@ -40,6 +40,7 @@ import { pollOptionViews } from "../model/poll";
 import { usePostView } from "../hooks/usePostView";
 import { usePostActions } from "../hooks/usePostActions";
 import { useCurrentUser } from "@/features/auth";
+import { ApexGalleryBadge } from "@/features/hall-of-fame";
 
 interface FeedPostCardProps {
   post: PostItem;
@@ -137,6 +138,11 @@ export function FeedPostCard({
 
   return (
     <Card ref={viewRef} className="rounded-[20px] md:rounded-[24px] bg-card p-4 sm:p-5 md:p-6 shadow-xl flex flex-col gap-3.5 md:gap-4 border border-border/50 transition-all hover:border-border/80">
+      {post.isBoosted && (
+        <p className="text-xs text-muted-foreground font-medium -mb-1.5">
+          Discovered in The Apex
+        </p>
+      )}
       {/* 1. Author & Clan Header */}
       <div className="flex items-center justify-between">
         <div className="flex items-center gap-2.5 md:gap-3 min-w-0">
@@ -156,13 +162,14 @@ export function FeedPostCard({
           </Link>
 
           <div className="min-w-0">
-            <div className="flex items-center gap-1.5 md:gap-2">
+            <div className="flex items-center gap-1.5 md:gap-2 flex-wrap">
               <Link
                 href={`/profile/${post.author.username}`}
                 className="font-heading font-bold text-xs md:text-sm text-foreground hover:underline cursor-pointer truncate"
               >
                 {post.author.username || post.author.name}
               </Link>
+              {post.isApexGallery && <ApexGalleryBadge />}
             </div>
             <div className="flex items-center gap-1.5 text-[11px] md:text-xs text-muted-foreground mt-0.5 truncate">
               <span className="truncate">{post.author.clan || "Public Feed"}</span>

@@ -6959,6 +6959,10 @@
         {
           "id": "apex_gal_a4",
           "type": "arrow"
+        },
+        {
+          "id": "apex_feed_boost_a1",
+          "type": "arrow"
         }
       ],
       "updated": 1797265089710,
@@ -9381,6 +9385,136 @@
       },
       "endBinding": {
         "elementId": "apex_gal_api",
+        "focus": 0,
+        "gap": 4
+      },
+      "startArrowhead": null,
+      "endArrowhead": "arrow",
+      "elbowed": false
+    },
+    {
+      "id": "apex_feed_boost",
+      "type": "rectangle",
+      "x": 1040,
+      "y": 1560,
+      "width": 280,
+      "height": 100,
+      "angle": 0,
+      "strokeColor": "#1971c2",
+      "backgroundColor": "#d0ebff",
+      "fillStyle": "solid",
+      "strokeWidth": 2,
+      "strokeStyle": "solid",
+      "roughness": 1,
+      "opacity": 100,
+      "groupIds": [],
+      "frameId": null,
+      "roundness": {
+        "type": 3
+      },
+      "seed": 532837194,
+      "version": 1,
+      "versionNonce": 50694429,
+      "isDeleted": false,
+      "boundElements": [
+        {
+          "id": "apex_feed_boost_t",
+          "type": "text"
+        },
+        {
+          "id": "apex_feed_boost_a1",
+          "type": "arrow"
+        }
+      ],
+      "updated": 1797265089710,
+      "link": null,
+      "locked": false,
+      "index": "c02"
+    },
+    {
+      "id": "apex_feed_boost_t",
+      "type": "text",
+      "x": 1050,
+      "y": 1580,
+      "width": 260,
+      "height": 60,
+      "angle": 0,
+      "strokeColor": "#1e1e1e",
+      "backgroundColor": "transparent",
+      "fillStyle": "solid",
+      "strokeWidth": 2,
+      "strokeStyle": "solid",
+      "roughness": 1,
+      "opacity": 100,
+      "groupIds": [],
+      "frameId": null,
+      "roundness": null,
+      "seed": 663404258,
+      "version": 1,
+      "versionNonce": 989243574,
+      "isDeleted": false,
+      "boundElements": [],
+      "updated": 1797265089710,
+      "link": null,
+      "locked": false,
+      "index": "c03",
+      "text": "GET /api/posts/ (Feed)\nselectors.list_feed_posts\n(1 boost @ idx 3, <=2 queries)",
+      "originalText": "GET /api/posts/ (Feed)\nselectors.list_feed_posts\n(1 boost @ idx 3, <=2 queries)",
+      "fontSize": 16,
+      "fontFamily": 5,
+      "textAlign": "center",
+      "verticalAlign": "middle",
+      "containerId": "apex_feed_boost",
+      "autoResize": true,
+      "lineHeight": 1.25
+    },
+    {
+      "id": "apex_feed_boost_a1",
+      "type": "arrow",
+      "x": 1230,
+      "y": 1740,
+      "width": 0,
+      "height": 80,
+      "angle": 0,
+      "strokeColor": "#1971c2",
+      "backgroundColor": "transparent",
+      "fillStyle": "solid",
+      "strokeWidth": 2,
+      "strokeStyle": "solid",
+      "roughness": 1,
+      "opacity": 100,
+      "groupIds": [],
+      "frameId": null,
+      "roundness": {
+        "type": 2
+      },
+      "seed": 434162297,
+      "version": 1,
+      "versionNonce": 152591359,
+      "isDeleted": false,
+      "boundElements": null,
+      "updated": 1797265089710,
+      "link": null,
+      "locked": false,
+      "index": "c0C",
+      "points": [
+        [
+          0,
+          0
+        ],
+        [
+          0,
+          -80
+        ]
+      ],
+      "lastCommittedPoint": null,
+      "startBinding": {
+        "elementId": "apex_gal_valkey",
+        "focus": 0,
+        "gap": 4
+      },
+      "endBinding": {
+        "elementId": "apex_feed_boost",
         "focus": 0,
         "gap": 4
       },
