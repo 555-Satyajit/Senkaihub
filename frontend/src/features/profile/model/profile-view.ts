@@ -1,3 +1,4 @@
+import { mapApiApexChampion } from "@/features/hall-of-fame";
 import type { Profile } from "../api/profile-api";
 import type { UserProfile } from "./profile-types";
 
@@ -21,6 +22,7 @@ export function toProfileView(profile: Profile): UserProfile {
     followers: countFormat.format(profile.followers_count),
     following: countFormat.format(profile.following_count),
     shardsEarned: countFormat.format(profile.shards_earned),
+    apexChampion: mapApiApexChampion(profile.apex_champion),
     bio: profile.bio,
     clanName: "",
     level: "",

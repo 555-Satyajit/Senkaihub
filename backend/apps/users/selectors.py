@@ -1,8 +1,28 @@
+import logging
+
 from django.core.cache import cache
 
+from apps.posts.apex_champions import champion_summaries_for_users
 from apps.users.models import Follow, User
 
+logger = logging.getLogger(__name__)
+
 PROFILE_CACHE_TTL = 300  # 5 minutes
+
+
+def _cache_get(key: str, default=None):
+    try:
+        return cache.get(key, default)
+    except Exception:
+        logger.exception("Cache read failed for %s; falling back to Postgres", key)
+        return default
+
+
+def _cache_set(key: str, value, timeout: int | None) -> None:
+    try:
+        cache.set(key, value, timeout=timeout)
+    except Exception:
+        logger.exception("Cache write failed for %s", key)
 
 
 def _compute_shards_earned(user: User) -> int:
@@ -27,8 +47,8 @@ def profile_cache_key(username: str) -> str:
 def public_profile(username: str) -> dict | None:
     """The cacheable part of a profile (no viewer-specific fields), or None for unknown users."""
     key = profile_cache_key(username)
-    profile = cache.get(key)
-    if profile is None:
+    profile = _cache_get(key)
+    if profile is None or "apex_champion" not in profile:
         user = user_by_username(username)
         if user is None:
             return None
@@ -41,9 +61,10 @@ def public_profile(username: str) -> dict | None:
             "banner_url": user.banner_url,
             "is_private": user.is_private,
             "shards_earned": _compute_shards_earned(user),
+            "apex_champion": champion_summaries_for_users([user.id]).get(user.id),
             "date_joined": user.date_joined,
         }
-        cache.set(key, profile, timeout=PROFILE_CACHE_TTL)
+        _cache_set(key, profile, timeout=PROFILE_CACHE_TTL)
     return profile
 
 

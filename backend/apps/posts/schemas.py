@@ -5,6 +5,14 @@ from uuid import UUID
 from ninja import Schema
 
 Provenance = Literal["original", "repost", "ai_assisted", "ai_generated"]
+ApexPeriodType = Literal["weekly", "monthly", "yearly"]
+
+
+class ApexChampionOut(Schema):
+    count: int
+    best_rank: int
+    latest_period_type: ApexPeriodType
+    latest_period_key: str
 
 
 class PostCategoryOut(Schema):
@@ -101,6 +109,7 @@ class FeedPostOut(Schema):
     include_in_gallery: bool = False
     is_apex_gallery: bool = False
     is_boosted: bool = False
+    apex_champion: ApexChampionOut | None = None
     provenance: Provenance = "original"
     source_url: str = ""
     spoiler_threshold: str

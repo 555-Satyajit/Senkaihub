@@ -1,5 +1,6 @@
 import { PostItem, PostCategory } from "../model/feed-types";
 
+import { mapApiApexChampion } from "@/features/hall-of-fame";
 import { API_BASE_URL as API_BASE, csrfHeaders } from "@/lib/api/client";
 import type { components } from "@/lib/api/schema";
 
@@ -26,6 +27,7 @@ export interface ApiFeedPost {
   include_in_gallery?: boolean;
   is_apex_gallery: FeedPostSchema["is_apex_gallery"];
   is_boosted: FeedPostSchema["is_boosted"];
+  apex_champion?: FeedPostSchema["apex_champion"];
   provenance: PostProvenance;
   source_url: NonNullable<FeedPostSchema["source_url"]>;
   spoiler_threshold: string;
@@ -92,6 +94,7 @@ export function mapApiPostToPostItem(p: ApiFeedPost): PostItem {
     isBookmarked: p.is_bookmarked,
     isApexGallery: p.is_apex_gallery ?? false,
     isBoosted: p.is_boosted ?? false,
+    apexChampion: mapApiApexChampion(p.apex_champion),
     userVoteOptionId: p.user_vote_option_id,
     commentsCount: p.comments_count,
     clanPointsEarned: 0,

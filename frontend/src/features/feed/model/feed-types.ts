@@ -1,3 +1,5 @@
+import type { ApexChampion } from "@/features/hall-of-fame";
+
 export interface PostAuthor {
   name: string;
   username: string;
@@ -49,6 +51,7 @@ export interface PostItem {
   isBookmarked?: boolean;
   isApexGallery?: boolean;
   isBoosted?: boolean;
+  apexChampion?: ApexChampion | null;
   userVoteOptionId?: number | null;
   commentsCount: number;
   clanPointsEarned: number;
