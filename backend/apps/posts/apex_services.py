@@ -3,7 +3,6 @@ from collections import defaultdict
 from collections.abc import Iterable
 from datetime import datetime, timedelta
 from functools import partial
-from typing import Literal
 from uuid import uuid4
 
 from django.conf import settings
@@ -16,6 +15,7 @@ from django.utils import timezone
 from apps.users.selectors import profile_cache_key
 
 from . import shard_store
+from .apex_keys import GalleryLane, gallery_built_key, gallery_lock_key, gallery_zset_key
 from .apex_status import apex_allowed_q
 from .models import ApexSpotlight, HallOfFameEntry, Post, PostCategory, PostComment, SoulShard
 from .periods import PeriodType, latest_closed_period_key, period_bounds, period_key_for
@@ -23,7 +23,6 @@ from .selectors import _serialize_author
 
 logger = logging.getLogger(__name__)
 
-GalleryLane = Literal["trending", "top"]
 GALLERY_ZADD_CHUNK_SIZE = 1000
 GALLERY_REBUILD_LOCK_TTL = 240  # seconds; shorter than the 300s trending cadence
 SPOTLIGHT_CACHE_TTL = 300  # seconds
@@ -431,18 +430,6 @@ def delete_hof_entries(queryset) -> int:
             )
 
     return deleted
-
-
-def gallery_zset_key(scope: str, lane: GalleryLane) -> str:
-    return f"apex:gallery:{scope}:{lane}"
-
-
-def gallery_built_key(lane: GalleryLane) -> str:
-    return f"apex:gallery:meta:built:{lane}"
-
-
-def gallery_lock_key(lane: GalleryLane) -> str:
-    return f"apex:gallery:meta:lock:{lane}"
 
 
 def _release_gallery_lock(client, lock_key: str, token: str) -> None:

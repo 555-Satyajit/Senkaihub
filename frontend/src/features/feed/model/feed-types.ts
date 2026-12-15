@@ -47,6 +47,8 @@ export interface PostItem {
   likesCount: number;
   isSharded?: boolean;
   isBookmarked?: boolean;
+  isApexGallery?: boolean;
+  isBoosted?: boolean;
   userVoteOptionId?: number | null;
   commentsCount: number;
   clanPointsEarned: number;

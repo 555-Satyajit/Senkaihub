@@ -296,6 +296,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/posts/apex/gallery": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Apex Gallery
+         * @description Return paginated Apex Art Gallery posts and the Category of the Week spotlight.
+         */
+        get: operations["apps_posts_api_get_apex_gallery"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/posts/{public_id}": {
         parameters: {
             query?: never;
@@ -690,6 +710,16 @@ export interface components {
              */
             include_in_gallery: boolean;
             /**
+             * Is Apex Gallery
+             * @default false
+             */
+            is_apex_gallery: boolean;
+            /**
+             * Is Boosted
+             * @default false
+             */
+            is_boosted: boolean;
+            /**
              * Provenance
              * @default original
              * @enum {string}
@@ -875,6 +905,22 @@ export interface components {
              */
             poll_duration: string;
         };
+        /** ApexGalleryOut */
+        ApexGalleryOut: {
+            spotlight?: components["schemas"]["ApexSpotlightOut"] | null;
+            /** Items */
+            items: components["schemas"]["FeedPostOut"][];
+            /** Next Cursor */
+            next_cursor?: string | null;
+        };
+        /** ApexSpotlightOut */
+        ApexSpotlightOut: {
+            /** Week Key */
+            week_key: string;
+            category: components["schemas"]["PostCategoryOut"];
+            /** Headline */
+            headline: string;
+        };
         /** CommentOut */
         CommentOut: {
             /** Id */
@@ -945,6 +991,16 @@ export interface components {
              * @default false
              */
             include_in_gallery: boolean;
+            /**
+             * Is Apex Gallery
+             * @default false
+             */
+            is_apex_gallery: boolean;
+            /**
+             * Is Boosted
+             * @default false
+             */
+            is_boosted: boolean;
             /**
              * Provenance
              * @default original
@@ -1720,6 +1776,31 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["PostOut"];
+                };
+            };
+        };
+    };
+    apps_posts_api_get_apex_gallery: {
+        parameters: {
+            query?: {
+                category?: string;
+                lane?: "trending" | "top";
+                cursor?: string | null;
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApexGalleryOut"];
                 };
             };
         };

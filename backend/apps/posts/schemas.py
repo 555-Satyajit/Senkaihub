@@ -99,6 +99,8 @@ class FeedPostOut(Schema):
     blur_data_url: str = ""
     is_spoiler: bool
     include_in_gallery: bool = False
+    is_apex_gallery: bool = False
+    is_boosted: bool = False
     provenance: Provenance = "original"
     source_url: str = ""
     spoiler_threshold: str

@@ -2,6 +2,7 @@
 
 import { useState, useEffect, useCallback } from "react";
 import { PostItem } from "../model/feed-types";
+import { dedupePosts } from "../model/dedupe-posts";
 import { fetchFeedPosts } from "../api/feed-api";
 
 function errorMessage(err: unknown, fallback: string): string {
@@ -23,7 +24,7 @@ export function useInfiniteFeed() {
     fetchFeedPosts()
       .then((res) => {
         if (!active) return;
-        setPosts(res.items);
+        setPosts(dedupePosts(res.items));
         setNextCursor(res.nextCursor);
         setHasMore(Boolean(res.nextCursor));
       })
@@ -51,10 +52,7 @@ export function useInfiniteFeed() {
     setIsLoadingMore(true);
     fetchFeedPosts(nextCursor)
       .then((res) => {
-        setPosts((prev) => {
-          const seen = new Set(prev.map((p) => p.id));
-          return [...prev, ...res.items.filter((p) => !seen.has(p.id))];
-        });
+        setPosts((prev) => dedupePosts([...prev, ...res.items]));
         setNextCursor(res.nextCursor);
         setHasMore(Boolean(res.nextCursor));
       })
