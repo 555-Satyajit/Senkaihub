@@ -15,7 +15,6 @@ import {
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
 import { Progress } from "@/components/ui/progress";
-import { Switch } from "@/components/ui/switch";
 import {
   Select,
   SelectContent,
@@ -65,6 +64,8 @@ import {
   type ApiPostCategory,
   type UploadedPostImage,
 } from "../api/create-post-api";
+import { ApexGallerySwitch } from "../components/ApexGallerySwitch";
+import { canEnterApexGallery } from "../model/apex-gallery";
 
 function mapClassificationToCategory(classification: PostClassification): PostCategory {
   switch (classification) {
@@ -121,6 +122,7 @@ export function CreatePostContainer() {
   const [fileSize, setFileSize] = useState<string>("");
   const [isSpoiler, setIsSpoiler] = useState(false);
   const [spoilerThreshold, setSpoilerThreshold] = useState(SPOILER_SAFE_OPTIONS[2]);
+  const [includeInGallery, setIncludeInGallery] = useState(false);
   const [showPoll, setShowPoll] = useState(false);
   const [pollOptions, setPollOptions] = useState<string[]>(["", ""]);
   const [pollDuration, setPollDuration] = useState("1 day");
@@ -137,6 +139,23 @@ export function CreatePostContainer() {
   const charCount = rawText.length;
   const isNearLimit = charCount >= MAX_CAPTION_CHARS - 50;
   const isOverLimit = charCount > MAX_CAPTION_CHARS;
+  const canEnterGallery = canEnterApexGallery(selectedCategory, imageUrl);
+
+  const handleSelectCategory = (cat: ApiPostCategory) => {
+    setSelectedCategory(cat);
+    setOpenCategoryCombobox(false);
+    if (!canEnterApexGallery(cat, imageUrl)) {
+      setIncludeInGallery(false);
+    }
+  };
+
+  const handleRemoveImage = () => {
+    setImageUrl("");
+    setImageFile(null);
+    setFileName("");
+    setFileSize("");
+    setIncludeInGallery(false);
+  };
 
   const handleTextChange = (e: React.ChangeEvent<HTMLTextAreaElement>) => {
     setRawText(e.target.value);
@@ -209,6 +228,7 @@ export function CreatePostContainer() {
           thumbnail_url: finalThumbUrl || null,
           blur_data_url: finalBlurDataUrl,
           is_spoiler: isSpoiler,
+          include_in_gallery: canEnterGallery && includeInGallery,
           spoiler_threshold: isSpoiler ? spoilerThreshold : "",
           poll_options: validPollOptions.length >= 2 ? validPollOptions : undefined,
           poll_duration: validPollOptions.length >= 2 ? pollDuration : undefined,
@@ -378,12 +398,7 @@ export function CreatePostContainer() {
                     type="button"
                     variant="ghost"
                     size="icon"
-                    onClick={() => {
-                      setImageUrl("");
-                      setImageFile(null);
-                      setFileName("");
-                      setFileSize("");
-                    }}
+                    onClick={handleRemoveImage}
                     className="min-w-[36px] min-h-[36px] rounded-full bg-background/70 hover:bg-destructive hover:text-destructive-foreground cursor-pointer"
                     aria-label="Remove image"
                   >
@@ -416,12 +431,7 @@ export function CreatePostContainer() {
               <AttachmentActions>
                 <AttachmentAction
                   aria-label="Remove attachment"
-                  onClick={() => {
-                    setImageUrl("");
-                    setImageFile(null);
-                    setFileName("");
-                    setFileSize("");
-                  }}
+                  onClick={handleRemoveImage}
                   className="text-muted-foreground hover:text-destructive"
                 >
                   <X className="w-4 h-4" />
@@ -492,10 +502,7 @@ export function CreatePostContainer() {
                           <CommandItem
                             key={cat.slug}
                             value={cat.name}
-                            onSelect={() => {
-                              setSelectedCategory(cat);
-                              setOpenCategoryCombobox(false);
-                            }}
+                            onSelect={() => handleSelectCategory(cat)}
                             className="text-xs font-medium cursor-pointer rounded-lg px-2.5 py-1.5 hover:bg-secondary text-foreground flex items-center justify-between"
                           >
                             <span>{cat.name}</span>
@@ -663,6 +670,14 @@ export function CreatePostContainer() {
               <span>Poll</span>
             </button>
           </div>
+
+          {canEnterGallery && (
+            <ApexGallerySwitch
+              checked={includeInGallery}
+              onCheckedChange={setIncludeInGallery}
+              disabled={isSubmitting}
+            />
+          )}
 
           {isSpoiler && (
             <div className="flex items-center justify-between gap-3 pt-1 animate-in fade-in-50 duration-200">
