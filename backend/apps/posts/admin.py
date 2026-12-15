@@ -1,4 +1,5 @@
 import uuid
+from functools import partial
 from urllib.parse import urlencode
 
 from django import forms
@@ -13,6 +14,7 @@ from django.http import HttpResponseRedirect
 from django.shortcuts import get_object_or_404
 from django.template.response import TemplateResponse
 from django.urls import path, reverse
+from django.utils import timezone
 from django.utils.html import format_html_join
 from unfold.admin import ModelAdmin, TabularInline
 
@@ -29,7 +31,7 @@ from .models import (
     PostComment,
     SoulShard,
 )
-from .periods import is_valid_period_key
+from .periods import is_valid_period_key, period_key_for
 from .reverse_image import reverse_image_links
 from .services import exclude_post, hold_post, release_post
 
@@ -43,8 +45,19 @@ def _bump_apex_gallery_cache_version() -> None:
 
 
 def _invalidate_category_and_gallery_caches() -> None:
-    """Invalidate both active categories and Apex Gallery page-1 caches after commit."""
+    """Invalidate active categories, current spotlight, and Apex Gallery page-1 caches."""
+    from .apex_services import invalidate_spotlight_cache
+
     cache.delete(CATEGORIES_CACHE_KEY)
+    invalidate_spotlight_cache([period_key_for("weekly", timezone.now())])
+    _bump_apex_gallery_cache_version()
+
+
+def _invalidate_spotlight_and_gallery_caches(week_keys: list[str]) -> None:
+    """Invalidate specific Apex spotlight cache keys and bump gallery page-1 version."""
+    from .apex_services import invalidate_spotlight_cache
+
+    invalidate_spotlight_cache(week_keys)
     _bump_apex_gallery_cache_version()
 
 
@@ -555,14 +568,24 @@ class ApexSpotlightAdmin(ModelAdmin):
         return super().formfield_for_foreignkey(db_field, request, **kwargs)
 
     def save_model(self, request, obj, form, change):
+        old_week_key = (
+            ApexSpotlight.objects.filter(pk=obj.pk).values_list("week_key", flat=True).first()
+            if change and obj.pk
+            else None
+        )
         obj.is_auto = False
         super().save_model(request, obj, form, change)
-        transaction.on_commit(_bump_apex_gallery_cache_version)
+        week_keys = [obj.week_key]
+        if old_week_key and old_week_key != obj.week_key:
+            week_keys.append(old_week_key)
+        transaction.on_commit(partial(_invalidate_spotlight_and_gallery_caches, week_keys))
 
     def delete_model(self, request, obj):
+        week_key = obj.week_key
         super().delete_model(request, obj)
-        transaction.on_commit(_bump_apex_gallery_cache_version)
+        transaction.on_commit(partial(_invalidate_spotlight_and_gallery_caches, [week_key]))
 
     def delete_queryset(self, request, queryset):
+        week_keys = list(queryset.values_list("week_key", flat=True))
         super().delete_queryset(request, queryset)
-        transaction.on_commit(_bump_apex_gallery_cache_version)
+        transaction.on_commit(partial(_invalidate_spotlight_and_gallery_caches, week_keys))

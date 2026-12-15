@@ -1,0 +1,267 @@
+import base64
+import binascii
+import logging
+from datetime import datetime
+
+from django.conf import settings
+from django.core.cache import cache
+from django.utils import timezone
+
+from common.errors import RuleViolation
+
+from . import shard_store
+from .admin import APEX_GALLERY_CACHE_VER_KEY
+from .apex_services import (
+    SPOTLIGHT_CACHE_TTL,
+    GalleryLane,
+    gallery_built_key,
+    gallery_candidates,
+    gallery_zset_key,
+    score_top,
+    score_trending,
+    spotlight_cache_key,
+)
+from .models import ApexSpotlight, Post, PostCategory
+from .periods import period_key_for
+from .selectors import (
+    _overlay_live_post_shards_by_id,
+    _serialize_feed_post,
+    _viewer_state,
+    list_active_categories,
+)
+
+logger = logging.getLogger(__name__)
+
+FALLBACK_CANDIDATE_CAP = 500
+FALLBACK_REBUILD_LOCK_TTL = 60  # seconds
+_SPOTLIGHT_NONE_SENTINEL = "__none__"
+
+
+def encode_gallery_cursor(offset: int) -> str:
+    """Encode a non-negative offset into an opaque urlsafe-base64 gallery cursor."""
+    return base64.urlsafe_b64encode(f"o:{offset}".encode("ascii")).decode("ascii")
+
+
+def decode_gallery_cursor(cursor: str | None) -> int:
+    """Decode an opaque gallery cursor (`o:<offset>`) or raise 400."""
+    if cursor is None:
+        return 0
+    try:
+        raw = base64.urlsafe_b64decode(cursor.encode("ascii")).decode("ascii")
+        prefix, offset_str = raw.split(":", 1)
+        if prefix != "o" or not offset_str.isdigit():
+            raise ValueError("bad cursor format")
+        offset = int(offset_str)
+    except (ValueError, UnicodeError, binascii.Error) as exc:
+        raise RuleViolation("invalid_cursor", "Invalid cursor.", 400) from exc
+    return offset
+
+
+def _serialize_category(category: PostCategory) -> dict:
+    return {
+        "id": category.id,
+        "name": category.name,
+        "slug": category.slug,
+        "is_gallery_eligible": category.is_gallery_eligible,
+    }
+
+
+def _serialize_gallery_post(post: Post) -> dict:
+    """Serialize a post without viewer state using plain cache-safe dicts."""
+    data = _serialize_feed_post(
+        post,
+        sharded_ids=set(),
+        bookmarked_ids=set(),
+        vote_map={},
+    )
+    data["category"] = _serialize_category(post.category)
+    data["poll_options"] = [
+        {
+            "id": opt.id,
+            "text": opt.text,
+            "votes_count": opt.votes_count,
+            "order": opt.order,
+        }
+        for opt in post.poll_options.all()
+    ]
+    return data
+
+
+def _validate_gallery_category(category: str) -> str:
+    if category == "all":
+        return "all"
+    for cat in list_active_categories():
+        if cat.slug == category and cat.is_gallery_eligible:
+            return category
+    raise RuleViolation("unknown_gallery_category", "Unknown gallery category.", 404)
+
+
+def _enqueue_gallery_rebuild(lane: GalleryLane) -> None:
+    """Trigger a background gallery rebuild at most once per 60s when the cache is cold."""
+    lock_key = f"apex:gallery:rebuild_lock:{lane}"
+    if not cache.add(lock_key, 1, FALLBACK_REBUILD_LOCK_TTL):
+        return
+    try:
+        from .tasks import refresh_apex_gallery_scores_task
+
+        refresh_apex_gallery_scores_task.delay(lane)
+    except Exception:
+        logger.exception("Failed to enqueue Apex gallery rebuild for lane %s", lane)
+
+
+def _get_gallery_page_ids(
+    category: str,
+    lane: GalleryLane,
+    offset: int,
+    limit: int,
+    now: datetime,
+) -> tuple[list[int], bool]:
+    """Return `(page_ids, has_more)` from Valkey ZSETs or the Postgres fallback."""
+    client = None
+    try:
+        client = shard_store.get_client()
+    except Exception:
+        logger.exception("Failed to acquire Valkey client for Apex gallery; falling back to DB")
+
+    if client is not None:
+        try:
+            if client.exists(gallery_built_key(lane)):
+                raw = client.zrevrange(gallery_zset_key(category, lane), offset, offset + limit)
+                ids = [int(member) for member in raw]
+                return ids[:limit], len(ids) > limit
+            _enqueue_gallery_rebuild(lane)
+        except Exception:
+            logger.exception(
+                "Valkey gallery read failed for %s:%s; falling back to Postgres",
+                category,
+                lane,
+            )
+
+    qs = gallery_candidates(lane, now=now, category_slug=None if category == "all" else category)
+    order_field = "-created_at" if lane == "trending" else "-apex_shards_count"
+    candidates = list(qs.order_by(order_field)[:FALLBACK_CANDIDATE_CAP])
+
+    scored: list[tuple[int, float]] = []
+    for post in candidates:
+        if lane == "trending":
+            score = score_trending(
+                post.apex_shards_count,
+                post.apex_comments,
+                post.views_count,
+                post.created_at,
+                now,
+            )
+        else:
+            score = score_top(post.apex_shards_count, post.apex_comments)
+        scored.append((post.id, score))
+
+    # Match Redis ZREVRANGE tie-breaking: higher score, then member string descending.
+    scored.sort(key=lambda pair: (pair[1], str(pair[0]).encode()), reverse=True)
+    window = [post_id for post_id, _ in scored[offset : offset + limit + 1]]
+    return window[:limit], len(window) > limit
+
+
+def _load_gallery_page(
+    category: str,
+    lane: GalleryLane,
+    offset: int,
+    limit: int,
+    now: datetime,
+) -> dict:
+    """Load one viewer-independent page of gallery posts, preserving ranked order."""
+    page_ids, has_more = _get_gallery_page_ids(category, lane, offset, limit, now)
+    ordered_posts: list[Post] = []
+    if page_ids:
+        posts = (
+            Post.objects.filter(
+                id__in=page_ids,
+                author__is_private=False,
+                author__is_active=True,
+            )
+            .select_related("author", "category")
+            .prefetch_related("poll_options")
+        )
+        by_id = {post.id: post for post in posts}
+        ordered_posts = [by_id[pid] for pid in page_ids if pid in by_id]
+
+    next_cursor = encode_gallery_cursor(offset + limit) if has_more else None
+    return {
+        "post_ids": [post.id for post in ordered_posts],
+        "items": [_serialize_gallery_post(post) for post in ordered_posts],
+        "next_cursor": next_cursor,
+    }
+
+
+def _overlay_gallery_viewer_state(page: dict, viewer) -> list[dict]:
+    """Copy cached gallery items and overlay viewer-specific flags and live shard state."""
+    post_ids: list[int] = page["post_ids"]
+    items = [dict(item) for item in page["items"]]
+    if not items:
+        return items
+
+    sharded_ids, bookmarked_ids, vote_map = _viewer_state(viewer, post_ids)
+    for post_id, item in zip(post_ids, items, strict=True):
+        item["is_sharded"] = post_id in sharded_ids
+        item["is_bookmarked"] = post_id in bookmarked_ids
+        item["user_vote_option_id"] = vote_map.get(post_id)
+
+    _overlay_live_post_shards_by_id(items, post_ids, viewer)
+    return items
+
+
+def get_current_spotlight(now: datetime | None = None) -> dict | None:
+    """Return the active Category of the Week for `now`'s ISO week, cached for 300s."""
+    now = now or timezone.now()
+    week_key = period_key_for("weekly", now)
+    key = spotlight_cache_key(week_key)
+
+    cached = cache.get(key)
+    if cached == _SPOTLIGHT_NONE_SENTINEL:
+        return None
+    if cached is not None:
+        return dict(cached)
+
+    row = ApexSpotlight.objects.select_related("category").filter(week_key=week_key).first()
+    if row is None or not row.category.is_active or not row.category.is_gallery_eligible:
+        cache.set(key, _SPOTLIGHT_NONE_SENTINEL, SPOTLIGHT_CACHE_TTL)
+        return None
+
+    data = {
+        "week_key": row.week_key,
+        "category": _serialize_category(row.category),
+        "headline": row.headline,
+    }
+    cache.set(key, data, SPOTLIGHT_CACHE_TTL)
+    return dict(data)
+
+
+def list_gallery(
+    *,
+    viewer,
+    category: str = "all",
+    lane: GalleryLane = "trending",
+    cursor: str | None = None,
+    limit: int = 20,
+    now: datetime | None = None,
+) -> dict:
+    """Return paginated Apex Art Gallery posts with per-viewer state and weekly spotlight."""
+    now = now or timezone.now()
+    category = _validate_gallery_category(category)
+    offset = decode_gallery_cursor(cursor)
+    limit = max(1, min(limit, 30))
+
+    if cursor is None:
+        ver = cache.get(APEX_GALLERY_CACHE_VER_KEY, 1)
+        cache_key = f"apex:gallery:page1:{category}:{lane}:{limit}:v{ver}"
+        page = cache.get(cache_key)
+        if page is None:
+            page = _load_gallery_page(category, lane, offset, limit, now)
+            cache.set(cache_key, page, settings.APEX_GALLERY_PAGE_CACHE_TTL)
+    else:
+        page = _load_gallery_page(category, lane, offset, limit, now)
+
+    return {
+        "spotlight": get_current_spotlight(now=now),
+        "items": _overlay_gallery_viewer_state(page, viewer),
+        "next_cursor": page["next_cursor"],
+    }

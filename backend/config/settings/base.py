@@ -226,6 +226,10 @@ CELERY_BEAT_SCHEDULE = {
         "args": ("top",),
         "schedule": 1800,
     },
+    "apex-spotlight": {
+        "task": "apps.posts.tasks.pick_apex_spotlight_task",
+        "schedule": crontab(minute=5, hour=0, day_of_week="mon"),
+    },
 }
 
 CORS_ALLOW_HEADERS = [*default_headers, "idempotency-key"]

@@ -1,3 +1,5 @@
+import logging
+from collections.abc import Iterable
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from uuid import UUID
@@ -21,6 +23,7 @@ from .models import (
 )
 
 CATEGORIES_CACHE_TTL = 300  # 5 minutes
+logger = logging.getLogger(__name__)
 
 
 def list_active_categories() -> list[PostCategory]:
@@ -87,17 +90,54 @@ def _viewer_id(viewer) -> int | None:
     return viewer.id if viewer and getattr(viewer, "is_authenticated", False) else None
 
 
-def _overlay_live_post_shards(items: list[dict], posts: list[Post], viewer) -> None:
+def _viewer_state(viewer, posts: Iterable[Post | int]) -> tuple[set[int], set[int], dict[int, int]]:
+    """Return (sharded_ids, bookmarked_ids, vote_map) for `viewer` across `posts`."""
+    post_ids = [p if isinstance(p, int) else p.id for p in posts]
+    sharded_ids: set[int] = set()
+    bookmarked_ids: set[int] = set()
+    vote_map: dict[int, int] = {}
+
+    if viewer and getattr(viewer, "is_authenticated", False) and post_ids:
+        sharded_ids = set(
+            SoulShard.objects.filter(user=viewer, post_id__in=post_ids).values_list(
+                "post_id", flat=True
+            )
+        )
+        bookmarked_ids = set(
+            PostBookmark.objects.filter(user=viewer, post_id__in=post_ids).values_list(
+                "post_id", flat=True
+            )
+        )
+        vote_map = dict(
+            PollVote.objects.filter(user=viewer, post_id__in=post_ids).values_list(
+                "post_id", "option_id"
+            )
+        )
+    return sharded_ids, bookmarked_ids, vote_map
+
+
+def _overlay_live_post_shards_by_id(items: list[dict], post_ids: list[int], viewer) -> None:
     """Replace DB shard counts/flags with pending Valkey state (the flush lags behind toggles)."""
-    r = shard_store.get_client()
-    if r is None or not posts:
+    if not post_ids:
         return
-    state = shard_store.live_state(
-        r, {p.id: shard_store.post_key(p.id) for p in posts}, _viewer_id(viewer)
-    )
-    for post, item in zip(posts, items, strict=True):
-        if post.id in state:
-            item["likes_count"], item["is_sharded"] = state[post.id]
+    try:
+        r = shard_store.get_client()
+        if r is None:
+            return
+        state = shard_store.live_state(
+            r, {pid: shard_store.post_key(pid) for pid in post_ids}, _viewer_id(viewer)
+        )
+    except Exception:
+        logger.exception("Failed to overlay live post shards from Valkey")
+        return
+    for post_id, item in zip(post_ids, items, strict=True):
+        if post_id in state:
+            item["likes_count"], item["is_sharded"] = state[post_id]
+
+
+def _overlay_live_post_shards(items: list[dict], posts: list[Post], viewer) -> None:
+    """Replace DB shard counts/flags with pending Valkey state for Post instances."""
+    _overlay_live_post_shards_by_id(items, [p.id for p in posts], viewer)
 
 
 def list_feed_posts(
@@ -143,27 +183,7 @@ def list_feed_posts(
         last = posts[-1]
         next_cursor = f"{last.created_at.timestamp()}|{last.id}"
 
-    post_ids = [p.id for p in posts]
-    sharded_ids: set[int] = set()
-    bookmarked_ids: set[int] = set()
-    vote_map: dict[int, int] = {}
-
-    if viewer and viewer.is_authenticated and post_ids:
-        sharded_ids = set(
-            SoulShard.objects.filter(user=viewer, post_id__in=post_ids).values_list(
-                "post_id", flat=True
-            )
-        )
-        bookmarked_ids = set(
-            PostBookmark.objects.filter(user=viewer, post_id__in=post_ids).values_list(
-                "post_id", flat=True
-            )
-        )
-        vote_map = dict(
-            PollVote.objects.filter(user=viewer, post_id__in=post_ids).values_list(
-                "post_id", "option_id"
-            )
-        )
+    sharded_ids, bookmarked_ids, vote_map = _viewer_state(viewer, posts)
 
     items = [
         _serialize_feed_post(

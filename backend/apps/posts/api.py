@@ -8,7 +8,10 @@ from ninja.throttling import BaseThrottle, UserRateThrottle
 from common.auth import onboarded_auth
 from common.ip_hash import hash_ip
 
+from .apex_selectors import list_gallery
+from .apex_services import GalleryLane
 from .schemas import (
+    ApexGalleryOut,
     BookmarkToggleOut,
     CommentCreateIn,
     CommentOut,
@@ -70,6 +73,24 @@ def get_feed(
         category_slug=category_slug,
         clan_name=clan_name,
         author_username=author_username,
+        limit=limit,
+    )
+
+
+@router.get("/apex/gallery", response=ApexGalleryOut)
+def get_apex_gallery(
+    request: HttpRequest,
+    category: str = "all",
+    lane: GalleryLane = "trending",
+    cursor: str | None = None,
+    limit: int = 20,
+):
+    """Return paginated Apex Art Gallery posts and the Category of the Week spotlight."""
+    return list_gallery(
+        viewer=request.user,
+        category=category,
+        lane=lane,
+        cursor=cursor,
         limit=limit,
     )
 
