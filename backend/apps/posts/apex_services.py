@@ -16,8 +16,9 @@ from django.utils import timezone
 from apps.users.selectors import profile_cache_key
 
 from . import shard_store
-from .models import HallOfFameEntry, Post, PostCategory, PostComment, SoulShard
-from .periods import PeriodType, latest_closed_period_key, period_bounds
+from .apex_status import apex_allowed_q
+from .models import ApexSpotlight, HallOfFameEntry, Post, PostCategory, PostComment, SoulShard
+from .periods import PeriodType, latest_closed_period_key, period_bounds, period_key_for
 from .selectors import _serialize_author
 
 logger = logging.getLogger(__name__)
@@ -25,6 +26,8 @@ logger = logging.getLogger(__name__)
 GalleryLane = Literal["trending", "top"]
 GALLERY_ZADD_CHUNK_SIZE = 1000
 GALLERY_REBUILD_LOCK_TTL = 240  # seconds; shorter than the 300s trending cadence
+SPOTLIGHT_CACHE_TTL = 300  # seconds
+APEX_SPOTLIGHT_CACHE_VER_KEY = "apex:spotlight:ver"
 _RELEASE_LOCK_LUA = (
     "if redis.call('get', KEYS[1]) == ARGV[1] then "
     "return redis.call('del', KEYS[1]) else return 0 end"
@@ -488,6 +491,7 @@ def gallery_candidates(
         )
         .exclude(image_url="")
         .filter(eligible_author_q(now))
+        .filter(apex_allowed_q())
     )
     if valid_lane == "trending":
         cutoff = now - timedelta(days=settings.APEX_TRENDING_WINDOW_DAYS)
@@ -576,3 +580,59 @@ def rebuild_gallery_sets(lane: GalleryLane, now: datetime | None = None) -> int:
         return scored_count
     finally:
         _release_gallery_lock(client, lock_key, lock_token)
+
+
+def spotlight_cache_key(week_key: str, ver: str | int = 1) -> str:
+    return f"apex:spotlight:{week_key}:v{ver}"
+
+
+def invalidate_spotlight_cache(week_keys: Iterable[str] = ()) -> None:
+    """Advance the spotlight cache generation so in-flight readers cannot restore stale values."""
+    _ = week_keys
+    try:
+        cache.set(APEX_SPOTLIGHT_CACHE_VER_KEY, uuid4().hex[:12], timeout=None)
+    except Exception:
+        logger.exception("Failed to advance Apex spotlight cache version")
+
+
+def pick_apex_spotlight(now: datetime | None = None) -> ApexSpotlight | None:
+    """Pick the Category of the Week for `now`'s ISO week if none exists yet."""
+    now = now or timezone.now()
+    week_key = period_key_for("weekly", now)
+    existing = ApexSpotlight.objects.select_related("category").filter(week_key=week_key).first()
+    if existing is not None:
+        return existing
+
+    window_start = now - timedelta(days=7)
+    winner = (
+        PostCategory.objects.filter(is_active=True, is_gallery_eligible=True)
+        .annotate(
+            recent_gallery_posts=Count(
+                "posts",
+                filter=Q(
+                    posts__include_in_gallery=True,
+                    posts__created_at__gte=window_start,
+                    posts__created_at__lt=now,
+                )
+                & ~Q(posts__image_url=""),
+                distinct=True,
+            )
+        )
+        .filter(recent_gallery_posts__gt=0)
+        .order_by("-recent_gallery_posts", "order", "name")
+        .first()
+    )
+    if winner is None:
+        return None
+
+    try:
+        spotlight, created = ApexSpotlight.objects.get_or_create(
+            week_key=week_key,
+            defaults={"category": winner, "headline": "", "is_auto": True},
+        )
+    except IntegrityError:
+        return ApexSpotlight.objects.select_related("category").get(week_key=week_key)
+
+    if created:
+        transaction.on_commit(partial(invalidate_spotlight_cache, [week_key]))
+    return spotlight

@@ -11,6 +11,7 @@ from . import shard_store
 from .apex_services import (
     GalleryLane,
     compute_latest_closed_hall_of_fame,
+    pick_apex_spotlight,
     rebuild_gallery_sets,
 )
 from .models import CommentSoulShard, Post, PostComment, SoulShard
@@ -184,3 +185,19 @@ def refresh_apex_gallery_scores_task(lane: GalleryLane) -> int:
     scored = rebuild_gallery_sets(lane)
     logger.info("Apex gallery %s: scored %d posts", lane, scored)
     return scored
+
+
+@shared_task(ignore_result=True)
+def pick_apex_spotlight_task() -> str | None:
+    """Auto-pick the Apex Gallery Category of the Week if no row exists yet."""
+    spotlight = pick_apex_spotlight()
+    if spotlight is None:
+        logger.info("Apex spotlight: no eligible gallery posts in the last 7 days")
+        return None
+    logger.info(
+        "Apex spotlight %s: %s (auto=%s)",
+        spotlight.week_key,
+        spotlight.category.slug,
+        spotlight.is_auto,
+    )
+    return spotlight.category.slug

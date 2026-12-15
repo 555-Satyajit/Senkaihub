@@ -122,6 +122,18 @@ class PaginatedFeedOut(Schema):
     next_cursor: str | None = None
 
 
+class ApexSpotlightOut(Schema):
+    week_key: str
+    category: PostCategoryOut
+    headline: str
+
+
+class ApexGalleryOut(Schema):
+    spotlight: ApexSpotlightOut | None = None
+    items: list[FeedPostOut]
+    next_cursor: str | None = None
+
+
 class PostCreateIn(Schema):
     title: str
     caption: str = ""
