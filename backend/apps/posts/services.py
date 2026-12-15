@@ -1,6 +1,7 @@
 import base64
 import binascii
 import hashlib
+import unicodedata
 from datetime import timedelta
 from urllib.parse import urlsplit
 from uuid import UUID
@@ -41,6 +42,7 @@ MAX_BLUR_DATA_URL_LENGTH = 4096
 POST_IDEMPOTENCY_TTL = 24 * 60 * 60  # seconds a replayed Idempotency-Key returns the same post
 POST_IDEMPOTENCY_LOCK_TTL = 30
 MAX_SOURCE_URL_LENGTH = 500
+MAX_APEX_REASON = 200
 _source_url_validator = URLValidator(schemes=["http", "https"])
 
 
@@ -64,7 +66,9 @@ def _is_own_post_media(url: str, author) -> bool:
 
 
 def _host(url: str) -> str:
-    return (urlsplit(url).hostname or "").rstrip(".").lower()
+    # NFKC folds lookalikes browsers resolve to ASCII (e.g. fullwidth letters) before comparing.
+    host = unicodedata.normalize("NFKC", urlsplit(url).hostname or "")
+    return host.rstrip(".").lower()
 
 
 def _clean_source_url(raw: str, provenance: str) -> str:
@@ -652,3 +656,46 @@ def moderator_soft_delete_comments(comment_ids) -> int:
     for post_id in per_post:
         _bump_post_comments_cache_version(post_id)
     return len(targets)
+
+
+# --- Apex eligibility switch (Post.apex_status). Holding never touches the normal feed. ---
+
+
+def _apex_transition(post: Post, *, allowed_from: set[str], to: str, reason: str) -> bool:
+    """Move post to `to` if its locked DB status is in allowed_from. True if it changed."""
+    with transaction.atomic():
+        current = Post.objects.select_for_update().only("apex_status").filter(pk=post.pk).first()
+        if current is None:  # deleted meanwhile (e.g. during a bulk admin action)
+            return False
+        if current.apex_status not in allowed_from:
+            post.apex_status = current.apex_status
+            return False
+        post.apex_status = to
+        post.apex_status_reason = reason.strip()[:MAX_APEX_REASON]
+        post.apex_status_changed_at = timezone.now()
+        post.save(update_fields=["apex_status", "apex_status_reason", "apex_status_changed_at"])
+    return True
+
+
+def hold_post(post: Post, reason: str) -> bool:
+    """eligible -> held. A no-op if the post is already held or excluded."""
+    return _apex_transition(
+        post, allowed_from={Post.ApexStatus.ELIGIBLE}, to=Post.ApexStatus.HELD, reason=reason
+    )
+
+
+def release_post(post: Post) -> bool:
+    """held -> eligible only; never un-excludes a post."""
+    return _apex_transition(
+        post, allowed_from={Post.ApexStatus.HELD}, to=Post.ApexStatus.ELIGIBLE, reason=""
+    )
+
+
+def exclude_post(post: Post, reason: str) -> bool:
+    """Any status -> excluded."""
+    return _apex_transition(
+        post,
+        allowed_from={Post.ApexStatus.ELIGIBLE, Post.ApexStatus.HELD},
+        to=Post.ApexStatus.EXCLUDED,
+        reason=reason,
+    )

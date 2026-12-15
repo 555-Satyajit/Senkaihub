@@ -1,7 +1,8 @@
 import pytest
 from django.contrib.admin.sites import AdminSite
+from django.contrib.auth.models import Permission
 from django.contrib.messages.storage.fallback import FallbackStorage
-from django.test import RequestFactory
+from django.test import Client, RequestFactory
 
 from apps.media.models import MediaUpload
 from apps.moderation.admin import IntegritySignalAdmin
@@ -170,3 +171,161 @@ def test_admin_actions_resolve_open_signals_only(post, resolved_calls):
     assert b.status == IntegritySignal.Status.DISMISSED
     assert resolved_calls == [a]
     assert "resolution_note" not in model_admin.readonly_fields
+
+
+# --- Review follow-ups -----------------------------------------------------------------
+
+
+def test_record_signal_with_post_and_upload_reuses_the_upload_signal(upload, post):
+    first = record_signal(kind=Kind.NSFW, severity=Severity.HIGH, upload=upload, dedupe_key="k")
+    second = record_signal(
+        kind=Kind.NSFW,
+        severity=Severity.HIGH,
+        upload=upload,
+        post=post,
+        details={"score": 0.9},
+        dedupe_key="k",
+    )
+    assert second.pk == first.pk
+    first.refresh_from_db()
+    assert (first.post_id, first.details) == (post.id, {"score": 0.9})
+    assert IntegritySignal.objects.count() == 1
+
+
+def test_record_signal_prefers_the_post_row_when_both_exist(upload, post):
+    on_post = record_signal(kind=Kind.NSFW, severity=Severity.LOW, post=post, dedupe_key="k")
+    on_upload = record_signal(kind=Kind.NSFW, severity=Severity.LOW, upload=upload, dedupe_key="k")
+    again = record_signal(
+        kind=Kind.NSFW, severity=Severity.LOW, post=post, upload=upload, dedupe_key="k"
+    )
+    assert again.pk == on_post.pk
+    on_upload.refresh_from_db()
+    assert on_upload.post_id is None
+
+
+def test_attach_upload_signals_keeps_both_rows_on_a_dedupe_collision(upload, post):
+    on_post = record_signal(
+        kind=Kind.NSFW, severity=Severity.LOW, post=post, details={"a": 1}, dedupe_key="k"
+    )
+    colliding = record_signal(
+        kind=Kind.NSFW, severity=Severity.HIGH, upload=upload, details={"b": 2}, dedupe_key="k"
+    )
+    free = record_signal(
+        kind=Kind.AI_METADATA, severity=Severity.LOW, upload=upload, dedupe_key="k"
+    )
+
+    assert attach_upload_signals(upload, post) == 2
+
+    on_post.refresh_from_db()
+    colliding.refresh_from_db()
+    free.refresh_from_db()
+    assert (on_post.dedupe_key, on_post.details) == ("k", {"a": 1})
+    assert colliding.post_id == post.id
+    assert (colliding.dedupe_key, colliding.details) == ("", {"b": 2, "dedupe_key": "k"})
+    assert (free.post_id, free.dedupe_key) == (post.id, "k")
+    assert attach_upload_signals(upload, post) == 0
+
+
+def test_a_failing_receiver_rolls_back_and_a_retry_succeeds(post, resolved_calls):
+    signal = record_signal(kind=Kind.REPORT, severity=Severity.LOW, post=post)
+
+    def boom(sender, integrity_signal, **kwargs):
+        raise RuntimeError("receiver failed")
+
+    integrity_signal_resolved.connect(boom)
+    try:
+        with pytest.raises(RuntimeError):
+            resolve_signal(signal, by=None, confirmed=True)
+    finally:
+        integrity_signal_resolved.disconnect(boom)
+
+    fresh = IntegritySignal.objects.get(pk=signal.pk)
+    assert (fresh.status, fresh.resolved_at) == (IntegritySignal.Status.OPEN, None)
+
+    resolve_signal(fresh, by=None, confirmed=True)
+    fresh.refresh_from_db()
+    assert fresh.status == IntegritySignal.Status.CONFIRMED
+    assert [s.pk for s in resolved_calls] == [signal.pk, signal.pk]  # failed try + retry
+
+
+def test_resolving_a_deleted_signal_is_not_found(post, resolved_calls):
+    signal = record_signal(kind=Kind.REPORT, severity=Severity.LOW, post=post)
+    IntegritySignal.objects.filter(pk=signal.pk).delete()
+    with pytest.raises(RuleViolation) as exc:
+        resolve_signal(signal, by=None, confirmed=True)
+    assert (exc.value.code, exc.value.status) == ("not_found", 404)
+    assert resolved_calls == []
+
+
+def test_django_reserves_the_signal_kwarg():
+    """Why the event uses `integrity_signal=`: send(signal=...) collides with Django's own kwarg."""
+
+    def receiver(sender, **kwargs):
+        pass
+
+    integrity_signal_resolved.connect(receiver)
+    try:
+        with pytest.raises(TypeError, match="multiple values for keyword argument 'signal'"):
+            integrity_signal_resolved.send(sender=IntegritySignal, signal=object())
+    finally:
+        integrity_signal_resolved.disconnect(receiver)
+
+
+class _Form:
+    def __init__(self, cleaned):
+        self.changed_data = list(cleaned)
+        self.cleaned_data = cleaned
+
+
+def test_note_save_does_not_undo_a_concurrent_resolution(post, resolved_calls):
+    signal = record_signal(kind=Kind.REPORT, severity=Severity.LOW, post=post)
+    stale = IntegritySignal.objects.get(pk=signal.pk)  # the admin form loads the open signal...
+    resolve_signal(signal, by=None, confirmed=True)  # ...another admin confirms it...
+    stale.resolution_note = "later note"
+    model_admin = IntegritySignalAdmin(IntegritySignal, AdminSite())
+    model_admin.save_model(None, stale, _Form({"resolution_note": "later note"}), change=True)
+
+    signal.refresh_from_db()
+    assert signal.status == IntegritySignal.Status.CONFIRMED
+    assert signal.resolution_note == "later note"
+    assert len(resolved_calls) == 1
+
+
+ADMIN_URL = "/admin/moderation/integritysignal/"
+
+
+def _staff_client(*perms):
+    user = UserFactory(is_staff=True)
+    codenames = [f"{p}_integritysignal" for p in perms]
+    user.user_permissions.set(
+        Permission.objects.filter(content_type__app_label="moderation", codename__in=codenames)
+    )
+    client = Client()
+    client.force_login(user)
+    return client
+
+
+@pytest.mark.parametrize("action", ["confirm_signals", "dismiss_signals"])
+def test_admin_actions_need_change_permission(post, resolved_calls, action):
+    signal = record_signal(kind=Kind.REPORT, severity=Severity.LOW, post=post)
+    body = {"action": action, "_selected_action": [signal.pk]}
+
+    denied = _staff_client("view").post(ADMIN_URL, body)
+    assert denied.status_code in (200, 302)
+    signal.refresh_from_db()
+    assert signal.status == IntegritySignal.Status.OPEN
+    assert resolved_calls == []
+
+    allowed = _staff_client("view", "change").post(ADMIN_URL, body)
+    assert allowed.status_code == 302
+    signal.refresh_from_db()
+    assert signal.status != IntegritySignal.Status.OPEN
+    assert resolved_calls == [signal]
+
+
+def test_admin_never_adds_or_deletes_signals(post):
+    signal = record_signal(kind=Kind.REPORT, severity=Severity.LOW, post=post)
+    client = _staff_client("view", "change", "add", "delete")
+    assert client.get(f"{ADMIN_URL}add/").status_code == 403
+    assert client.post(f"{ADMIN_URL}{signal.pk}/delete/", {"post": "yes"}).status_code == 403
+    assert IntegritySignal.objects.filter(pk=signal.pk).exists()

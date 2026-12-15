@@ -21,6 +21,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/flags/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Flags
+         * @description Return all effective feature flags for the frontend.
+         */
+        get: operations["apps_flags_api_list_flags"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/users/csrf": {
         parameters: {
             query?: never;
@@ -195,6 +215,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/media/post-image": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Upload Post Image
+         * @description Compress a post image to WebP with a 480px thumbnail and LQIP blur, and store in R2.
+         */
+        post: operations["apps_media_api_upload_post_image"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/media/banner-uploads/{upload_id}": {
         parameters: {
             query?: never;
@@ -206,6 +246,226 @@ export interface paths {
         get: operations["apps_media_api_banner_upload_status"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/posts/categories": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Categories
+         * @description Return active admin-configured post categories.
+         */
+        get: operations["apps_posts_api_get_categories"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/posts/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Feed
+         * @description Return cursor-paginated feed posts.
+         */
+        get: operations["apps_posts_api_get_feed"];
+        put?: never;
+        /**
+         * Create Post Endpoint
+         * @description Create a new post (authenticated + CSRF + optional Idempotency-Key).
+         */
+        post: operations["apps_posts_api_create_post_endpoint"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/posts/{public_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Post
+         * @description Return a single post and its comments.
+         */
+        get: operations["apps_posts_api_get_post"];
+        put?: never;
+        post?: never;
+        /**
+         * Remove Post
+         * @description Delete a post owned by the authenticated user.
+         */
+        delete: operations["apps_posts_api_remove_post"];
+        options?: never;
+        head?: never;
+        /**
+         * Edit Post
+         * @description Edit a post owned by the authenticated user.
+         */
+        patch: operations["apps_posts_api_edit_post"];
+        trace?: never;
+    };
+    "/api/posts/{public_id}/shard": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Shard Post
+         * @description Toggle Soul Shard on a post.
+         */
+        post: operations["apps_posts_api_shard_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/posts/{public_id}/vote": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Vote Post Poll
+         * @description Cast or switch a poll vote on a post.
+         */
+        post: operations["apps_posts_api_vote_post_poll"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/posts/{public_id}/bookmark": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Bookmark Post
+         * @description Toggle bookmark on a post.
+         */
+        post: operations["apps_posts_api_bookmark_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/posts/{public_id}/comments": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Post Comments
+         * @description List cursor-paginated comments for a post.
+         */
+        get: operations["apps_posts_api_get_post_comments"];
+        put?: never;
+        /**
+         * Create Comment
+         * @description Add a comment (or WhatsApp-style reply) to a post.
+         */
+        post: operations["apps_posts_api_create_comment"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/posts/comments/{comment_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Delete Comment
+         * @description Tombstone soft-delete a comment owned by the authenticated user.
+         */
+        delete: operations["apps_posts_api_delete_comment"];
+        options?: never;
+        head?: never;
+        /**
+         * Edit Comment
+         * @description Edit an active comment owned by the authenticated user.
+         */
+        patch: operations["apps_posts_api_edit_comment"];
+        trace?: never;
+    };
+    "/api/posts/comments/{comment_id}/shard": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Shard Comment
+         * @description Toggle a Soul Shard (like) on a comment.
+         */
+        post: operations["apps_posts_api_shard_comment"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/posts/{public_id}/view": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Track Post View
+         * @description Record a deduplicated (24h) post view.
+         */
+        post: operations["apps_posts_api_track_post_view"];
         delete?: never;
         options?: never;
         head?: never;
@@ -235,6 +495,16 @@ export interface components {
             fields?: {
                 [key: string]: string[];
             } | null;
+        };
+        /**
+         * FlagsResponseSchema
+         * @description Response schema for all effective feature flags.
+         */
+        FlagsResponseSchema: {
+            /** Flags */
+            flags: {
+                [key: string]: boolean;
+            };
         };
         /** MeOut */
         MeOut: {
@@ -362,6 +632,432 @@ export interface components {
             /** Error Message */
             error_message?: string | null;
         };
+        /** PostImageOut */
+        PostImageOut: {
+            /** Url */
+            url: string;
+            /** Thumbnail Url */
+            thumbnail_url: string;
+            /** Blur Data Url */
+            blur_data_url: string;
+        };
+        /** PostCategoryOut */
+        PostCategoryOut: {
+            /** Id */
+            id: number;
+            /** Name */
+            name: string;
+            /** Slug */
+            slug: string;
+            /**
+             * Is Gallery Eligible
+             * @default false
+             */
+            is_gallery_eligible: boolean;
+        };
+        /** FeedPostOut */
+        FeedPostOut: {
+            /**
+             * Public Id
+             * Format: uuid
+             */
+            public_id: string;
+            author: components["schemas"]["PostAuthorOut"];
+            /** Title */
+            title: string;
+            /** Caption */
+            caption: string;
+            category: components["schemas"]["PostCategoryOut"];
+            /** Clan Name */
+            clan_name: string;
+            /** Image Url */
+            image_url: string;
+            /**
+             * Thumbnail Url
+             * @default
+             */
+            thumbnail_url: string;
+            /**
+             * Blur Data Url
+             * @default
+             */
+            blur_data_url: string;
+            /** Is Spoiler */
+            is_spoiler: boolean;
+            /**
+             * Include In Gallery
+             * @default false
+             */
+            include_in_gallery: boolean;
+            /**
+             * Provenance
+             * @default original
+             * @enum {string}
+             */
+            provenance: "original" | "repost" | "ai_assisted" | "ai_generated";
+            /**
+             * Source Url
+             * @default
+             */
+            source_url: string;
+            /** Spoiler Threshold */
+            spoiler_threshold: string;
+            /** Poll Duration */
+            poll_duration: string;
+            /** Poll Options */
+            poll_options: components["schemas"]["PollOptionOut"][];
+            /** Likes Count */
+            likes_count: number;
+            /** Comments Count */
+            comments_count: number;
+            /**
+             * Views Count
+             * @default 0
+             */
+            views_count: number;
+            /**
+             * Is Sharded
+             * @default false
+             */
+            is_sharded: boolean;
+            /**
+             * Is Bookmarked
+             * @default false
+             */
+            is_bookmarked: boolean;
+            /** User Vote Option Id */
+            user_vote_option_id?: number | null;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+        };
+        /** PaginatedFeedOut */
+        PaginatedFeedOut: {
+            /** Items */
+            items: components["schemas"]["FeedPostOut"][];
+            /** Next Cursor */
+            next_cursor?: string | null;
+        };
+        /** PollOptionOut */
+        PollOptionOut: {
+            /** Id */
+            id: number;
+            /** Text */
+            text: string;
+            /**
+             * Votes Count
+             * @default 0
+             */
+            votes_count: number;
+            /** Order */
+            order: number;
+        };
+        /** PostAuthorOut */
+        PostAuthorOut: {
+            /** Username */
+            username: string;
+            /** Display Name */
+            display_name: string;
+            /** Avatar Url */
+            avatar_url: string;
+        };
+        /** PostOut */
+        PostOut: {
+            /**
+             * Public Id
+             * Format: uuid
+             */
+            public_id: string;
+            /** Title */
+            title: string;
+            /** Caption */
+            caption: string;
+            category: components["schemas"]["PostCategoryOut"];
+            /** Clan Name */
+            clan_name: string;
+            /** Image Url */
+            image_url: string;
+            /**
+             * Thumbnail Url
+             * @default
+             */
+            thumbnail_url: string;
+            /**
+             * Blur Data Url
+             * @default
+             */
+            blur_data_url: string;
+            /** Is Spoiler */
+            is_spoiler: boolean;
+            /**
+             * Include In Gallery
+             * @default false
+             */
+            include_in_gallery: boolean;
+            /**
+             * Provenance
+             * @default original
+             * @enum {string}
+             */
+            provenance: "original" | "repost" | "ai_assisted" | "ai_generated";
+            /**
+             * Source Url
+             * @default
+             */
+            source_url: string;
+            /** Spoiler Threshold */
+            spoiler_threshold: string;
+            /** Poll Duration */
+            poll_duration: string;
+            /** Poll Options */
+            poll_options: components["schemas"]["PollOptionOut"][];
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+        };
+        /** PostCreateIn */
+        PostCreateIn: {
+            /** Title */
+            title: string;
+            /**
+             * Caption
+             * @default
+             */
+            caption: string;
+            /** Category Slug */
+            category_slug: string;
+            /** Clan Name */
+            clan_name?: string | null;
+            /** Image Url */
+            image_url?: string | null;
+            /** Thumbnail Url */
+            thumbnail_url?: string | null;
+            /**
+             * Blur Data Url
+             * @default
+             */
+            blur_data_url: string;
+            /**
+             * Is Spoiler
+             * @default false
+             */
+            is_spoiler: boolean;
+            /**
+             * Include In Gallery
+             * @default false
+             */
+            include_in_gallery: boolean;
+            /**
+             * Provenance
+             * @default original
+             * @enum {string}
+             */
+            provenance: "original" | "repost" | "ai_assisted" | "ai_generated";
+            /**
+             * Source Url
+             * @default
+             */
+            source_url: string;
+            /**
+             * Spoiler Threshold
+             * @default
+             */
+            spoiler_threshold: string;
+            /** Poll Options */
+            poll_options?: string[] | null;
+            /**
+             * Poll Duration
+             * @default 1 day
+             */
+            poll_duration: string;
+        };
+        /** CommentOut */
+        CommentOut: {
+            /** Id */
+            id: number;
+            author: components["schemas"]["PostAuthorOut"];
+            /** Content */
+            content: string;
+            /**
+             * Is Deleted
+             * @default false
+             */
+            is_deleted: boolean;
+            /** Edited At */
+            edited_at?: string | null;
+            /**
+             * Reply Count
+             * @default 0
+             */
+            reply_count: number;
+            /**
+             * Like Count
+             * @default 0
+             */
+            like_count: number;
+            /**
+             * Is Sharded
+             * @default false
+             */
+            is_sharded: boolean;
+            reply_to?: components["schemas"]["ReplyToPreviewOut"] | null;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+        };
+        /** PostDetailOut */
+        PostDetailOut: {
+            /**
+             * Public Id
+             * Format: uuid
+             */
+            public_id: string;
+            author: components["schemas"]["PostAuthorOut"];
+            /** Title */
+            title: string;
+            /** Caption */
+            caption: string;
+            category: components["schemas"]["PostCategoryOut"];
+            /** Clan Name */
+            clan_name: string;
+            /** Image Url */
+            image_url: string;
+            /**
+             * Thumbnail Url
+             * @default
+             */
+            thumbnail_url: string;
+            /**
+             * Blur Data Url
+             * @default
+             */
+            blur_data_url: string;
+            /** Is Spoiler */
+            is_spoiler: boolean;
+            /**
+             * Include In Gallery
+             * @default false
+             */
+            include_in_gallery: boolean;
+            /**
+             * Provenance
+             * @default original
+             * @enum {string}
+             */
+            provenance: "original" | "repost" | "ai_assisted" | "ai_generated";
+            /**
+             * Source Url
+             * @default
+             */
+            source_url: string;
+            /** Spoiler Threshold */
+            spoiler_threshold: string;
+            /** Poll Duration */
+            poll_duration: string;
+            /** Poll Options */
+            poll_options: components["schemas"]["PollOptionOut"][];
+            /** Likes Count */
+            likes_count: number;
+            /** Comments Count */
+            comments_count: number;
+            /**
+             * Views Count
+             * @default 0
+             */
+            views_count: number;
+            /**
+             * Is Sharded
+             * @default false
+             */
+            is_sharded: boolean;
+            /**
+             * Is Bookmarked
+             * @default false
+             */
+            is_bookmarked: boolean;
+            /** User Vote Option Id */
+            user_vote_option_id?: number | null;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Comments */
+            comments: components["schemas"]["CommentOut"][];
+        };
+        /** ReplyToPreviewOut */
+        ReplyToPreviewOut: {
+            /** Id */
+            id: number;
+            /** Author Username */
+            author_username: string;
+            /** Content */
+            content: string;
+            /** Is Deleted */
+            is_deleted: boolean;
+        };
+        /** PostUpdateIn */
+        PostUpdateIn: {
+            /** Title */
+            title?: string | null;
+            /** Caption */
+            caption?: string | null;
+            /** Is Spoiler */
+            is_spoiler?: boolean | null;
+            /** Include In Gallery */
+            include_in_gallery?: boolean | null;
+        };
+        /** ShardToggleOut */
+        ShardToggleOut: {
+            /** Sharded */
+            sharded: boolean;
+            /** Likes Count */
+            likes_count: number;
+        };
+        /** PollVoteOut */
+        PollVoteOut: {
+            /** Option Id */
+            option_id: number;
+            /** Total Votes */
+            total_votes: number;
+            /** Options */
+            options: components["schemas"]["PollOptionOut"][];
+        };
+        /** PollVoteIn */
+        PollVoteIn: {
+            /** Option Id */
+            option_id: number;
+        };
+        /** BookmarkToggleOut */
+        BookmarkToggleOut: {
+            /** Bookmarked */
+            bookmarked: boolean;
+        };
+        /** CommentPageOut */
+        CommentPageOut: {
+            /** Items */
+            items: components["schemas"]["CommentOut"][];
+            /** Next Cursor */
+            next_cursor?: string | null;
+        };
+        /** CommentCreateIn */
+        CommentCreateIn: {
+            /** Content */
+            content: string;
+            /** Reply To Id */
+            reply_to_id?: number | null;
+        };
+        /** CommentUpdateIn */
+        CommentUpdateIn: {
+            /** Content */
+            content: string;
+        };
     };
     responses: never;
     parameters: never;
@@ -396,6 +1092,26 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+        };
+    };
+    apps_flags_api_list_flags: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FlagsResponseSchema"];
                 };
             };
         };
@@ -596,6 +1312,15 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorOut"];
                 };
             };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
         };
     };
     apps_users_api_get_profile: {
@@ -721,6 +1446,15 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorOut"];
                 };
             };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
             /** @description Not Found */
             404: {
                 headers: {
@@ -823,6 +1557,63 @@ export interface operations {
             };
         };
     };
+    apps_media_api_upload_post_image: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": {
+                    /**
+                     * File
+                     * Format: binary
+                     */
+                    file: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PostImageOut"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+            /** @description Too Many Requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+        };
+    };
     apps_media_api_banner_upload_status: {
         parameters: {
             query?: never;
@@ -860,6 +1651,353 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["ErrorOut"];
                 };
+            };
+        };
+    };
+    apps_posts_api_get_categories: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PostCategoryOut"][];
+                };
+            };
+        };
+    };
+    apps_posts_api_get_feed: {
+        parameters: {
+            query?: {
+                cursor?: string | null;
+                category_slug?: string | null;
+                clan_name?: string | null;
+                author_username?: string | null;
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PaginatedFeedOut"];
+                };
+            };
+        };
+    };
+    apps_posts_api_create_post_endpoint: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PostCreateIn"];
+            };
+        };
+        responses: {
+            /** @description Created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PostOut"];
+                };
+            };
+        };
+    };
+    apps_posts_api_get_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                public_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PostDetailOut"];
+                };
+            };
+        };
+    };
+    apps_posts_api_remove_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                public_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    apps_posts_api_edit_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                public_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PostUpdateIn"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PostDetailOut"];
+                };
+            };
+        };
+    };
+    apps_posts_api_shard_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                public_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ShardToggleOut"];
+                };
+            };
+        };
+    };
+    apps_posts_api_vote_post_poll: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                public_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PollVoteIn"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PollVoteOut"];
+                };
+            };
+        };
+    };
+    apps_posts_api_bookmark_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                public_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BookmarkToggleOut"];
+                };
+            };
+        };
+    };
+    apps_posts_api_get_post_comments: {
+        parameters: {
+            query?: {
+                cursor?: string | null;
+                limit?: number;
+            };
+            header?: never;
+            path: {
+                public_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CommentPageOut"];
+                };
+            };
+        };
+    };
+    apps_posts_api_create_comment: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                public_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CommentCreateIn"];
+            };
+        };
+        responses: {
+            /** @description Created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CommentOut"];
+                };
+            };
+        };
+    };
+    apps_posts_api_delete_comment: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                comment_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    apps_posts_api_edit_comment: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                comment_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CommentUpdateIn"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CommentOut"];
+                };
+            };
+        };
+    };
+    apps_posts_api_shard_comment: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                comment_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ShardToggleOut"];
+                };
+            };
+        };
+    };
+    apps_posts_api_track_post_view: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                public_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
         };
     };

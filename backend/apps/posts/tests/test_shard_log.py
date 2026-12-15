@@ -94,3 +94,15 @@ def test_sync_path_without_valkey_skips_the_log(monkeypatch, post):
     assert _shard(UserFactory(), post).json() == {"sharded": True, "likes_count": 1}
     assert called == []
     assert shard_events(post.id, since=datetime.now(tz=UTC) - timedelta(days=1)) == []
+
+
+def test_shard_events_respects_a_sub_millisecond_since(valkey, post):
+    key = shard_store.shard_log_key(post.id)
+    valkey.data[key.encode()] = [
+        (b"1797292800000-0", {b"user": b"1", b"ip": b"h", b"op": b"add"}),
+        (b"1797292800001-0", {b"user": b"2", b"ip": b"h", b"op": b"add"}),
+    ]
+    exact = datetime.fromtimestamp(1797292800, tz=UTC)
+    assert [e.user_id for e in shard_events(post.id, since=exact)] == [1, 2]
+    between = exact + timedelta(microseconds=500)
+    assert [e.user_id for e in shard_events(post.id, since=between)] == [2]

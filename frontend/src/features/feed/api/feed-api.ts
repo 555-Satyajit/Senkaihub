@@ -1,9 +1,12 @@
 import { PostItem, PostCategory } from "../model/feed-types";
 
 import { API_BASE_URL as API_BASE, csrfHeaders } from "@/lib/api/client";
+import type { components } from "@/lib/api/schema";
+
+type FeedPostSchema = components["schemas"]["FeedPostOut"];
 
 /** How the work was made; fixed after creation. Only originals and AI work in AI categories compete in The Apex. */
-export type PostProvenance = "original" | "repost" | "ai_assisted" | "ai_generated";
+export type PostProvenance = NonNullable<FeedPostSchema["provenance"]>;
 
 export interface ApiFeedPost {
   public_id: string;
@@ -22,7 +25,7 @@ export interface ApiFeedPost {
   is_spoiler: boolean;
   include_in_gallery?: boolean;
   provenance: PostProvenance;
-  source_url: string;
+  source_url: NonNullable<FeedPostSchema["source_url"]>;
   spoiler_threshold: string;
   poll_duration: string;
   poll_options: { id: number; text: string; votes_count: number; order: number }[];

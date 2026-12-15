@@ -4,8 +4,9 @@ from django.contrib.messages.storage.fallback import FallbackStorage
 from django.test import Client, RequestFactory
 
 from apps.posts.admin import PostAdmin
-from apps.posts.apex_status import apex_allowed_q, exclude_post, hold_post, release_post
+from apps.posts.apex_status import apex_allowed_q
 from apps.posts.models import Post, PostCategory
+from apps.posts.services import exclude_post, hold_post, release_post
 from apps.users.tests.factories import UserFactory
 
 pytestmark = pytest.mark.django_db
@@ -119,3 +120,51 @@ def test_admin_actions_record_the_admin_as_reason(category):
     b.refresh_from_db()
     assert (a.apex_status, a.apex_status_reason) == (HELD, "admin mod1")
     assert (b.apex_status, b.apex_status_reason) == (EXCLUDED, "admin mod1")
+
+
+def test_transition_on_a_deleted_post_is_a_no_op(category):
+    post = _post(category)
+    Post.objects.filter(pk=post.pk).delete()
+    assert hold_post(post, "x") is False
+    assert release_post(post) is False
+    assert exclude_post(post, "x") is False
+
+
+def _admin_request():
+    request = RequestFactory().post("/admin/")
+    request.user = UserFactory(is_staff=True, is_superuser=True)
+    request.session = {}
+    request._messages = FallbackStorage(request)
+    return request
+
+
+def test_admin_action_skips_posts_deleted_mid_action(category):
+    gone, kept = _post(category), _post(category)
+    queryset = list(Post.objects.filter(pk__in=[gone.pk, kept.pk]).order_by("pk"))
+    Post.objects.filter(pk=gone.pk).delete()
+    PostAdmin(Post, AdminSite()).hold_from_apex(_admin_request(), queryset)
+    kept.refresh_from_db()
+    assert kept.apex_status == HELD
+
+
+class _Form:
+    def __init__(self, *changed):
+        self.changed_data = list(changed)
+
+
+def test_admin_post_edit_does_not_undo_a_concurrent_apex_change(category):
+    post = _post(category, likes_count=0)
+    stale = Post.objects.get(pk=post.pk)  # the admin form loads the post...
+    hold_post(post, "ai metadata")  # ...a detector holds it...
+    Post.objects.filter(pk=post.pk).update(likes_count=5)  # ...and a flush lands
+    stale.title = "Edited"
+    PostAdmin(Post, AdminSite()).save_model(_admin_request(), stale, _Form("title"), change=True)
+
+    post.refresh_from_db()
+    assert (post.title, post.apex_status) == ("Edited", HELD)
+    assert post.apex_status_reason == "ai metadata"
+    assert post.likes_count == 5
+
+
+def test_provenance_and_source_url_are_read_only_in_admin():
+    assert {"provenance", "source_url"} <= set(PostAdmin.readonly_fields)

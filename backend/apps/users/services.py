@@ -228,6 +228,8 @@ def recompute_trust_levels(users=None, *, now=None, batch_size: int = TRUST_BATC
 
     Activity is annotated in SQL and rows are walked in primary-key batches, so each batch costs
     one SELECT plus at most one bulk UPDATE, and only users whose level changed are written.
+    Each batch locks its rows while it reads and writes, so an admin's verification change can't
+    be overwritten by a level computed from the old value.
     """
     from apps.posts.models import Post, PostComment
 
@@ -245,23 +247,26 @@ def recompute_trust_levels(users=None, *, now=None, batch_size: int = TRUST_BATC
     )
     changed_total = 0
     last_pk = 0
-    while batch := list(base.filter(pk__gt=last_pk)[:batch_size]):
-        last_pk = batch[-1].pk
-        changed = []
-        for user in batch:
-            level = compute_trust_level(
-                onboarded_at=user.onboarded_at,
-                activity=user.activity,
-                is_verified_artist=user.is_verified_artist,
-                reports_upheld=user.reports_upheld,
-                reports_rejected=user.reports_rejected,
-                now=now,
-            )
-            if level != user.trust_level:
-                user.trust_level = level
-                user.trust_level_updated_at = now
-                changed.append(user)
-        if changed:
-            User.objects.bulk_update(changed, ["trust_level", "trust_level_updated_at"])
-            changed_total += len(changed)
-    return changed_total
+    while True:
+        with transaction.atomic():
+            batch = list(base.select_for_update().filter(pk__gt=last_pk)[:batch_size])
+            if not batch:
+                return changed_total
+            last_pk = batch[-1].pk
+            changed = []
+            for user in batch:
+                level = compute_trust_level(
+                    onboarded_at=user.onboarded_at,
+                    activity=user.activity,
+                    is_verified_artist=user.is_verified_artist,
+                    reports_upheld=user.reports_upheld,
+                    reports_rejected=user.reports_rejected,
+                    now=now,
+                )
+                if level != user.trust_level:
+                    user.trust_level = level
+                    user.trust_level_updated_at = now
+                    changed.append(user)
+            if changed:
+                User.objects.bulk_update(changed, ["trust_level", "trust_level_updated_at"])
+                changed_total += len(changed)

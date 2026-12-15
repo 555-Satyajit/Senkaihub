@@ -4,6 +4,8 @@ from uuid import UUID
 
 from ninja import Schema
 
+Provenance = Literal["original", "repost", "ai_assisted", "ai_generated"]
+
 
 class PostCategoryOut(Schema):
     id: int
@@ -97,7 +99,7 @@ class FeedPostOut(Schema):
     blur_data_url: str = ""
     is_spoiler: bool
     include_in_gallery: bool = False
-    provenance: str = "original"
+    provenance: Provenance = "original"
     source_url: str = ""
     spoiler_threshold: str
     poll_duration: str
@@ -130,7 +132,7 @@ class PostCreateIn(Schema):
     blur_data_url: str = ""
     is_spoiler: bool = False
     include_in_gallery: bool = False
-    provenance: Literal["original", "repost", "ai_assisted", "ai_generated"] = "original"
+    provenance: Provenance = "original"
     source_url: str = ""
     spoiler_threshold: str = ""
     poll_options: list[str] | None = None
@@ -148,7 +150,7 @@ class PostOut(Schema):
     blur_data_url: str = ""
     is_spoiler: bool
     include_in_gallery: bool = False
-    provenance: str = "original"
+    provenance: Provenance = "original"
     source_url: str = ""
     spoiler_threshold: str
     poll_duration: str

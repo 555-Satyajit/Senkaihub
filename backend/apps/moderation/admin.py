@@ -4,7 +4,7 @@ from unfold.admin import ModelAdmin
 from common.errors import RuleViolation
 
 from .models import IntegritySignal
-from .services import resolve_signal
+from .services import resolve_signal, update_resolution_note
 
 
 @admin.register(IntegritySignal)
@@ -22,6 +22,11 @@ class IntegritySignalAdmin(ModelAdmin):
 
     def has_delete_permission(self, request, obj=None):
         return False
+
+    def save_model(self, request, obj, form, change):
+        # The note is the only editable field; a full save would rewrite the loaded status too.
+        if "resolution_note" in form.changed_data:
+            update_resolution_note(obj, form.cleaned_data["resolution_note"])
 
     def _resolve(self, request, queryset, *, confirmed: bool) -> int:
         resolved = 0

@@ -16,8 +16,9 @@ from django.urls import path, reverse
 from django.utils.html import format_html_join
 from unfold.admin import ModelAdmin, TabularInline
 
+from common.admin_save import save_changed_fields
+
 from . import shard_store
-from .apex_status import exclude_post, hold_post, release_post
 from .models import (
     ApexSpotlight,
     CommentSoulShard,
@@ -30,6 +31,7 @@ from .models import (
 )
 from .periods import is_valid_period_key
 from .reverse_image import reverse_image_links
+from .services import exclude_post, hold_post, release_post
 
 CATEGORIES_CACHE_KEY = "posts:active_categories"
 APEX_GALLERY_CACHE_VER_KEY = "apex:gallery:ver"
@@ -107,6 +109,9 @@ class PostAdmin(ModelAdmin):
         "apex_shards_count",
         "comments_count",
         "views_count",
+        # Fixed after creation in v1; editing here would skip the source-link validation.
+        "provenance",
+        "source_url",
         # Changed only through the Apex actions below, so the reason and timestamp stay in sync.
         "apex_status",
         "apex_status_reason",
@@ -117,6 +122,10 @@ class PostAdmin(ModelAdmin):
     )
     inlines = [PollOptionInline]
     actions = ["hold_from_apex", "release_to_apex", "exclude_from_apex"]
+
+    def save_model(self, request, obj, form, change):
+        # Don't rewrite counters or apex_status loaded before a concurrent service update.
+        save_changed_fields(obj, form, change)
 
     def _apply_apex(self, request, queryset, change, verb: str) -> None:
         changed = sum(1 for post in queryset if change(post))

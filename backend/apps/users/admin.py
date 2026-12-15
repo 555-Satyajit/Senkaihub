@@ -4,6 +4,7 @@ from unfold.admin import ModelAdmin
 
 from apps.users.models import User
 from apps.users.services import recompute_trust_levels
+from common.admin_save import save_changed_fields
 
 
 @admin.register(User)
@@ -36,8 +37,9 @@ class UserAdmin(BaseUserAdmin, ModelAdmin):
     actions = ["recompute_trust_level"]
 
     def save_model(self, request, obj, form, change):
-        super().save_model(request, obj, form, change)
-        if "is_verified_artist" in form.changed_data:
+        # Only the edited fields, so a stale form can't undo a nightly trust_level update.
+        save_changed_fields(obj, form, change)
+        if change and "is_verified_artist" in form.changed_data:
             recompute_trust_levels(User.objects.filter(pk=obj.pk))
 
     @admin.action(description="Recompute trust level", permissions=["change"])

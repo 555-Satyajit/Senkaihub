@@ -137,19 +137,19 @@ def _queries_for(batch_size: int) -> int:
 def test_recompute_runs_a_constant_number_of_queries_per_batch(category):
     for _ in range(6):
         _active_user(category, days=10, posts=1)
-    one_batch = _queries_for(batch_size=100)  # 6 users, all change
 
-    User.objects.update(trust_level=0)
-    three_batches = _queries_for(batch_size=2)
+    def run(batch_size: int) -> int:
+        User.objects.update(trust_level=0)  # every user changes on each run
+        return _queries_for(batch_size)
 
-    User.objects.update(trust_level=0)
+    one, two, three = run(100), run(3), run(2)  # 1, 2 and 3 batches of the same 6 users
+    per_batch = two - one
+    assert three - two == per_batch
+    assert per_batch <= 4  # savepoint, SELECT ... FOR UPDATE, bulk UPDATE, release
+
     for _ in range(6):
         _active_user(category, days=10, posts=2)
-    still_one_batch = _queries_for(batch_size=100)  # 12 users
-
-    assert still_one_batch == one_batch
-    per_batch = one_batch - 1  # the final empty SELECT ends the loop
-    assert three_batches == 3 * per_batch + 1
+    assert run(100) == one  # 12 users in one batch cost the same as 6
 
 
 @pytest.mark.django_db
@@ -206,3 +206,22 @@ def test_admin_action_and_verified_artist_edit_recompute(category):
     model_admin.save_model(request, user, Form(), change=True)
     user.refresh_from_db()
     assert user.trust_level == 3
+
+
+@pytest.mark.django_db
+def test_admin_edit_does_not_undo_a_concurrent_trust_update(category):
+    user = _active_user(category, days=40, posts=10)
+    stale = User.objects.get(pk=user.pk)  # the admin form loads trust 0...
+    recompute_trust_levels(now=NOW)  # ...the nightly task writes TL2...
+    stale.first_name = "Renamed"
+    request = RequestFactory().post("/admin/")
+    request.user = UserFactory(is_staff=True, is_superuser=True)
+
+    class Form:
+        changed_data = ["first_name"]
+
+    UserAdmin(User, AdminSite()).save_model(request, stale, Form(), change=True)
+
+    user.refresh_from_db()
+    assert (user.first_name, user.trust_level) == ("Renamed", 2)
+    assert user.trust_level_updated_at == NOW

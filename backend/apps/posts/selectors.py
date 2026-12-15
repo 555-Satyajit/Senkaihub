@@ -350,9 +350,12 @@ def shard_events(post_id: int, since: datetime) -> list[ShardEvent]:
     for raw_id, fields in r.xrange(shard_store.shard_log_key(post_id), min=start, max="+"):
         data = {shard_store._text(k): shard_store._text(v) for k, v in fields.items()}
         millis = int(shard_store._text(raw_id).split("-", 1)[0])
+        at = datetime.fromtimestamp(millis / 1000, tz=UTC)
+        if at < since:  # the stream id is in whole ms; `since` may fall between two
+            continue
         events.append(
             ShardEvent(
-                at=datetime.fromtimestamp(millis / 1000, tz=UTC),
+                at=at,
                 user_id=int(data["user"]),
                 ip_hash=data.get("ip", ""),
                 op=data["op"],

@@ -432,3 +432,21 @@ def test_create_post_idempotent_replay_returns_provenance_fields(authed_client, 
     assert r1.json()["public_id"] == r2.json()["public_id"]
     assert r2.json()["provenance"] == "repost"
     assert r2.json()["source_url"] == "https://www.pixiv.net/en/artworks/1"
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize(
+    "url",
+    [
+        "https://\uff53enkaihub.com/art/1",  # fullwidth "s" resolves to senkaihub.com
+        "https://WWW.SENKAIHUB.COM./art/1",
+        "https://pub-\uff522.r2.dev/posts/1/a.webp",
+    ],
+)
+def test_source_url_lookalike_hosts_of_our_own_are_rejected(authed_client, category, settings, url):
+    settings.FRONTEND_URL = "https://senkaihub.com"
+    settings.R2_PUBLIC_BASE_URL = "https://pub-r2.r2.dev"
+    client, _ = authed_client
+    res = _create(client, category, caption="x", provenance="repost", source_url=url)
+    assert res.status_code == 422
+    assert res.json()["code"] == "invalid_source_url"
