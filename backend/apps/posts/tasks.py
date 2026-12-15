@@ -8,7 +8,11 @@ from django.db.models import F
 from apps.users.services import recompute_shards_earned
 
 from . import shard_store
-from .apex_services import compute_latest_closed_hall_of_fame
+from .apex_services import (
+    GalleryLane,
+    compute_latest_closed_hall_of_fame,
+    rebuild_gallery_sets,
+)
 from .models import CommentSoulShard, Post, PostComment, SoulShard
 from .periods import PeriodType
 
@@ -172,3 +176,11 @@ def compute_hall_of_fame_task(period_type: PeriodType) -> int:
     period_key, written = compute_latest_closed_hall_of_fame(period_type)
     logger.info("Hall of Fame %s %s: wrote %d entries", period_type, period_key, written)
     return written
+
+
+@shared_task(ignore_result=True)
+def refresh_apex_gallery_scores_task(lane: GalleryLane) -> int:
+    """Rebuild Apex Art Gallery Valkey sorted sets for the given lane."""
+    scored = rebuild_gallery_sets(lane)
+    logger.info("Apex gallery %s: scored %d posts", lane, scored)
+    return scored

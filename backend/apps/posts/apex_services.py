@@ -3,21 +3,26 @@ from collections import defaultdict
 from collections.abc import Iterable
 from datetime import datetime, timedelta
 from functools import partial
+from typing import Literal
 
 from django.conf import settings
 from django.contrib.auth import get_user_model
 from django.core.cache import cache
 from django.db import IntegrityError, connection, transaction
-from django.db.models import Count, F, Q
+from django.db.models import Count, F, Q, QuerySet
 from django.utils import timezone
 
 from apps.users.selectors import profile_cache_key
 
+from . import shard_store
 from .models import HallOfFameEntry, Post, PostCategory, PostComment, SoulShard
 from .periods import PeriodType, latest_closed_period_key, period_bounds
 from .selectors import _serialize_author
 
 logger = logging.getLogger(__name__)
+
+GalleryLane = Literal["trending", "top"]
+GALLERY_ZADD_CHUNK_SIZE = 1000
 
 
 def eligible_author_q(now: datetime | None = None, prefix: str = "author__") -> Q:
@@ -417,3 +422,126 @@ def delete_hof_entries(queryset) -> int:
             )
 
     return deleted
+
+
+def gallery_zset_key(scope: str, lane: GalleryLane) -> str:
+    return f"apex:gallery:{scope}:{lane}"
+
+
+def gallery_built_key(lane: GalleryLane) -> str:
+    return f"apex:gallery:built:{lane}"
+
+
+def _validate_gallery_lane(lane: str) -> GalleryLane:
+    if lane == "trending":
+        return "trending"
+    if lane == "top":
+        return "top"
+    raise ValueError(f"Unknown gallery lane: {lane!r}. Expected 'trending' or 'top'.")
+
+
+def score_trending(
+    shards: int, comments: int, views: int, created_at: datetime, now: datetime
+) -> float:
+    """Compute the Apex Art Gallery trending score for a post."""
+    age_hours = max(0.0, (now - created_at).total_seconds() / 3600.0)
+    capped_views = min(views, 50 * shards + 500)
+    return (3 * shards + 2 * comments + 0.1 * capped_views) / ((age_hours + 2.0) ** 1.5)
+
+
+def score_top(shards: int, comments: int) -> float:
+    """Compute the Apex Art Gallery top (all-time) score for a post."""
+    return float(shards * 1_000_000 + 2 * comments)
+
+
+def gallery_candidates(
+    lane: GalleryLane,
+    now: datetime | None = None,
+    category_slug: str | None = None,
+) -> QuerySet[Post]:
+    """Return gallery-eligible posts annotated with non-self, non-deleted comment counts."""
+    valid_lane = _validate_gallery_lane(lane)
+    now = now or timezone.now()
+
+    qs = (
+        Post.objects.filter(
+            include_in_gallery=True,
+            category__is_gallery_eligible=True,
+            category__is_active=True,
+        )
+        .exclude(image_url="")
+        .filter(eligible_author_q(now))
+    )
+    if valid_lane == "trending":
+        cutoff = now - timedelta(days=settings.APEX_TRENDING_WINDOW_DAYS)
+        qs = qs.filter(created_at__gte=cutoff)
+    if category_slug is not None:
+        qs = qs.filter(category__slug=category_slug)
+
+    return (
+        qs.select_related("category")
+        .only("id", "apex_shards_count", "views_count", "created_at", "category__slug")
+        .annotate(
+            apex_comments=Count(
+                "comments",
+                filter=Q(comments__is_deleted=False) & ~Q(comments__author_id=F("author_id")),
+                distinct=True,
+            )
+        )
+    )
+
+
+def rebuild_gallery_sets(lane: GalleryLane, now: datetime | None = None) -> int:
+    """Atomically rebuild Valkey gallery sorted sets for `lane`. Returns scored post count."""
+    valid_lane = _validate_gallery_lane(lane)
+    client = shard_store.get_client()
+    if client is None:
+        return 0
+
+    now = now or timezone.now()
+    eligible_slugs = list(
+        PostCategory.objects.filter(is_active=True, is_gallery_eligible=True).values_list(
+            "slug", flat=True
+        )
+    )
+    by_scope: dict[str, dict[str, float]] = {"all": {}}
+    for slug in eligible_slugs:
+        by_scope[slug] = {}
+
+    scored_count = 0
+    for post in gallery_candidates(valid_lane, now=now):
+        if valid_lane == "trending":
+            score = score_trending(
+                post.apex_shards_count,
+                post.apex_comments,
+                post.views_count,
+                post.created_at,
+                now,
+            )
+        else:
+            score = score_top(post.apex_shards_count, post.apex_comments)
+        member = str(post.id)
+        by_scope["all"][member] = score
+        by_scope.setdefault(post.category.slug, {})[member] = score
+        scored_count += 1
+
+    try:
+        pipe = client.pipeline()
+        for scope, mapping in by_scope.items():
+            key = gallery_zset_key(scope, valid_lane)
+            tmp_key = f"{key}:tmp"
+            if mapping:
+                pipe.delete(tmp_key)
+                items = list(mapping.items())
+                for i in range(0, len(items), GALLERY_ZADD_CHUNK_SIZE):
+                    pipe.zadd(tmp_key, dict(items[i : i + GALLERY_ZADD_CHUNK_SIZE]))
+                pipe.rename(tmp_key, key)
+            else:
+                pipe.delete(tmp_key, key)
+        pipe.set(gallery_built_key(valid_lane), now.isoformat())
+        pipe.execute()
+    except Exception:
+        logger.exception("Failed to rebuild Apex gallery sorted sets for lane %s", valid_lane)
+        return 0
+
+    return scored_count

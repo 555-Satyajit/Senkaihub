@@ -215,6 +215,17 @@ CELERY_BEAT_SCHEDULE = {
         "args": ("yearly",),
         "schedule": crontab(minute=30, hour=0, day_of_month="1", month_of_year="1"),
     },
+    # The Apex: Art Gallery sorted-set rebuilds (Valkey cache).
+    "apex-gallery-trending": {
+        "task": "apps.posts.tasks.refresh_apex_gallery_scores_task",
+        "args": ("trending",),
+        "schedule": 300,
+    },
+    "apex-gallery-top": {
+        "task": "apps.posts.tasks.refresh_apex_gallery_scores_task",
+        "args": ("top",),
+        "schedule": 1800,
+    },
 }
 
 CORS_ALLOW_HEADERS = [*default_headers, "idempotency-key"]
