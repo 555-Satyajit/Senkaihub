@@ -208,6 +208,22 @@ class TestDiscoveryBoostSlot:
         assert len(items) == 1
         assert items[0]["is_boosted"] is False
 
+    def test_live_shard_lookup_failure_skips_boost(self, fake_valkey, monkeypatch):
+        _, viewer, _, _, _ = self._seed_organic_and_trending(fake_valkey, organic_count=4)
+        monkeypatch.setattr(
+            shard_store,
+            "live_state",
+            MagicMock(side_effect=ConnectionError("valkey pipeline down")),
+        )
+
+        client = Client()
+        client.force_login(viewer)
+        res = client.get(f"{FEED_URL}?limit=4")
+        assert res.status_code == 200
+        items = res.json()["items"]
+        assert len(items) == 4
+        assert not any(i["is_boosted"] for i in items)
+
     def test_excludes_own_sharded_on_page_private_and_held_posts(self, fake_valkey):
         now = timezone.now()
         viewer = _make_user("viewer")

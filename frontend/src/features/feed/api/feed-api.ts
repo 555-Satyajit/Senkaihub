@@ -24,8 +24,8 @@ export interface ApiFeedPost {
   blur_data_url?: string;
   is_spoiler: boolean;
   include_in_gallery?: boolean;
-  is_apex_gallery: boolean;
-  is_boosted: boolean;
+  is_apex_gallery: FeedPostSchema["is_apex_gallery"];
+  is_boosted: FeedPostSchema["is_boosted"];
   provenance: PostProvenance;
   source_url: NonNullable<FeedPostSchema["source_url"]>;
   spoiler_threshold: string;

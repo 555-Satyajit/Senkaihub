@@ -192,8 +192,8 @@ def _select_boosted_post(viewer, page_ids: set[int]) -> Post | None:
                 r, {pid: shard_store.post_key(pid) for pid in candidate_ids}, viewer_id
             )
         except Exception:
-            logger.exception("Failed to check live shard state for Apex boost candidates")
-            live = {}
+            logger.exception("Failed to check live shard state for Apex boost; skipping boost")
+            return None
         live_sharded = {pid for pid, (_, sharded) in live.items() if sharded}
         live_unsharded = {pid for pid, (_, sharded) in live.items() if not sharded}
         if live_sharded:
