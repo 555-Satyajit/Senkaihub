@@ -6,6 +6,7 @@ from ninja import Router, Status
 from ninja.throttling import BaseThrottle, UserRateThrottle
 
 from common.auth import onboarded_auth
+from common.ip_hash import hash_ip
 
 from .schemas import (
     BookmarkToggleOut,
@@ -111,7 +112,9 @@ def create_post_endpoint(request: HttpRequest, payload: PostCreateIn):
 @router.post("/{public_id}/shard", response=ShardToggleOut, auth=onboarded_auth)
 def shard_post(request: HttpRequest, public_id: UUID):
     """Toggle Soul Shard on a post."""
-    return toggle_soul_shard(request.user, public_id)
+    # Same proxy-aware client-IP rule as track_post_view; only the keyed hash is stored.
+    ip = BaseThrottle().get_ident(request) or ""
+    return toggle_soul_shard(request.user, public_id, ip_hash=hash_ip(ip))
 
 
 @router.post("/{public_id}/vote", response=PollVoteOut, auth=onboarded_auth)

@@ -239,8 +239,12 @@ def _get_visible_post_or_404(user, public_id: UUID) -> Post:
     return post
 
 
-def toggle_soul_shard(user, public_id: UUID) -> dict:
-    """Toggle a user's Soul Shard using Valkey write-behind (zero DB row locks on hot path)."""
+def toggle_soul_shard(user, public_id: UUID, ip_hash: str = "") -> dict:
+    """Toggle a user's Soul Shard using Valkey write-behind (zero DB row locks on hot path).
+
+    With Valkey, the toggle is also appended to the post's shard log with the keyed `ip_hash`
+    (never the raw IP). The sync fallback skips the log.
+    """
     post = _get_visible_post_or_404(user, public_id)
     r = shard_store.get_client()
     if r is None:
@@ -272,6 +276,7 @@ def toggle_soul_shard(user, public_id: UUID) -> dict:
         lambda: SoulShard.objects.filter(post=post).values_list("user_id", flat=True),
     )
     r.sadd(shard_store.DIRTY_POSTS, str(post.id))
+    shard_store.log_shard_event(r, post.id, user.id, ip_hash, sharded)
     return {"sharded": sharded, "likes_count": likes_count}
 
 

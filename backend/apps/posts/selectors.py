@@ -1,3 +1,4 @@
+from dataclasses import dataclass
 from datetime import UTC, datetime
 from uuid import UUID
 
@@ -325,3 +326,36 @@ def _load_comment_page(post: Post, cursor: str | None, limit: int) -> dict:
         next_cursor = base64.urlsafe_b64encode(token.encode("utf-8")).decode("ascii")
 
     return {"items": [serialize_comment(c) for c in page_rows], "next_cursor": next_cursor}
+
+
+@dataclass(frozen=True)
+class ShardEvent:
+    at: datetime
+    user_id: int
+    ip_hash: str
+    op: str  # "add" | "remove"
+
+
+def shard_events(post_id: int, since: datetime) -> list[ShardEvent]:
+    """Shard toggles on a post since `since`, oldest first, from the 30-day Valkey log.
+
+    Empty without Valkey (the sync path doesn't log). A shared ip_hash is evidence only:
+    carrier-grade NAT puts many real users behind one IP.
+    """
+    r = shard_store.get_client()
+    if r is None:
+        return []
+    start = f"{int(since.timestamp() * 1000)}-0"
+    events = []
+    for raw_id, fields in r.xrange(shard_store.shard_log_key(post_id), min=start, max="+"):
+        data = {shard_store._text(k): shard_store._text(v) for k, v in fields.items()}
+        millis = int(shard_store._text(raw_id).split("-", 1)[0])
+        events.append(
+            ShardEvent(
+                at=datetime.fromtimestamp(millis / 1000, tz=UTC),
+                user_id=int(data["user"]),
+                ip_hash=data.get("ip", ""),
+                op=data["op"],
+            )
+        )
+    return events

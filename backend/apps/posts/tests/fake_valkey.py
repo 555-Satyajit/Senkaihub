@@ -4,6 +4,7 @@ Covers only the commands the posts app uses. Values come back as bytes, like the
 """
 
 import random
+import time
 
 
 def _b(value) -> bytes:
@@ -13,6 +14,8 @@ def _b(value) -> bytes:
 class FakeValkey:
     def __init__(self):
         self.data: dict[bytes, object] = {}
+        self.ttl: dict[bytes, int] = {}
+        self._last_stream_id = (0, 0)
 
     def _set(self, key) -> set:
         return self.data.setdefault(_b(key), set())
@@ -73,6 +76,38 @@ class FakeValkey:
 
     def getdel(self, key):
         return self.data.pop(_b(key), None)
+
+    def expire(self, key, seconds):
+        if _b(key) not in self.data:
+            return 0
+        self.ttl[_b(key)] = seconds
+        return 1
+
+    def xadd(self, key, fields, id="*", maxlen=None, approximate=True):
+        millis = int(time.time() * 1000)
+        last_ms, last_seq = self._last_stream_id
+        seq = last_seq + 1 if millis <= last_ms else 0
+        millis = max(millis, last_ms)
+        self._last_stream_id = (millis, seq)
+        entry_id = _b(f"{millis}-{seq}")
+        stream = self.data.setdefault(_b(key), [])
+        stream.append((entry_id, {_b(k): _b(v) for k, v in fields.items()}))
+        if maxlen is not None and len(stream) > maxlen:
+            del stream[: len(stream) - maxlen]
+        return entry_id
+
+    def xrange(self, key, min="-", max="+"):
+        def parse(entry_id):
+            ms, seq = entry_id.decode().split("-")
+            return int(ms), int(seq)
+
+        low = (0, 0) if min == "-" else parse(_b(min))
+        high = None if max == "+" else parse(_b(max))
+        return [
+            (entry_id, fields)
+            for entry_id, fields in self.data.get(_b(key), [])
+            if parse(entry_id) >= low and (high is None or parse(entry_id) <= high)
+        ]
 
     def pipeline(self):
         return _Pipeline(self)
