@@ -4,6 +4,7 @@ from collections.abc import Iterable
 from datetime import datetime, timedelta
 from functools import partial
 from typing import Literal
+from uuid import uuid4
 
 from django.conf import settings
 from django.contrib.auth import get_user_model
@@ -23,6 +24,11 @@ logger = logging.getLogger(__name__)
 
 GalleryLane = Literal["trending", "top"]
 GALLERY_ZADD_CHUNK_SIZE = 1000
+GALLERY_REBUILD_LOCK_TTL = 240  # seconds; shorter than the 300s trending cadence
+_RELEASE_LOCK_LUA = (
+    "if redis.call('get', KEYS[1]) == ARGV[1] then "
+    "return redis.call('del', KEYS[1]) else return 0 end"
+)
 
 
 def eligible_author_q(now: datetime | None = None, prefix: str = "author__") -> Q:
@@ -429,7 +435,18 @@ def gallery_zset_key(scope: str, lane: GalleryLane) -> str:
 
 
 def gallery_built_key(lane: GalleryLane) -> str:
-    return f"apex:gallery:built:{lane}"
+    return f"apex:gallery:meta:built:{lane}"
+
+
+def gallery_lock_key(lane: GalleryLane) -> str:
+    return f"apex:gallery:meta:lock:{lane}"
+
+
+def _release_gallery_lock(client, lock_key: str, token: str) -> None:
+    try:
+        client.eval(_RELEASE_LOCK_LUA, 1, lock_key, token)
+    except Exception:
+        logger.exception("Failed to release Apex gallery rebuild lock %s", lock_key)
 
 
 def _validate_gallery_lane(lane: str) -> GalleryLane:
@@ -498,50 +515,64 @@ def rebuild_gallery_sets(lane: GalleryLane, now: datetime | None = None) -> int:
     if client is None:
         return 0
 
-    now = now or timezone.now()
-    eligible_slugs = list(
-        PostCategory.objects.filter(is_active=True, is_gallery_eligible=True).values_list(
-            "slug", flat=True
-        )
-    )
-    by_scope: dict[str, dict[str, float]] = {"all": {}}
-    for slug in eligible_slugs:
-        by_scope[slug] = {}
-
-    scored_count = 0
-    for post in gallery_candidates(valid_lane, now=now):
-        if valid_lane == "trending":
-            score = score_trending(
-                post.apex_shards_count,
-                post.apex_comments,
-                post.views_count,
-                post.created_at,
-                now,
-            )
-        else:
-            score = score_top(post.apex_shards_count, post.apex_comments)
-        member = str(post.id)
-        by_scope["all"][member] = score
-        by_scope.setdefault(post.category.slug, {})[member] = score
-        scored_count += 1
-
+    lock_key = gallery_lock_key(valid_lane)
+    lock_token = uuid4().hex
     try:
-        pipe = client.pipeline()
-        for scope, mapping in by_scope.items():
-            key = gallery_zset_key(scope, valid_lane)
-            tmp_key = f"{key}:tmp"
-            if mapping:
-                pipe.delete(tmp_key)
-                items = list(mapping.items())
-                for i in range(0, len(items), GALLERY_ZADD_CHUNK_SIZE):
-                    pipe.zadd(tmp_key, dict(items[i : i + GALLERY_ZADD_CHUNK_SIZE]))
-                pipe.rename(tmp_key, key)
-            else:
-                pipe.delete(tmp_key, key)
-        pipe.set(gallery_built_key(valid_lane), now.isoformat())
-        pipe.execute()
+        acquired = client.set(lock_key, lock_token, nx=True, ex=GALLERY_REBUILD_LOCK_TTL)
     except Exception:
-        logger.exception("Failed to rebuild Apex gallery sorted sets for lane %s", valid_lane)
+        logger.exception("Failed to acquire Apex gallery rebuild lock for lane %s", valid_lane)
+        return 0
+    if not acquired:
+        logger.info("Skipping overlapping Apex gallery rebuild for lane %s", valid_lane)
         return 0
 
-    return scored_count
+    try:
+        now = now or timezone.now()
+        eligible_slugs = list(
+            PostCategory.objects.filter(is_active=True, is_gallery_eligible=True).values_list(
+                "slug", flat=True
+            )
+        )
+        by_scope: dict[str, dict[str, float]] = {"all": {}}
+        for slug in eligible_slugs:
+            by_scope[slug] = {}
+
+        scored_count = 0
+        for post in gallery_candidates(valid_lane, now=now):
+            if valid_lane == "trending":
+                score = score_trending(
+                    post.apex_shards_count,
+                    post.apex_comments,
+                    post.views_count,
+                    post.created_at,
+                    now,
+                )
+            else:
+                score = score_top(post.apex_shards_count, post.apex_comments)
+            member = str(post.id)
+            by_scope["all"][member] = score
+            by_scope.setdefault(post.category.slug, {})[member] = score
+            scored_count += 1
+
+        try:
+            pipe = client.pipeline()
+            for scope, mapping in by_scope.items():
+                key = gallery_zset_key(scope, valid_lane)
+                tmp_key = f"{key}:tmp"
+                if mapping:
+                    pipe.delete(tmp_key)
+                    items = list(mapping.items())
+                    for i in range(0, len(items), GALLERY_ZADD_CHUNK_SIZE):
+                        pipe.zadd(tmp_key, dict(items[i : i + GALLERY_ZADD_CHUNK_SIZE]))
+                    pipe.rename(tmp_key, key)
+                else:
+                    pipe.delete(tmp_key, key)
+            pipe.set(gallery_built_key(valid_lane), now.isoformat())
+            pipe.execute()
+        except Exception:
+            logger.exception("Failed to rebuild Apex gallery sorted sets for lane %s", valid_lane)
+            return 0
+
+        return scored_count
+    finally:
+        _release_gallery_lock(client, lock_key, lock_token)

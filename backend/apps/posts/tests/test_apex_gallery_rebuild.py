@@ -9,6 +9,7 @@ from apps.posts import apex_services, shard_store
 from apps.posts.apex_services import (
     gallery_built_key,
     gallery_candidates,
+    gallery_lock_key,
     gallery_zset_key,
     rebuild_gallery_sets,
     score_top,
@@ -321,7 +322,48 @@ def test_rebuild_returns_zero_when_valkey_is_unavailable(monkeypatch):
 
 
 @pytest.mark.django_db
+def test_rebuild_preserves_category_with_slug_built(fake_valkey):
+    built_cat = PostCategory.objects.create(
+        name="Built", slug="built", is_active=True, is_gallery_eligible=True
+    )
+    author = _make_user("builder")
+    post = _make_post(author, built_cat, apex_shards_count=12)
+
+    assert rebuild_gallery_sets("top", now=NOW) == 1
+    assert gallery_zset_key("built", "top") != gallery_built_key("top")
+    assert fake_valkey.zrevrange(gallery_zset_key("built", "top"), 0, -1) == [str(post.id).encode()]
+    assert fake_valkey.get(gallery_built_key("top")) == NOW.isoformat().encode()
+
+
+@pytest.mark.django_db
+def test_rebuild_skips_when_lane_lock_is_held_and_releases_after_run(fake_valkey):
+    art = PostCategory.objects.create(
+        name="Fan Art", slug="fan-art", is_active=True, is_gallery_eligible=True
+    )
+    author = _make_user("artist")
+    post = _make_post(author, art, apex_shards_count=10)
+
+    # Simulate another worker currently rebuilding the same lane
+    lock_key = gallery_lock_key("top")
+    fake_valkey.set(lock_key, "other-worker-token", nx=True, ex=240)
+
+    assert rebuild_gallery_sets("top", now=NOW) == 0
+    assert fake_valkey.exists(gallery_zset_key("all", "top")) == 0
+    assert fake_valkey.get(gallery_built_key("top")) is None
+    # Skipped run must not delete the other worker's lock
+    assert fake_valkey.get(lock_key) == b"other-worker-token"
+
+    # Once the lock is gone, rebuild succeeds and releases its own lock
+    fake_valkey.delete(lock_key)
+    assert rebuild_gallery_sets("top", now=NOW) == 1
+    assert fake_valkey.zrevrange(gallery_zset_key("all", "top"), 0, -1) == [str(post.id).encode()]
+    assert fake_valkey.exists(lock_key) == 0
+
+
+@pytest.mark.django_db
 def test_rebuild_handles_valkey_pipeline_error_gracefully(monkeypatch):
+    released: list[tuple] = []
+
     class FailingPipeline:
         def __getattr__(self, name):
             return lambda *a, **kw: self
@@ -330,11 +372,29 @@ def test_rebuild_handles_valkey_pipeline_error_gracefully(monkeypatch):
             raise RuntimeError("Valkey down")
 
     class FailingClient:
+        def set(self, key, value, nx=False, ex=None):
+            return True
+
         def pipeline(self):
             return FailingPipeline()
 
+        def eval(self, script, numkeys, *args):
+            released.append(args)
+            return 1
+
     monkeypatch.setattr(shard_store, "get_client", lambda: FailingClient())
     assert rebuild_gallery_sets("top", now=NOW) == 0
+    assert len(released) == 1
+
+
+@pytest.mark.django_db
+def test_rebuild_handles_lock_acquisition_error_gracefully(monkeypatch):
+    class FailingLockClient:
+        def set(self, key, value, nx=False, ex=None):
+            raise RuntimeError("Valkey unreachable")
+
+    monkeypatch.setattr(shard_store, "get_client", lambda: FailingLockClient())
+    assert rebuild_gallery_sets("trending", now=NOW) == 0
 
 
 @pytest.mark.parametrize("bad_lane", ["hot", "weekly", ""])

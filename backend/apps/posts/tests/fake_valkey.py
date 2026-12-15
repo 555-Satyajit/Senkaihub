@@ -65,7 +65,17 @@ class FakeValkey:
         if nx and _b(key) in self.data:
             return None
         self.data[_b(key)] = _b(value)
+        if ex is not None:
+            self.ttl[_b(key)] = ex
         return True
+
+    def eval(self, script, numkeys, *keys_and_args):
+        if numkeys == 1 and "redis.call('get', KEYS[1]) == ARGV[1]" in script:
+            key, token = keys_and_args[0], keys_and_args[1]
+            if self.data.get(_b(key)) == _b(token):
+                return self.delete(key)
+            return 0
+        raise NotImplementedError("Unsupported Lua script in FakeValkey.eval")
 
     def get(self, key):
         value = self.data.get(_b(key))

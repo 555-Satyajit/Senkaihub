@@ -333,12 +333,13 @@ cd frontend; pnpm test -- --run
 - **Valkey Keys & Refresh Cadence (`CELERY_BEAT_SCHEDULE` in `config/settings/base.py`):**
   - `apex:gallery:{category_slug}:{lane}`: one ZSET per active, gallery-eligible category (members = post IDs as strings).
   - `apex:gallery:all:{lane}`: union ZSET across all eligible categories.
-  - `apex:gallery:built:{lane}`: ISO UTC timestamp string of the last successful rebuild (no expiry).
+  - `apex:gallery:meta:built:{lane}`: ISO UTC timestamp string of the last successful rebuild (no expiry; disjoint `meta:` namespace so a category slug like `built` cannot collide).
+  - `apex:gallery:meta:lock:{lane}`: per-lane rebuild mutex (`SET NX EX 240`, released via token-checked Lua delete) so overlapping refreshes cannot overwrite newer state or collide on `:tmp` keys.
   - `apex-gallery-trending`: `apps.posts.tasks.refresh_apex_gallery_scores_task("trending")` — every `300` s (5 min).
   - `apex-gallery-top`: `apps.posts.tasks.refresh_apex_gallery_scores_task("top")` — every `1800` s (30 min).
 - **Atomic Rebuild-and-Rename (`apps.posts.apex_services.rebuild_gallery_sets`):**
-  - Returns `0` gracefully if Valkey is unavailable (`shard_store.get_client() is None`) or if the pipeline raises (error logged).
-  - In a single Valkey pipeline across `all` and every active, gallery-eligible category: non-empty sets run `DEL key:tmp` → chunked `ZADD key:tmp` (chunks of 1000) → `RENAME key:tmp key`; empty categories run `DEL key:tmp key` so removed candidates never linger (the `built` marker distinguishes an empty category from an unbuilt cache); finally `SET apex:gallery:built:{lane} <iso now>`.
+  - Returns `0` gracefully if Valkey is unavailable (`shard_store.get_client() is None`), if another rebuild already holds `apex:gallery:meta:lock:{lane}`, or if the pipeline raises (error logged; lock released in `finally`).
+  - In a single Valkey pipeline across `all` and every active, gallery-eligible category: non-empty sets run `DEL key:tmp` → chunked `ZADD key:tmp` (chunks of 1000) → `RENAME key:tmp key`; empty categories run `DEL key:tmp key` so removed candidates never linger (the `meta:built` marker distinguishes an empty category from an unbuilt cache); finally `SET apex:gallery:meta:built:{lane} <iso now>`.
 
 
 ## Step 15: Integrity — Signals & Trust Levels (no public endpoints)
