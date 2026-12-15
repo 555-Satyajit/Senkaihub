@@ -560,6 +560,20 @@ export interface components {
             /** Reason */
             reason?: ("invalid" | "not_allowed" | "taken") | null;
         };
+        /** ApexChampionOut */
+        ApexChampionOut: {
+            /** Count */
+            count: number;
+            /** Best Rank */
+            best_rank: number;
+            /**
+             * Latest Period Type
+             * @enum {string}
+             */
+            latest_period_type: "weekly" | "monthly" | "yearly";
+            /** Latest Period Key */
+            latest_period_key: string;
+        };
         /** ProfileOut */
         ProfileOut: {
             /** Username */
@@ -591,6 +605,7 @@ export interface components {
              * @default false
              */
             is_following: boolean;
+            apex_champion?: components["schemas"]["ApexChampionOut"] | null;
             /**
              * Date Joined
              * Format: date-time
@@ -719,6 +734,7 @@ export interface components {
              * @default false
              */
             is_boosted: boolean;
+            apex_champion?: components["schemas"]["ApexChampionOut"] | null;
             /**
              * Provenance
              * @default original
@@ -1001,6 +1017,7 @@ export interface components {
              * @default false
              */
             is_boosted: boolean;
+            apex_champion?: components["schemas"]["ApexChampionOut"] | null;
             /**
              * Provenance
              * @default original

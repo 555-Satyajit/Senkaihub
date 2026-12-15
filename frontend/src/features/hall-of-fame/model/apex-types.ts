@@ -1,3 +1,15 @@
+import type { components } from "@/lib/api/schema";
+
+export type ApiApexChampion = components["schemas"]["ApexChampionOut"];
+export type ApexPeriodType = ApiApexChampion["latest_period_type"];
+
+export interface ApexChampion {
+  count: ApiApexChampion["count"];
+  bestRank: ApiApexChampion["best_rank"];
+  latestPeriodType: ApexPeriodType;
+  latestPeriodKey: ApiApexChampion["latest_period_key"];
+}
+
 export type ApexMainTab = "gallery" | "hall-of-fame";
 export type ApexTimeframe = "daily" | "weekly" | "monthly";
 export type ArtCategory = "all" | "fan-art" | "manga" | "cosplay" | "edits";

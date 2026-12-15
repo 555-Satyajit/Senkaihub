@@ -23,6 +23,7 @@ import { Badge } from "@/components/ui/badge";
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import { FeedRightSidebar } from "@/features/feed/components/FeedRightSidebar";
 import { CommentThreadContainer } from "@/features/comments";
+import { ApexChampionBadge, ApexGalleryBadge } from "@/features/hall-of-fame";
 import { SoulShardIcon } from "@/components/icons/soul-shard-icon";
 
 interface PostDetailContainerProps {
@@ -140,13 +141,17 @@ export function PostDetailContainer({ post }: PostDetailContainerProps) {
                 </Link>
 
                 <div className="min-w-0">
-                  <div className="flex items-center gap-1.5 md:gap-2">
+                  <div className="flex items-center gap-1.5 md:gap-2 flex-wrap">
                     <Link 
                       href={`/profile/${post.author.username}`}
                       className="font-heading font-bold text-xs md:text-sm text-foreground hover:underline cursor-pointer truncate"
                     >
                       {post.author.username}
                     </Link>
+                    {post.isApexGallery && <ApexGalleryBadge />}
+                    {post.apexChampion && (
+                      <ApexChampionBadge champion={post.apexChampion} size="sm" />
+                    )}
                     <Badge 
                       variant="outline"
                       className="text-[9px] md:text-[10px] font-semibold px-1.5 py-0 md:px-2 md:py-0.5 rounded-md border-border/80 bg-secondary/80 text-foreground shrink-0"

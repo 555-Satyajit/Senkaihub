@@ -3,6 +3,8 @@ from typing import Literal
 
 from ninja import Field, Schema
 
+from apps.posts.schemas import ApexChampionOut
+
 
 class MeOut(Schema):
     id: int
@@ -35,6 +37,7 @@ class ProfileOut(Schema):
     followers_count: int = 0
     following_count: int = 0
     is_following: bool = False
+    apex_champion: ApexChampionOut | None = None
     date_joined: datetime
 
 

@@ -1,3 +1,4 @@
+import type { ApexChampion } from "@/features/hall-of-fame";
 import { PostItem } from "@/features/feed/model/feed-types";
 import { sampleFeedPosts } from "@/features/feed/model/sample-posts";
 
@@ -20,6 +21,7 @@ export interface UserProfile {
   followers: string;
   following: string;
   shardsEarned: string;
+  apexChampion?: ApexChampion | null;
   bio: string;
   clanName: string;
   level: string; // e.g. "Hunter Level 12"

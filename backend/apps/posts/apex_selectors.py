@@ -12,6 +12,12 @@ from common.errors import RuleViolation
 
 from . import shard_store
 from .admin import APEX_GALLERY_CACHE_VER_KEY
+from .apex_champions import (
+    champion_summaries_for_posts as champion_summaries_for_posts,
+)
+from .apex_champions import (
+    champion_summaries_for_users as champion_summaries_for_users,
+)
 from .apex_services import (
     APEX_SPOTLIGHT_CACHE_VER_KEY,
     SPOTLIGHT_CACHE_TTL,
@@ -110,13 +116,14 @@ def _serialize_category(category: PostCategory) -> dict:
     }
 
 
-def _serialize_gallery_post(post: Post) -> dict:
+def _serialize_gallery_post(post: Post, *, champion_map: dict[int, dict] | None = None) -> dict:
     """Serialize a post without viewer state using plain cache-safe dicts."""
     data = _serialize_feed_post(
         post,
         sharded_ids=set(),
         bookmarked_ids=set(),
         vote_map={},
+        champion_map=champion_map,
     )
     data["category"] = _serialize_category(post.category)
     data["poll_options"] = [
@@ -225,10 +232,13 @@ def _load_gallery_page(
         by_id = {post.id: post for post in posts}
         ordered_posts = [by_id[pid] for pid in page_ids if pid in by_id]
 
+    champion_map = champion_summaries_for_posts([post.id for post in ordered_posts])
     next_cursor = encode_gallery_cursor(offset + limit) if has_more else None
     return {
         "post_ids": [post.id for post in ordered_posts],
-        "items": [_serialize_gallery_post(post) for post in ordered_posts],
+        "items": [
+            _serialize_gallery_post(post, champion_map=champion_map) for post in ordered_posts
+        ],
         "next_cursor": next_cursor,
     }
 

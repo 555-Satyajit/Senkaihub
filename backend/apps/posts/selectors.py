@@ -13,6 +13,7 @@ from apps.users.models import Follow
 
 from . import shard_store
 from .admin import CATEGORIES_CACHE_KEY
+from .apex_champions import champion_summaries_for_posts
 from .apex_keys import gallery_zset_key
 from .apex_status import apex_allowed_q
 from .models import (
@@ -69,6 +70,7 @@ def _serialize_feed_post(
     bookmarked_ids: set[int],
     vote_map: dict[int, int],
     is_boosted: bool = False,
+    champion_map: dict[int, dict] | None = None,
 ) -> dict:
     return {
         "public_id": post.public_id,
@@ -84,6 +86,7 @@ def _serialize_feed_post(
         "include_in_gallery": post.include_in_gallery,
         "is_apex_gallery": bool(post.include_in_gallery and post.category.is_gallery_eligible),
         "is_boosted": is_boosted,
+        "apex_champion": (champion_map or {}).get(post.id),
         "provenance": post.provenance,
         "source_url": post.source_url,
         "spoiler_threshold": post.spoiler_threshold,
@@ -283,6 +286,7 @@ def list_feed_posts(
         all_posts.insert(slot_idx, boosted_post)
 
     sharded_ids, bookmarked_ids, vote_map = _viewer_state(viewer, all_posts)
+    champion_map = champion_summaries_for_posts([p.id for p in all_posts])
 
     items = [
         _serialize_feed_post(
@@ -291,6 +295,7 @@ def list_feed_posts(
             bookmarked_ids=bookmarked_ids,
             vote_map=vote_map,
             is_boosted=(slot_idx is not None and idx == slot_idx),
+            champion_map=champion_map,
         )
         for idx, p in enumerate(all_posts)
     ]
@@ -327,8 +332,13 @@ def get_post_detail(*, viewer, public_id: UUID) -> dict:
         if vote is not None:
             vote_map[post.id] = vote
 
+    champion_map = champion_summaries_for_posts([post.id])
     data = _serialize_feed_post(
-        post, sharded_ids=sharded_ids, bookmarked_ids=bookmarked_ids, vote_map=vote_map
+        post,
+        sharded_ids=sharded_ids,
+        bookmarked_ids=bookmarked_ids,
+        vote_map=vote_map,
+        champion_map=champion_map,
     )
     _overlay_live_post_shards([data], [post], viewer)
     data["comments"] = [

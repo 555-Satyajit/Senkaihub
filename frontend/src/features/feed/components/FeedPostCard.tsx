@@ -40,7 +40,7 @@ import { pollOptionViews } from "../model/poll";
 import { usePostView } from "../hooks/usePostView";
 import { usePostActions } from "../hooks/usePostActions";
 import { useCurrentUser } from "@/features/auth";
-import { ApexGalleryBadge } from "@/features/hall-of-fame";
+import { ApexChampionBadge, ApexGalleryBadge } from "@/features/hall-of-fame";
 
 interface FeedPostCardProps {
   post: PostItem;
@@ -170,6 +170,7 @@ export function FeedPostCard({
                 {post.author.username || post.author.name}
               </Link>
               {post.isApexGallery && <ApexGalleryBadge />}
+              {post.apexChampion && <ApexChampionBadge champion={post.apexChampion} size="sm" />}
             </div>
             <div className="flex items-center gap-1.5 text-[11px] md:text-xs text-muted-foreground mt-0.5 truncate">
               <span className="truncate">{post.author.clan || "Public Feed"}</span>
