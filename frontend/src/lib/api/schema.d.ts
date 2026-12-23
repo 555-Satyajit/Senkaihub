@@ -316,6 +316,46 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/posts/apex/hall-of-fame": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Apex Hall Of Fame
+         * @description Return one closed period's Hall of Fame winners (the latest closed period by default).
+         */
+        get: operations["apps_posts_api_get_apex_hall_of_fame"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/posts/apex/hall-of-fame/periods": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Apex Hall Of Fame Periods
+         * @description List periods that have Hall of Fame winners, newest first.
+         */
+        get: operations["apps_posts_api_get_apex_hall_of_fame_periods"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/posts/{public_id}": {
         parameters: {
             query?: never;
@@ -936,6 +976,115 @@ export interface components {
             category: components["schemas"]["PostCategoryOut"];
             /** Headline */
             headline: string;
+        };
+        /** HallOfFameEntryOut */
+        HallOfFameEntryOut: {
+            /** Rank */
+            rank: number;
+            /** Score */
+            score: number;
+            /** Shards */
+            shards: number;
+            /** Comments */
+            comments: number;
+            post: components["schemas"]["FeedPostOut"] | null;
+            snapshot: components["schemas"]["HofSnapshotOut"];
+            /**
+             * Post Removed
+             * @default false
+             */
+            post_removed: boolean;
+            /**
+             * Private Creator
+             * @default false
+             */
+            private_creator: boolean;
+            /**
+             * Awarded At
+             * Format: date-time
+             */
+            awarded_at: string;
+        };
+        /** HallOfFameOut */
+        HallOfFameOut: {
+            /**
+             * Period Type
+             * @enum {string}
+             */
+            period_type: "weekly" | "monthly" | "yearly";
+            /** Period Key */
+            period_key: string;
+            /** Scope */
+            scope: string;
+            /** Entries */
+            entries: components["schemas"]["HallOfFameEntryOut"][];
+        };
+        /** HofSnapshotOut */
+        HofSnapshotOut: {
+            /**
+             * Post Public Id
+             * @default
+             */
+            post_public_id: string;
+            /**
+             * Title
+             * @default
+             */
+            title: string;
+            /**
+             * Thumbnail Url
+             * @default
+             */
+            thumbnail_url: string;
+            /**
+             * Image Url
+             * @default
+             */
+            image_url: string;
+            /**
+             * Blur Data Url
+             * @default
+             */
+            blur_data_url: string;
+            /**
+             * Category Slug
+             * @default
+             */
+            category_slug: string;
+            /**
+             * Category Name
+             * @default
+             */
+            category_name: string;
+            /**
+             * Author Username
+             * @default
+             */
+            author_username: string;
+            /**
+             * Author Display Name
+             * @default
+             */
+            author_display_name: string;
+            /**
+             * Author Avatar Url
+             * @default
+             */
+            author_avatar_url: string;
+        };
+        /** HofPeriodOut */
+        HofPeriodOut: {
+            /** Period Key */
+            period_key: string;
+            /** Entry Count */
+            entry_count: number;
+        };
+        /** HofPeriodPageOut */
+        HofPeriodPageOut: {
+            /** Items */
+            items: components["schemas"]["HofPeriodOut"][];
+            /** Next Cursor */
+            next_cursor?: string | null;
         };
         /** CommentOut */
         CommentOut: {
@@ -1818,6 +1967,55 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ApexGalleryOut"];
+                };
+            };
+        };
+    };
+    apps_posts_api_get_apex_hall_of_fame: {
+        parameters: {
+            query?: {
+                period_type?: "weekly" | "monthly" | "yearly";
+                period_key?: string | null;
+                scope?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HallOfFameOut"];
+                };
+            };
+        };
+    };
+    apps_posts_api_get_apex_hall_of_fame_periods: {
+        parameters: {
+            query?: {
+                period_type?: "weekly" | "monthly" | "yearly";
+                scope?: string;
+                cursor?: string | null;
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HofPeriodPageOut"];
                 };
             };
         };

@@ -5889,7 +5889,7 @@
       "type": "rectangle",
       "x": 280,
       "y": 1300,
-      "width": 1700,
+      "width": 2040,
       "height": 580,
       "angle": 0,
       "strokeColor": "#868e96",
@@ -6151,6 +6151,10 @@
         {
           "type": "arrow",
           "id": "apex_hof_a5"
+        },
+        {
+          "type": "arrow",
+          "id": "apex_hof_a7"
         }
       ],
       "updated": 1797265089710,
@@ -9515,6 +9519,272 @@
       },
       "endBinding": {
         "elementId": "apex_feed_boost",
+        "focus": 0,
+        "gap": 4
+      },
+      "startArrowhead": null,
+      "endArrowhead": "arrow",
+      "elbowed": false
+    },
+    {
+      "id": "apex_hof_api",
+      "type": "rectangle",
+      "x": 2020,
+      "y": 1380,
+      "width": 280,
+      "height": 100,
+      "angle": 0,
+      "strokeColor": "#1971c2",
+      "backgroundColor": "transparent",
+      "fillStyle": "solid",
+      "strokeWidth": 2,
+      "strokeStyle": "solid",
+      "roughness": 1,
+      "opacity": 100,
+      "groupIds": [],
+      "frameId": null,
+      "roundness": {
+        "type": 3
+      },
+      "seed": 326996551,
+      "version": 2,
+      "versionNonce": 1094570788,
+      "isDeleted": false,
+      "boundElements": [
+        {
+          "type": "text",
+          "id": "apex_hof_api_t"
+        },
+        {
+          "type": "arrow",
+          "id": "apex_hof_a7"
+        },
+        {
+          "type": "arrow",
+          "id": "apex_hof_a8"
+        }
+      ],
+      "updated": 1797265089710,
+      "link": null,
+      "locked": false
+    },
+    {
+      "id": "apex_hof_api_t",
+      "type": "text",
+      "x": 2030,
+      "y": 1400.0,
+      "width": 260,
+      "height": 60,
+      "angle": 0,
+      "strokeColor": "#1e1e1e",
+      "backgroundColor": "transparent",
+      "fillStyle": "solid",
+      "strokeWidth": 2,
+      "strokeStyle": "solid",
+      "roughness": 1,
+      "opacity": 100,
+      "groupIds": [],
+      "frameId": null,
+      "roundness": null,
+      "seed": 1594894237,
+      "version": 2,
+      "versionNonce": 1958377253,
+      "isDeleted": false,
+      "boundElements": [],
+      "updated": 1797265089710,
+      "link": null,
+      "locked": false,
+      "text": "GET /api/posts/apex/hall-of-fame\n+ /periods (apex_selectors)\n(live posts + privacy per request)",
+      "originalText": "GET /api/posts/apex/hall-of-fame\n+ /periods (apex_selectors)\n(live posts + privacy per request)",
+      "fontSize": 16,
+      "fontFamily": 5,
+      "textAlign": "center",
+      "verticalAlign": "middle",
+      "containerId": "apex_hof_api",
+      "autoResize": true,
+      "lineHeight": 1.25
+    },
+    {
+      "id": "apex_hof_page",
+      "type": "rectangle",
+      "x": 2020,
+      "y": 1560,
+      "width": 280,
+      "height": 100,
+      "angle": 0,
+      "strokeColor": "#f08c00",
+      "backgroundColor": "transparent",
+      "fillStyle": "solid",
+      "strokeWidth": 2,
+      "strokeStyle": "solid",
+      "roughness": 1,
+      "opacity": 100,
+      "groupIds": [],
+      "frameId": null,
+      "roundness": {
+        "type": 3
+      },
+      "seed": 900674467,
+      "version": 2,
+      "versionNonce": 707398607,
+      "isDeleted": false,
+      "boundElements": [
+        {
+          "type": "text",
+          "id": "apex_hof_page_t"
+        },
+        {
+          "type": "arrow",
+          "id": "apex_hof_a8"
+        }
+      ],
+      "updated": 1797265089710,
+      "link": null,
+      "locked": false
+    },
+    {
+      "id": "apex_hof_page_t",
+      "type": "text",
+      "x": 2030,
+      "y": 1580.0,
+      "width": 260,
+      "height": 60,
+      "angle": 0,
+      "strokeColor": "#1e1e1e",
+      "backgroundColor": "transparent",
+      "fillStyle": "solid",
+      "strokeWidth": 2,
+      "strokeStyle": "solid",
+      "roughness": 1,
+      "opacity": 100,
+      "groupIds": [],
+      "frameId": null,
+      "roundness": null,
+      "seed": 1421741986,
+      "version": 2,
+      "versionNonce": 1719754220,
+      "isDeleted": false,
+      "boundElements": [],
+      "updated": 1797265089710,
+      "link": null,
+      "locked": false,
+      "text": "/apex Page (FE)\nHall of Fame tab\n(#31, #35)",
+      "originalText": "/apex Page (FE)\nHall of Fame tab\n(#31, #35)",
+      "fontSize": 16,
+      "fontFamily": 5,
+      "textAlign": "center",
+      "verticalAlign": "middle",
+      "containerId": "apex_hof_page",
+      "autoResize": true,
+      "lineHeight": 1.25
+    },
+    {
+      "id": "apex_hof_a7",
+      "type": "arrow",
+      "x": 1180,
+      "y": 1380,
+      "width": 980,
+      "height": 22,
+      "angle": 0,
+      "strokeColor": "#1e1e1e",
+      "backgroundColor": "transparent",
+      "fillStyle": "solid",
+      "strokeWidth": 2,
+      "strokeStyle": "solid",
+      "roughness": 1,
+      "opacity": 100,
+      "groupIds": [],
+      "frameId": null,
+      "roundness": {
+        "type": 2
+      },
+      "seed": 378208690,
+      "version": 2,
+      "versionNonce": 386422294,
+      "isDeleted": false,
+      "boundElements": [],
+      "updated": 1797265089710,
+      "link": null,
+      "locked": false,
+      "points": [
+        [
+          0,
+          0
+        ],
+        [
+          0,
+          -22
+        ],
+        [
+          980,
+          -22
+        ],
+        [
+          980,
+          0
+        ]
+      ],
+      "lastCommittedPoint": null,
+      "startBinding": {
+        "elementId": "apex_hof_pg",
+        "focus": 0,
+        "gap": 4
+      },
+      "endBinding": {
+        "elementId": "apex_hof_api",
+        "focus": 0,
+        "gap": 4
+      },
+      "startArrowhead": null,
+      "endArrowhead": "arrow",
+      "elbowed": false
+    },
+    {
+      "id": "apex_hof_a8",
+      "type": "arrow",
+      "x": 2160,
+      "y": 1480,
+      "width": 0,
+      "height": 80,
+      "angle": 0,
+      "strokeColor": "#1e1e1e",
+      "backgroundColor": "transparent",
+      "fillStyle": "solid",
+      "strokeWidth": 2,
+      "strokeStyle": "solid",
+      "roughness": 1,
+      "opacity": 100,
+      "groupIds": [],
+      "frameId": null,
+      "roundness": {
+        "type": 2
+      },
+      "seed": 1609326868,
+      "version": 2,
+      "versionNonce": 307501959,
+      "isDeleted": false,
+      "boundElements": [],
+      "updated": 1797265089710,
+      "link": null,
+      "locked": false,
+      "points": [
+        [
+          0,
+          0
+        ],
+        [
+          0,
+          80
+        ]
+      ],
+      "lastCommittedPoint": null,
+      "startBinding": {
+        "elementId": "apex_hof_api",
+        "focus": 0,
+        "gap": 4
+      },
+      "endBinding": {
+        "elementId": "apex_hof_page",
         "focus": 0,
         "gap": 4
       },

@@ -15,7 +15,14 @@ from django.utils import timezone
 from apps.users.selectors import profile_cache_key
 
 from . import shard_store
-from .apex_keys import GalleryLane, gallery_built_key, gallery_lock_key, gallery_zset_key
+from .apex_keys import (
+    GalleryLane,
+    gallery_built_key,
+    gallery_lock_key,
+    gallery_zset_key,
+    hof_entries_key,
+    hof_periods_key,
+)
 from .apex_status import apex_allowed_q, provenance_apex_q
 from .models import ApexSpotlight, HallOfFameEntry, Post, PostCategory, PostComment, SoulShard
 from .periods import PeriodType, latest_closed_period_key, period_bounds, period_key_for
@@ -176,8 +183,8 @@ def invalidate_hof_cache(
     """Clear Hall of Fame caches for the period/scopes and affected authors' profile caches."""
     keys: list[str] = []
     for scope in dict.fromkeys(scopes):
-        keys.append(f"apex:hof:{period_type}:{period_key}:{scope}")
-        keys.append(f"apex:hof:periods:{period_type}:{scope}")
+        keys.append(hof_entries_key(period_type, period_key, scope))
+        keys.append(hof_periods_key(period_type, scope))
 
     clean_author_ids = {uid for uid in author_ids if uid is not None}
     if clean_author_ids:

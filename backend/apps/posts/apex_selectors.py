@@ -4,8 +4,9 @@ import logging
 from datetime import datetime
 
 from django.conf import settings
+from django.contrib.auth import get_user_model
 from django.core.cache import cache
-from django.db.models import Q
+from django.db.models import Count, Q
 from django.utils import timezone
 
 from common.errors import RuleViolation
@@ -18,6 +19,7 @@ from .apex_champions import (
 from .apex_champions import (
     champion_summaries_for_users as champion_summaries_for_users,
 )
+from .apex_keys import hof_entries_key, hof_periods_key
 from .apex_services import (
     APEX_SPOTLIGHT_CACHE_VER_KEY,
     SPOTLIGHT_CACHE_TTL,
@@ -30,9 +32,16 @@ from .apex_services import (
     spotlight_cache_key,
 )
 from .apex_status import apex_allowed_q, provenance_apex_q
-from .models import ApexSpotlight, Post, PostCategory
-from .periods import period_key_for
+from .models import ApexSpotlight, HallOfFameEntry, Post, PostCategory
+from .periods import (
+    PeriodType,
+    is_valid_period_key,
+    latest_closed_period_key,
+    period_bounds,
+    period_key_for,
+)
 from .selectors import (
+    _overlay_live_post_shards,
     _overlay_live_post_shards_by_id,
     _serialize_feed_post,
     _viewer_state,
@@ -44,6 +53,12 @@ logger = logging.getLogger(__name__)
 FALLBACK_CANDIDATE_CAP = 500
 FALLBACK_REBUILD_LOCK_TTL = 60  # seconds
 _SPOTLIGHT_NONE_SENTINEL = "__none__"
+MAX_HOF_PERIODS = 52
+PRIVATE_CREATOR = {
+    "author_username": "",
+    "author_display_name": "Private creator",
+    "author_avatar_url": "",
+}
 
 
 def _cache_get(key: str, default=None):
@@ -346,4 +361,166 @@ def list_gallery(
         "spotlight": get_current_spotlight(now=now),
         "items": _overlay_gallery_viewer_state(page, viewer),
         "next_cursor": page["next_cursor"],
+    }
+
+
+def _validate_hof_scope(scope: str) -> None:
+    """Allow "all" and any existing category, active or not, so old scopes stay readable."""
+    if scope != "all" and not PostCategory.objects.filter(slug=scope).exists():
+        raise RuleViolation("unknown_scope", "Unknown scope.", 404)
+
+
+def _closed_period_key(period_type: PeriodType, period_key: str | None, now: datetime) -> str:
+    """Return the requested period key, or the latest closed one, rejecting bad or open periods."""
+    if period_key is None:
+        return latest_closed_period_key(period_type, now)
+    if not is_valid_period_key(period_type, period_key):
+        raise RuleViolation("invalid_period_key", "Invalid period key.", 422)
+    if period_bounds(period_type, period_key)[1] > now:
+        raise RuleViolation("period_not_closed", "Period not closed yet.", 404)
+    return period_key
+
+
+def _hof_rows(period_type: PeriodType, period_key: str, scope: str) -> list[dict]:
+    """One period's raw entries in rank order, cached until `invalidate_hof_cache` clears them.
+
+    Empty results aren't cached: the key has no TTL, so a request racing the compute task could
+    otherwise pin an empty Hall of Fame.
+    """
+    key = hof_entries_key(period_type, period_key, scope)
+    rows = _cache_get(key)
+    if rows is not None:
+        return rows
+    _validate_hof_scope(scope)
+    rows = list(
+        HallOfFameEntry.objects.filter(period_type=period_type, period_key=period_key, scope=scope)
+        .order_by("rank")
+        .values(
+            "rank", "score", "shards", "comments", "snapshot", "post_id", "author_id", "awarded_at"
+        )
+    )
+    if rows:
+        _cache_set(key, rows, None)
+    return rows
+
+
+def _private_author_ids(rows: list[dict], posts: dict[int, Post]) -> set[int]:
+    """Authors who are private now. Only authors of deleted posts need an extra query."""
+    private = {post.author_id for post in posts.values() if post.author.is_private}
+    unloaded = {
+        row["author_id"]
+        for row in rows
+        if row["post_id"] not in posts and row["author_id"] is not None
+    }
+    if unloaded:
+        users = get_user_model().objects.filter(id__in=unloaded, is_private=True)
+        private.update(users.values_list("id", flat=True))
+    return private
+
+
+def get_hall_of_fame(
+    *,
+    viewer,
+    period_type: PeriodType = "weekly",
+    period_key: str | None = None,
+    scope: str = "all",
+    now: datetime | None = None,
+) -> dict:
+    """Return one closed period's winners with live posts and per-viewer state.
+
+    Deletion and privacy are checked on every request, never cached, so they apply at once.
+    """
+    period_key = _closed_period_key(period_type, period_key, now or timezone.now())
+    rows = _hof_rows(period_type, period_key, scope)
+
+    post_ids = [row["post_id"] for row in rows if row["post_id"] is not None]
+    posts: dict[int, Post] = {}
+    if post_ids:
+        posts = {
+            post.id: post
+            for post in Post.objects.filter(id__in=post_ids)
+            .select_related("author", "category")
+            .prefetch_related("poll_options")
+        }
+    private_ids = _private_author_ids(rows, posts)
+
+    visible = [post for post in posts.values() if post.author_id not in private_ids]
+    sharded_ids, bookmarked_ids, vote_map = _viewer_state(viewer, visible)
+    champion_map = champion_summaries_for_posts([post.id for post in visible])
+    items = [
+        _serialize_feed_post(
+            post,
+            sharded_ids=sharded_ids,
+            bookmarked_ids=bookmarked_ids,
+            vote_map=vote_map,
+            champion_map=champion_map,
+        )
+        for post in visible
+    ]
+    _overlay_live_post_shards(items, visible, viewer)
+    live_items = {post.id: item for post, item in zip(visible, items, strict=True)}
+
+    entries = []
+    for row in rows:
+        post = posts.get(row["post_id"])
+        # The live author wins over the one recorded when the entry was written.
+        author_id = post.author_id if post is not None else row["author_id"]
+        is_private = author_id in private_ids
+        entries.append(
+            {
+                "rank": row["rank"],
+                "score": row["score"],
+                "shards": row["shards"],
+                "comments": row["comments"],
+                "awarded_at": row["awarded_at"],
+                "post": live_items.get(row["post_id"]),
+                "snapshot": {**row["snapshot"], **(PRIVATE_CREATOR if is_private else {})},
+                "post_removed": post is None,
+                "private_creator": is_private,
+            }
+        )
+    return {
+        "period_type": period_type,
+        "period_key": period_key,
+        "scope": scope,
+        "entries": entries,
+    }
+
+
+def _load_hof_periods(period_type: PeriodType, scope: str, before: str | None) -> list[dict]:
+    """Periods with entries, newest first, one more than the largest page to detect a next page."""
+    qs = HallOfFameEntry.objects.filter(period_type=period_type, scope=scope)
+    if before is not None:
+        qs = qs.filter(period_key__lt=before)
+    return list(
+        qs.order_by("-period_key")
+        .values("period_key")
+        .annotate(entry_count=Count("id"))[: MAX_HOF_PERIODS + 1]
+    )
+
+
+def list_hof_periods(
+    *,
+    period_type: PeriodType = "weekly",
+    scope: str = "all",
+    cursor: str | None = None,
+    limit: int = 20,
+) -> dict:
+    """Return the periods that have winners, newest first; `cursor` is the last key seen."""
+    limit = max(1, min(limit, MAX_HOF_PERIODS))
+    if cursor is not None and not is_valid_period_key(period_type, cursor):
+        raise RuleViolation("invalid_cursor", "Invalid cursor.", 400)
+
+    key = hof_periods_key(period_type, scope)
+    rows = _cache_get(key) if cursor is None else None
+    if rows is None:
+        _validate_hof_scope(scope)
+        rows = _load_hof_periods(period_type, scope, cursor)
+        if cursor is None and rows:  # empty lists aren't cached, for the reason in _hof_rows
+            _cache_set(key, rows, None)
+
+    items = rows[:limit]
+    return {
+        "items": items,
+        "next_cursor": items[-1]["period_key"] if len(rows) > limit else None,
     }

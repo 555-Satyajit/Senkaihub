@@ -285,7 +285,31 @@ cd frontend; pnpm test -- --run
 ## Step 14: The Apex — Hall of Fame & Art Gallery
 
 ### Hall of Fame
-- **Overview:** At each UTC period boundary (`weekly`, `monthly`, `yearly`), SenkaiHub snapshots the top 10 qualifying posts into permanent `HallOfFameEntry` rows — one set overall (`scope="all"`) and one set per active, gallery-eligible `PostCategory` (`scope=<slug>`). Public read endpoints follow in issue #28.
+- **Overview:** At each UTC period boundary (`weekly`, `monthly`, `yearly`), SenkaiHub snapshots the top 10 qualifying posts into permanent `HallOfFameEntry` rows — one set overall (`scope="all"`) and one set per active, gallery-eligible `PostCategory` (`scope=<slug>`). Two public endpoints read them.
+- **Endpoints** (public, read-only, no auth or CSRF; `apps/posts/api.py` → `apps/posts/apex_selectors.py`):
+  - **`GET /api/posts/apex/hall-of-fame`** (`get_hall_of_fame`): one closed period's winners.
+    - `period_type` (`weekly` (default) | `monthly` | `yearly`), `period_key` (default: the latest closed period), `scope` (`all` (default) or any existing `PostCategory.slug`, including inactive ones, so old scopes stay readable).
+    - `200 OK` (`HallOfFameOut`), `entries` sorted by `rank`; an empty list is not an error:
+      ```json
+      {
+        "period_type": "weekly", "period_key": "2026-W50", "scope": "all",
+        "entries": [{
+          "rank": 1, "score": 41.0, "shards": 11, "comments": 4,
+          "post": { "...": "FeedPostOut, or null" },
+          "snapshot": { "post_public_id": "...", "title": "...", "thumbnail_url": "...", "image_url": "...", "blur_data_url": "...", "category_slug": "...", "category_name": "...", "author_username": "...", "author_display_name": "...", "author_avatar_url": "..." },
+          "post_removed": false, "private_creator": false,
+          "awarded_at": "2026-12-14T00:15:03Z"
+        }]
+      }
+      ```
+    - Errors: `422` `validation_error` (unknown `period_type`), `422` `invalid_period_key` "Invalid period key." (bad format or wrong type), `404` `period_not_closed` "Period not closed yet.", `404` `unknown_scope` "Unknown scope."
+  - **`GET /api/posts/apex/hall-of-fame/periods`** (`list_hof_periods`): periods that have winners, newest first, for the archive picker.
+    - `period_type`, `scope` (as above), `cursor` (the previous page's last `period_key`), `limit` (default `20`, clamped to `1..52`).
+    - `200 OK`: `{ "items": [{ "period_key": "2026-W50", "entry_count": 10 }], "next_cursor": "2026-W31" | null }`. Errors: `422` `validation_error`, `404` `unknown_scope`, `400` `invalid_cursor`.
+  - **Deletion and privacy** (checked on every request, never cached, so they apply at once):
+    - Post deleted: `post: null`, `post_removed: true`, snapshot intact.
+    - Author now private: `post: null`, `private_creator: true`, and the snapshot's `author_username` and `author_avatar_url` are `""` and `author_display_name` is `"Private creator"`. This also covers deleted posts, through `HallOfFameEntry.author`.
+  - **Caching:** Raw entry rows live under `apex:hof:{type}:{key}:{scope}` and the first page of periods under `apex:hof:periods:{type}:{scope}`, both with no TTL and cleared by `invalidate_hof_cache`. Empty results are not cached, so a request that races the compute task can't pin an empty list. A cache hit costs 3 queries for anonymous viewers, 6 when logged in (viewer state), and 1 more if a winning post was deleted. A cache outage falls back to Postgres.
 - **Periods & Keys (UTC):**
   - `weekly`: `YYYY-WNN` (ISO week, Monday `00:00 UTC` to next Monday `00:00 UTC`)
   - `monthly`: `YYYY-MM` (1st of month `00:00 UTC` to 1st of next month `00:00 UTC`)
