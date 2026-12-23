@@ -321,6 +321,11 @@ UNFOLD = {
                 "separator": True,
                 "items": [
                     {
+                        "title": "Integrity queue",
+                        "icon": "checklist",
+                        "link": "/admin/moderation/queue/",
+                    },
+                    {
                         "title": "Integrity signals",
                         "icon": "gpp_maybe",
                         "link": "/admin/moderation/integritysignal/",
