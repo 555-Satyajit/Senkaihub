@@ -243,6 +243,8 @@ R2_BUCKET_NAME = env("R2_BUCKET_NAME", default="")
 R2_PUBLIC_BASE_URL = env("R2_PUBLIC_BASE_URL", default="").rstrip("/")
 
 MEDIA_BANNER_MAX_BYTES = 10 * 1024 * 1024
+MEDIA_POST_MAX_BYTES = 10 * 1024 * 1024
+POST_UPLOADS_PER_HOUR = 30
 
 # The Apex (Art Gallery + Hall of Fame)
 APEX_MIN_ACCOUNT_AGE_DAYS = env.int("APEX_MIN_ACCOUNT_AGE_DAYS", default=7)
