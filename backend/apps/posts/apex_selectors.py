@@ -29,7 +29,7 @@ from .apex_services import (
     score_trending,
     spotlight_cache_key,
 )
-from .apex_status import apex_allowed_q
+from .apex_status import apex_allowed_q, provenance_apex_q
 from .models import ApexSpotlight, Post, PostCategory
 from .periods import period_key_for
 from .selectors import (
@@ -73,7 +73,7 @@ def _cache_add(key: str, value, timeout: int) -> bool:
 
 
 def _live_gallery_post_q() -> Q:
-    """Current visibility, opt-in, category, and Apex status predicate for gallery posts."""
+    """Current visibility, opt-in, category, Apex status, and provenance rule for the gallery."""
     return (
         Q(
             author__is_private=False,
@@ -84,6 +84,7 @@ def _live_gallery_post_q() -> Q:
         )
         & ~Q(image_url="")
         & apex_allowed_q()
+        & provenance_apex_q()
     )
 
 

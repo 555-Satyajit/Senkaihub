@@ -16,7 +16,7 @@ from apps.users.selectors import profile_cache_key
 
 from . import shard_store
 from .apex_keys import GalleryLane, gallery_built_key, gallery_lock_key, gallery_zset_key
-from .apex_status import apex_allowed_q
+from .apex_status import apex_allowed_q, provenance_apex_q
 from .models import ApexSpotlight, HallOfFameEntry, Post, PostCategory, PostComment, SoulShard
 from .periods import PeriodType, latest_closed_period_key, period_bounds, period_key_for
 from .selectors import _serialize_author
@@ -147,6 +147,7 @@ def rank_hall_of_fame(
     posts = list(
         Post.objects.filter(id__in=qualifying_ids, category__is_active=True)
         .filter(eligible_author_q(now))
+        .filter(apex_allowed_q(), provenance_apex_q())
         .select_related("author", "category")
     )
 
@@ -478,7 +479,7 @@ def gallery_candidates(
         )
         .exclude(image_url="")
         .filter(eligible_author_q(now))
-        .filter(apex_allowed_q())
+        .filter(apex_allowed_q(), provenance_apex_q())
     )
     if valid_lane == "trending":
         cutoff = now - timedelta(days=settings.APEX_TRENDING_WINDOW_DAYS)

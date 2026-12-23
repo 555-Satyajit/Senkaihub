@@ -1,8 +1,10 @@
 import base64
 import binascii
 import hashlib
+import logging
 import unicodedata
 from datetime import timedelta
+from functools import partial
 from urllib.parse import urlsplit
 from uuid import UUID
 
@@ -22,6 +24,7 @@ from common.errors import RuleViolation
 from common.ip_hash import hash_ip
 
 from . import shard_store
+from .apex_keys import GALLERY_LANES, gallery_zset_key
 from .models import (
     CommentSoulShard,
     PollOption,
@@ -33,6 +36,8 @@ from .models import (
     SoulShard,
 )
 from .schemas import PostCreateIn, PostUpdateIn
+
+logger = logging.getLogger(__name__)
 
 ALLOWED_POLL_DURATIONS = {"1 day", "3 days", "7 days"}
 POLL_DURATION_DAYS = {"1 day": 1, "3 days": 3, "7 days": 7}
@@ -108,8 +113,10 @@ def _clean_source_url(raw: str, provenance: str) -> str:
     return url
 
 
-def _validate_gallery_opt_in(category: PostCategory, image_url: str) -> None:
-    """Ensure a post opting into the Apex Art Gallery has an active eligible category and image."""
+def _validate_gallery_opt_in(category: PostCategory, image_url: str, provenance: str) -> None:
+    """A post opting into the gallery needs an image, an eligible category, and to be no repost."""
+    if provenance == Post.Provenance.REPOST:
+        raise RuleViolation("gallery_repost", "Reposts can't enter the Apex Gallery.", status=422)
     if not category.is_active or not category.is_gallery_eligible or not image_url:
         raise RuleViolation(
             "gallery_not_eligible",
@@ -159,7 +166,7 @@ def create_post(author, data: PostCreateIn) -> Post:
         raise HttpError(400, "Invalid or inactive post category.")
 
     if data.include_in_gallery:
-        _validate_gallery_opt_in(category, image_url)
+        _validate_gallery_opt_in(category, image_url, data.provenance)
 
     spoiler_threshold = ""
     if data.is_spoiler:
@@ -597,7 +604,7 @@ def update_post(user, public_id: UUID, data: PostUpdateIn) -> Post:
 
     if data.include_in_gallery is not None:
         if data.include_in_gallery:
-            _validate_gallery_opt_in(post.category, post.image_url)
+            _validate_gallery_opt_in(post.category, post.image_url, post.provenance)
         post.include_in_gallery = data.include_in_gallery
         update_fields.append("include_in_gallery")
 
@@ -677,11 +684,32 @@ def _apex_transition(post: Post, *, allowed_from: set[str], to: str, reason: str
     return True
 
 
+def _remove_from_gallery_sets(post_id: int) -> None:
+    """Drop a post from every gallery sorted set now, instead of at the next rebuild."""
+    r = shard_store.get_client()
+    if r is None:
+        return
+    # Every category, not just the post's own: it may have moved since the last rebuild.
+    slugs = PostCategory.objects.values_list("slug", flat=True)
+    keys = [gallery_zset_key(scope, lane) for scope in ("all", *slugs) for lane in GALLERY_LANES]
+    try:
+        pipe = r.pipeline()
+        for key in keys:
+            pipe.zrem(key, str(post_id))
+        pipe.execute()
+    except Exception:
+        # Gallery reads re-check apex_status, so a missed removal only wastes a slot.
+        logger.exception("Could not remove post %s from the Apex gallery sets", post_id)
+
+
 def hold_post(post: Post, reason: str) -> bool:
     """eligible -> held. A no-op if the post is already held or excluded."""
-    return _apex_transition(
+    changed = _apex_transition(
         post, allowed_from={Post.ApexStatus.ELIGIBLE}, to=Post.ApexStatus.HELD, reason=reason
     )
+    if changed:
+        transaction.on_commit(partial(_remove_from_gallery_sets, post.pk))
+    return changed
 
 
 def release_post(post: Post) -> bool:
@@ -693,9 +721,12 @@ def release_post(post: Post) -> bool:
 
 def exclude_post(post: Post, reason: str) -> bool:
     """Any status -> excluded."""
-    return _apex_transition(
+    changed = _apex_transition(
         post,
         allowed_from={Post.ApexStatus.ELIGIBLE, Post.ApexStatus.HELD},
         to=Post.ApexStatus.EXCLUDED,
         reason=reason,
     )
+    if changed:
+        transaction.on_commit(partial(_remove_from_gallery_sets, post.pk))
+    return changed
