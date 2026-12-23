@@ -47,30 +47,34 @@ def _lock_owner(owner):
     return get_user_model().objects.select_for_update().get(pk=owner.pk)
 
 
-def start_banner_upload(owner, *, content_type: str, size: int) -> tuple[MediaUpload, str]:
+def _start_upload(
+    owner, *, kind: str, content_type: str, size: int, max_bytes: int, per_hour: int
+) -> tuple[MediaUpload, str]:
     """Record a pending upload and return it with a presigned URL the browser PUTs the file to."""
+    noun = "banners" if kind == MediaUpload.Kind.BANNER else "images"
     if content_type not in ALLOWED_CONTENT_TYPES:
         raise RuleViolation("unsupported_type", "Upload a JPEG, PNG, or WebP image.")
-    max_mb = settings.MEDIA_BANNER_MAX_BYTES // (1024 * 1024)
-    if not 0 < size <= settings.MEDIA_BANNER_MAX_BYTES:
-        raise RuleViolation("file_too_large", f"Banners can be up to {max_mb} MB.")
+    if not 0 < size <= max_bytes:
+        max_mb = max_bytes // (1024 * 1024)
+        raise RuleViolation("file_too_large", f"{noun.capitalize()} can be up to {max_mb} MB.")
 
     with transaction.atomic():
         _lock_owner(owner)
         hour_ago = timezone.now() - timedelta(hours=1)
-        if selectors.uploads_started_since(owner, hour_ago) >= UPLOADS_PER_HOUR:
+        if selectors.uploads_started_since(owner, hour_ago, kind) >= per_hour:
             raise RuleViolation(
-                "too_many_uploads", "You've uploaded a lot of banners. Try again later.", status=429
+                "too_many_uploads", f"You've uploaded a lot of {noun}. Try again later.", status=429
             )
-        discard_unused_banners(owner)
+        if kind == MediaUpload.Kind.BANNER:
+            discard_unused_banners(owner)
         upload_id = uuid.uuid4()
         upload = MediaUpload.objects.create(
             id=upload_id,
             owner=owner,
-            kind=MediaUpload.Kind.BANNER,
+            kind=kind,
             content_type=content_type,
             bytes=size,
-            source_key=f"uploads/banners/{owner.id}/{upload_id.hex}",
+            source_key=f"uploads/{kind}s/{owner.id}/{upload_id.hex}",
         )
     url = storage.presigned_put_url(
         upload.source_key, content_type=content_type, content_length=size, expires_in=UPLOAD_URL_TTL
@@ -78,31 +82,53 @@ def start_banner_upload(owner, *, content_type: str, size: int) -> tuple[MediaUp
     return upload, url
 
 
-def _owned(owner, upload_id) -> MediaUpload:
-    upload = selectors.upload_for_owner(owner, upload_id)
+def start_banner_upload(owner, *, content_type: str, size: int) -> tuple[MediaUpload, str]:
+    return _start_upload(
+        owner,
+        kind=MediaUpload.Kind.BANNER,
+        content_type=content_type,
+        size=size,
+        max_bytes=settings.MEDIA_BANNER_MAX_BYTES,
+        per_hour=UPLOADS_PER_HOUR,
+    )
+
+
+def start_post_upload(owner, *, content_type: str, size: int) -> tuple[MediaUpload, str]:
+    return _start_upload(
+        owner,
+        kind=MediaUpload.Kind.POST,
+        content_type=content_type,
+        size=size,
+        max_bytes=settings.MEDIA_POST_MAX_BYTES,
+        per_hour=settings.POST_UPLOADS_PER_HOUR,
+    )
+
+
+def _owned(owner, upload_id, kind: str) -> MediaUpload:
+    upload = selectors.upload_for_owner(owner, upload_id, kind)
     if upload is None:
         raise RuleViolation("not_found", "Upload not found.", status=404)
     return upload
 
 
-def confirm_upload(owner, upload_id) -> MediaUpload:
+def confirm_upload(owner, upload_id, kind: str) -> MediaUpload:
     """The browser finished its PUT: queue processing. Confirming twice is harmless."""
-    upload = _owned(owner, upload_id)
+    upload = _owned(owner, upload_id, kind)
     # Only the request that moves the upload out of PENDING queues the task.
     claimed = MediaUpload.objects.filter(pk=upload.id, status=MediaUpload.Status.PENDING).update(
         status=MediaUpload.Status.PROCESSING, updated_at=timezone.now()
     )
     if claimed:
-        transaction.on_commit(lambda: _queue_processing(upload.id))
+        transaction.on_commit(lambda: _queue_processing(upload.id, upload.kind))
     upload.refresh_from_db()
     return upload
 
 
-def _queue_processing(upload_id) -> None:
-    from apps.media.tasks import process_banner_upload_task
+def _queue_processing(upload_id, kind: str) -> None:
+    from apps.media.tasks import PROCESS_TASKS
 
     try:
-        process_banner_upload_task.delay(str(upload_id))
+        PROCESS_TASKS[kind].delay(str(upload_id))
     except Exception:
         # The broker is unreachable. Put the upload back so confirming again queues it.
         logger.exception("Could not queue processing for upload %s", upload_id)
@@ -111,9 +137,9 @@ def _queue_processing(upload_id) -> None:
         )
 
 
-def upload_status(owner, upload_id) -> MediaUpload:
+def upload_status(owner, upload_id, kind: str) -> MediaUpload:
     """The upload's current state; marks it failed if it has been stuck too long."""
-    upload = _owned(owner, upload_id)
+    upload = _owned(owner, upload_id, kind)
     deadline = None
     if upload.status == MediaUpload.Status.PENDING:
         # Counted from the start: confirming again after a failed dispatch doesn't extend it.
@@ -124,6 +150,23 @@ def upload_status(owner, upload_id) -> MediaUpload:
         fail_upload(upload.id, "timed_out")
         upload.refresh_from_db()
     return upload
+
+
+def failure_message(upload: MediaUpload) -> str | None:
+    """What to tell the uploader about a failed upload; None unless it failed."""
+    if upload.status != MediaUpload.Status.FAILED:
+        return None
+    return upload.error_message or error_message(upload.error_code)
+
+
+def post_image_urls(upload: MediaUpload) -> dict[str, str | None]:
+    """The three values a post needs, all None until the upload is ready."""
+    ready = upload.status == MediaUpload.Status.READY
+    return {
+        "image_url": storage.public_url(upload.result_key) if ready else None,
+        "thumbnail_url": storage.public_url(upload.thumb_key) if ready else None,
+        "blur_data_url": upload.blur_data_url if ready else None,
+    }
 
 
 def banner_url(upload: MediaUpload) -> str | None:

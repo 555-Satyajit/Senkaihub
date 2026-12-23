@@ -17,6 +17,24 @@ class BannerUploadStartOut(Schema):
     expires_in: int
 
 
+class PostUploadIn(BannerUploadIn):
+    """Same request as a banner: the file's type and exact size."""
+
+
+class PostUploadStartOut(BannerUploadStartOut):
+    """Same answer as a banner: where and how to PUT the file."""
+
+
+class PostUploadStatusOut(Schema):
+    id: UUID
+    status: Literal["pending", "processing", "ready", "failed", "discarded"]
+    image_url: str | None = None
+    thumbnail_url: str | None = None
+    blur_data_url: str | None = None
+    error_code: str | None = None
+    error_message: str | None = None
+
+
 class UploadStatusOut(Schema):
     id: UUID
     status: Literal["pending", "processing", "ready", "failed", "discarded"]

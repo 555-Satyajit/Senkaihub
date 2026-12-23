@@ -4,12 +4,12 @@ from apps.media import storage
 from apps.media.models import MediaUpload
 
 
-def upload_for_owner(owner, upload_id) -> MediaUpload | None:
-    return MediaUpload.objects.filter(pk=upload_id, owner=owner).first()
+def upload_for_owner(owner, upload_id, kind: str) -> MediaUpload | None:
+    return MediaUpload.objects.filter(pk=upload_id, owner=owner, kind=kind).first()
 
 
-def uploads_started_since(owner, since: datetime) -> int:
-    return MediaUpload.objects.filter(owner=owner, created_at__gte=since).count()
+def uploads_started_since(owner, since: datetime, kind: str) -> int:
+    return MediaUpload.objects.filter(owner=owner, kind=kind, created_at__gte=since).count()
 
 
 def ready_banner_for_url(owner, url: str) -> MediaUpload | None:
