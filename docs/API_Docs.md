@@ -180,7 +180,7 @@ cd frontend; pnpm test -- --run
   * Use it: `PATCH /api/users/me/profile` with `{ "banner_url": "<banner_url from status>" }`
 * **Status Codes:**
   * Start and confirm: `403` (`onboarding_required`, see Step 3). Status does not require onboarding.
-  * Start: `201 Created` (returns `{ id, upload_url, headers, expires_in }`), `400` (`unsupported_type`, `file_too_large`), `401`, `429` (`too_many_uploads`, 20 per hour)
+  * Start: `201 Created` (returns `{ id, upload_url, headers, expires_in }`), `400` (`unsupported_type`, `file_too_large`), `401`, `429` (`too_many_uploads`, 20 banners per hour)
   * Confirm: `202 Accepted` (returns `UploadStatusOut`), `401`, `404` (not your upload). Only the request that moves the upload out of `pending` queues the task.
   * Status: `200 OK` with `status` = `pending` | `processing` | `ready` | `failed` | `discarded`, plus `banner_url` when ready and `error_code` / `error_message` when failed
 * **Where it lives:**
@@ -201,14 +201,14 @@ cd frontend; pnpm test -- --run
 ## Step 11: Create Post, Media Upload & Categories
 * **Endpoints:**
   * Categories: `GET /api/posts/categories`
-  * Upload post image: `POST /api/media/post-image` (`multipart/form-data` with `file`; session + CSRF)
+  * Upload post image: `POST /api/media/post-image` (`multipart/form-data` with `file`; session + CSRF). Being replaced by the R2 pipeline in Step 16.
   * Create post: `POST /api/posts/` with `{ "title", "caption", "category_slug", "clan_name", "image_url", "thumbnail_url", "blur_data_url", "is_spoiler", "include_in_gallery", "provenance", "source_url", "spoiler_threshold", "poll_options", "poll_duration" }` (optional `Idempotency-Key` header). `provenance` is one of `original` (default), `repost`, `ai_assisted`, `ai_generated`; `source_url` defaults to `""`.
 * **Status Codes:**
   * Categories: `200 OK` (returns `list[PostCategoryOut]`, including `is_gallery_eligible`: whether posts in this category may opt into the Apex Art Gallery)
   * Upload post image: `201 Created` (`{ "url": "<R2_PUBLIC_BASE_URL>/posts/<user_id>/<hex>.webp", "thumbnail_url": "<R2_PUBLIC_BASE_URL>/posts/<user_id>/<hex>_thumb.webp", "blur_data_url": "data:image/webp;base64,..." }`), `400` (`file_too_large` empty/>10 MB, `invalid_image` not a JPEG/PNG/WebP, `image_too_large` >48 MP, same limit as banners), `401`, `403` (`onboarding_required`), `429` (`too_many_uploads`, >30 images per user per hour)
   * Create post: `201 Created` (returns `PostOut` with `public_id` `uuid.uuid4`, `include_in_gallery`, `provenance`, `source_url`, `poll_options`, `created_at`; an idempotent replay returns the same fields), `400` (invalid/inactive category; an `image_url` or `thumbnail_url` that is not one of the author's own `posts/<user_id>/` uploads; or `invalid_blur_placeholder`: a `blur_data_url` that is not `""` or a `data:image/webp;base64,` URL of at most 4096 characters whose payload is valid base64 WebP), `401`, `403` (missing/invalid CSRF, or `onboarding_required`), `409` (a request with the same `Idempotency-Key` is still in progress), `422` (empty title, >2000 char caption, missing `spoiler_threshold` when `is_spoiler=true`, invalid poll options, or `include_in_gallery=true` without an image or in a category with `is_gallery_eligible=false`; `gallery_repost` "Reposts can't enter the Apex Gallery." for `include_in_gallery=true` on a `repost`; `validation_error` for an unknown `provenance`; `source_url_required` "Reposts need a link to the original." for a `repost` without `source_url`; `invalid_source_url` for a `source_url` that is longer than 500 characters, not a well-formed `http`/`https` URL, contains credentials (`user@host`), or points at our own `FRONTEND_URL` or `R2_PUBLIC_BASE_URL` host or a subdomain of either)
 * **Where it lives:**
-  * **Backend:** `backend/apps/posts/` (`models.py` defines `PostCategory`, `Post`, `PollOption`; `apex_status.py` holds the `provenance_apex_q` predicate; `admin.py` registers `PostCategory` & `Post` in Unfold; `selectors.py` caches active categories; `services.py` runs `create_post` inside `transaction.atomic()` and `create_post_once` handles `Idempotency-Key`), `backend/apps/media/` (`api.py` `upload_post_image` → `services.store_post_image` → `images.to_post_webps`)
+  * **Backend:** `backend/apps/posts/` (`models.py` defines `PostCategory`, `Post`, `PollOption`; `apex_status.py` holds the `provenance_apex_q` predicate; `admin.py` registers `PostCategory` & `Post` in Unfold; `selectors.py` caches active categories; `services.py` runs `create_post` inside `transaction.atomic()` and `create_post_once` handles `Idempotency-Key`), `backend/apps/media/` (`api.py` `upload_post_image` → `services.store_post_image` → `images.to_post_webp`)
   * **Frontend:** `frontend/src/features/create-post/api/create-post-api.ts` (`fetchPostCategories`, `uploadPostImage`, `createPost`), `frontend/src/features/create-post/containers/CreatePostContainer.tsx`
 * **How it works & Security (Interview-Grade):**
   * **Admin-Configured Categories & Valkey Cache:** `PostCategory` rows are managed in Django Admin (Unfold) with `is_active` and `order`, and served via `GET /api/posts/categories`. Results are cached in Valkey (`posts:active_categories`, 5 min TTL); saving or deleting a category in Admin immediately deletes the cache key so changes appear without waiting for expiry.
@@ -423,3 +423,32 @@ cd frontend; pnpm test -- --run
   - **Env vars** (`config/settings/base.py`): `TRUST_TL1_MIN_DAYS` (default `7`), `TRUST_TL2_MIN_DAYS` (`30`), `TRUST_TL2_MIN_ACTIVITY` (`10`), `TRUST_TL2_MAX_REJECTED_REPORTS` (`3`).
   - **Nightly task:** `recompute-trust-levels` → `apps.users.tasks.recompute_trust_levels_task`, daily `03:00 UTC` in `CELERY_BEAT_SCHEDULE`. It annotates activity in SQL, walks users in primary-key batches of 1000 (one `SELECT ... FOR UPDATE` + at most one `bulk_update` per batch, each batch in its own transaction so an admin's verification change can't be overwritten by a level computed from the old value) and writes only users whose level changed.
   - Admin: the User page shows an "Integrity" section with `trust_level` read-only and `is_verified_artist` editable (saving a change recomputes that user), plus a "Recompute trust level" action. User admin edits save only the fields the form changed, so they never restore a stale `trust_level`.
+
+---
+
+## Step 16: Upload a Post Image (R2 presigned + processing)
+* **Endpoints** (session + CSRF):
+  * Start: `POST /api/media/post-uploads` with `{ "content_type": "image/jpeg" | "image/png" | "image/webp", "size": <bytes> }`
+  * Confirm: `POST /api/media/post-uploads/{upload_id}/confirm`
+  * Status: `GET /api/media/post-uploads/{upload_id}`
+* **Status Codes:**
+  * Start and confirm: `403` (`onboarding_required`, see Step 3). Status does not require onboarding.
+  * Start: `201 Created` (returns `{ id, upload_url, headers, expires_in }`), `400` (`unsupported_type`, `file_too_large`), `401`, `429` (`too_many_uploads`)
+  * Confirm: `202 Accepted` (returns `PostUploadStatusOut`), `401`, `404` (not your upload, or a banner upload)
+  * Status: `200 OK` with `PostUploadStatusOut`, `401`, `404`:
+    ```json
+    { "id": "<uuid>", "status": "ready",
+      "image_url": "<R2_PUBLIC_BASE_URL>/posts/<user_id>/<hex>.webp",
+      "thumbnail_url": "<R2_PUBLIC_BASE_URL>/posts/<user_id>/<hex>_thumb.webp",
+      "blur_data_url": "data:image/webp;base64,...",
+      "error_code": null, "error_message": null }
+    ```
+    `status` is `pending` | `processing` | `ready` | `failed` | `discarded`. The three image values are `null` until `ready`; `error_code` and `error_message` are set when `failed`.
+* **Where it lives:** `backend/apps/media/` (`services.py` `start_post_upload` / `confirm_upload` / `process_post_upload`, `scanners/__init__.py`, `images.py` `encode_post`, `tasks.py` `process_post_upload_task`). `create_post` doesn't take an upload id yet (#48) and the frontend still uses `POST /api/media/post-image` (Step 11), which #50 removes.
+* **How it works & Security (Interview-Grade):**
+  * **The Original Goes to R2:** The browser PUTs the untouched file straight to `uploads/posts/<user_id>/<hex>` with a 5-minute presigned URL signed for that exact type and size. Scanners need the original because AI-generator metadata is lost once an image is re-encoded.
+  * **Limits:** `MEDIA_POST_MAX_BYTES` (10 MB) and `POST_UPLOADS_PER_HOUR` (30). The quota is counted under a lock on the user's row, so parallel requests can't overrun it, and separately from banners.
+  * **Scanner Hook:** `POST_UPLOAD_SCANNERS` in `apps/media/scanners/__init__.py` is a list of `(upload, data, image) -> None` callables, empty for now. The task runs each one on the original bytes before encoding. Raising `UploadRejected(code, message)` marks the upload `failed` with that code and message, and no WebP is written. Any other exception is logged and only that scanner is skipped. A retried task runs the scanners again, so what they record must be idempotent.
+  * **Processing:** Same decoder guards as banners (JPEG/PNG/WebP only, 48 MP cap, decompression bombs refused, EXIF orientation applied). Writes a WebP at most 1600 px wide (quality 85), a thumbnail at most 480 px wide (quality 80), and a 16 px inline blur placeholder. Images too tall for WebP (over 16383 px) are scaled down to fit. Transparency is kept, color profiles are handled as for banners, and EXIF and XMP are stripped. The original is then deleted.
+  * **Retries, Timeouts & Idempotency:** Same rules as banners: R2 errors are retried up to 3 times with backoff, then the upload fails with `processing_error`; confirming twice queues one task; an unreachable broker puts the upload back to `pending`; uploads stuck in `pending` for 10 minutes or `processing` for 2 minutes fail with `timed_out` on the next status check. A failed or timed-out run deletes any WebP it wrote.
+

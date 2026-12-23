@@ -1,13 +1,20 @@
 """Tests for post image uploads: presigned PUT, scanners, and Celery processing."""
 
+import logging
 from datetime import timedelta
+from io import BytesIO
 
 import pytest
+from botocore.exceptions import EndpointConnectionError
 from django.conf import settings
 from django.utils import timezone
+from PIL import Image, ImageCms
 
-from apps.media import services
+from apps.media import images, scanners, services, storage
 from apps.media.models import MediaUpload
+from apps.media.scanners import UploadRejected
+from apps.media.tasks import MAX_RETRIES, process_post_upload_task
+from apps.media.tests.images import image_bytes, png_declaring
 from apps.users.tests.factories import UserFactory
 
 URL = "/api/media/post-uploads"
@@ -149,3 +156,243 @@ def test_stuck_uploads_time_out_and_lose_their_original(
     assert (body["status"], body["error_code"]) == ("failed", "timed_out")
     assert body["error_message"]
     assert fake_r2.objects == {}
+
+
+# --- Processing and scanners ---
+
+
+@pytest.fixture
+def register(monkeypatch):
+    def register(*new):
+        monkeypatch.setattr(scanners, "POST_UPLOAD_SCANNERS", list(new))
+
+    return register
+
+
+@pytest.fixture
+def process(user_client, fake_r2, django_capture_on_commit_callbacks):
+    """Start, PUT, and confirm an image, run the task, and return (status body, upload)."""
+
+    def process(data: bytes):
+        upload_id = _start(user_client, size=len(data)).json()["id"]
+        fake_r2.objects[MediaUpload.objects.get(pk=upload_id).source_key] = data
+        with django_capture_on_commit_callbacks(execute=True):
+            assert user_client.post(f"{URL}/{upload_id}/confirm").status_code == 202
+        upload = MediaUpload.objects.get(pk=upload_id)
+        return user_client.get(f"{URL}/{upload_id}").json(), upload
+
+    return process
+
+
+@pytest.mark.django_db
+def test_full_flow_ends_ready_with_three_urls(process, fake_r2):
+    body, upload = process(image_bytes((2400, 1200), exif_make="SecretCam"))
+    base = f"posts/{upload.owner_id}/{upload.id.hex}"
+    assert body == {
+        "id": str(upload.id),
+        "status": "ready",
+        "image_url": f"https://media.test/{base}.webp",
+        "thumbnail_url": f"https://media.test/{base}_thumb.webp",
+        "blur_data_url": upload.blur_data_url,
+        "error_code": None,
+        "error_message": None,
+    }
+    assert body["blur_data_url"].startswith("data:image/webp;base64,")
+    assert (upload.width, upload.height) == (1600, 800)
+    # Only the results are left: the original is gone.
+    assert set(fake_r2.objects) == {f"{base}.webp", f"{base}_thumb.webp"}
+    assert Image.open(BytesIO(fake_r2.objects[f"{base}_thumb.webp"])).size == (480, 240)
+    for key, data in fake_r2.objects.items():
+        assert b"SecretCam" not in data
+        assert fake_r2.meta[key]["content_type"] == "image/webp"
+        assert "immutable" in fake_r2.meta[key]["cache_control"]
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize(
+    ("data", "code"),
+    [(b"not an image", "invalid_image"), (png_declaring(8000, 6001), "image_too_large")],
+)
+def test_unreadable_images_fail(process, fake_r2, data, code):
+    body, _ = process(data)
+    assert (body["status"], body["error_code"]) == ("failed", code)
+    assert body["error_message"] and body["image_url"] is None
+    assert fake_r2.objects == {}
+
+
+@pytest.mark.django_db
+def test_confirm_without_a_put_fails_as_missing(
+    user_client, fake_r2, django_capture_on_commit_callbacks
+):
+    upload_id = _start(user_client).json()["id"]
+    with django_capture_on_commit_callbacks(execute=True):
+        user_client.post(f"{URL}/{upload_id}/confirm")
+    assert user_client.get(f"{URL}/{upload_id}").json()["error_code"] == "upload_missing"
+
+
+@pytest.mark.django_db
+def test_scanners_see_the_original_bytes_and_their_own_image_copy(process, register):
+    data = image_bytes((1000, 500), exif_make="SecretCam")
+    seen = []
+
+    def shrinks_in_place(upload, original, image):
+        seen.append((upload.kind, original, image.size))
+        image.thumbnail((8, 8))
+
+    register(shrinks_in_place, shrinks_in_place)
+    body, upload = process(data)
+    assert seen == [("post", data, (1000, 500))] * 2
+    assert body["status"] == "ready"
+    assert (upload.width, upload.height) == (1000, 500)
+
+
+@pytest.mark.django_db
+def test_a_scanner_can_reject_the_upload(process, register, fake_r2):
+    def reject(upload, data, image):
+        raise UploadRejected("x", "Not allowed here.")
+
+    register(reject)
+    body, _ = process(image_bytes())
+    assert (body["status"], body["error_code"]) == ("failed", "x")
+    assert body["error_message"] == "Not allowed here."
+    assert fake_r2.objects == {}  # no WebP written, original deleted
+
+
+@pytest.mark.django_db
+def test_a_crashing_scanner_is_logged_and_skipped(process, register, caplog):
+    ran = []
+
+    def crash(upload, data, image):
+        raise ValueError("bug")
+
+    register(crash, lambda *args: ran.append(True))
+    with caplog.at_level(logging.ERROR, logger="apps.media.scanners"):
+        body, _ = process(image_bytes())
+    assert body["status"] == "ready"
+    assert ran == [True]
+    assert "skipping it" in caplog.text
+
+
+def _processing(user_client, fake_r2) -> MediaUpload:
+    upload = MediaUpload.objects.get(pk=_start(user_client).json()["id"])
+    fake_r2.objects[upload.source_key] = image_bytes()
+    MediaUpload.objects.filter(pk=upload.pk).update(status=MediaUpload.Status.PROCESSING)
+    return upload
+
+
+@pytest.mark.django_db
+def test_storage_outage_retries_then_fails_without_leftovers(user_client, fake_r2, monkeypatch):
+    class RetryScheduled(Exception):
+        pass
+
+    def retry(exc, countdown):
+        raise RetryScheduled(countdown)
+
+    def thumbnail_upload_fails(key, *args, **kwargs):
+        if key.endswith("_thumb.webp"):
+            raise EndpointConnectionError(endpoint_url="https://r2.test")
+        fake_r2.upload(key, *args, **kwargs)
+
+    monkeypatch.setattr(storage, "upload", thumbnail_upload_fails)
+    monkeypatch.setattr(process_post_upload_task, "retry", retry)
+    upload = _processing(user_client, fake_r2)
+
+    process_post_upload_task.push_request(retries=1)
+    try:
+        with pytest.raises(RetryScheduled) as scheduled:
+            process_post_upload_task.run(str(upload.pk))
+    finally:
+        process_post_upload_task.pop_request()
+    assert scheduled.value.args == (2,)
+    assert set(fake_r2.objects) == {upload.source_key}  # kept for the retry
+
+    process_post_upload_task.push_request(retries=MAX_RETRIES)
+    try:
+        process_post_upload_task.run(str(upload.pk))
+    finally:
+        process_post_upload_task.pop_request()
+    assert user_client.get(f"{URL}/{upload.pk}").json()["error_code"] == "processing_error"
+    assert fake_r2.objects == {}
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize("other_delivery_won", [True, False])
+def test_losing_the_race_deletes_only_unreferenced_files(
+    user_client, fake_r2, monkeypatch, other_delivery_won
+):
+    upload = _processing(user_client, fake_r2)
+
+    def upload_then_lose(key, *args, **kwargs):
+        fake_r2.upload(key, *args, **kwargs)
+        if not key.endswith("_thumb.webp"):
+            return
+        if other_delivery_won:
+            MediaUpload.objects.filter(pk=upload.pk).update(
+                status=MediaUpload.Status.READY, result_key=key.replace("_thumb", "")
+            )
+        else:
+            services.fail_upload(upload.pk, "timed_out")
+
+    monkeypatch.setattr(storage, "upload", upload_then_lose)
+    services.process_post_upload(upload.pk)
+    assert len(fake_r2.objects) == (2 if other_delivery_won else 0)
+
+
+@pytest.mark.django_db
+def test_a_broker_outage_puts_the_upload_back_to_pending(
+    user_client, fake_r2, monkeypatch, django_capture_on_commit_callbacks
+):
+    def broker_down(*args, **kwargs):
+        raise ConnectionError("broker unreachable")
+
+    monkeypatch.setattr(process_post_upload_task, "delay", broker_down)
+    upload_id = _start(user_client).json()["id"]
+    with django_capture_on_commit_callbacks(execute=True):
+        user_client.post(f"{URL}/{upload_id}/confirm")
+    assert MediaUpload.objects.get(pk=upload_id).status == MediaUpload.Status.PENDING
+
+
+# --- images.to_post_webp ---
+
+
+def _open(data: bytes) -> Image.Image:
+    return Image.open(BytesIO(data))
+
+
+def _png(image: Image.Image, **kwargs) -> bytes:
+    out = BytesIO()
+    image.save(out, "PNG", **kwargs)
+    return out.getvalue()
+
+
+def test_small_images_are_not_enlarged():
+    result = images.to_post_webp(image_bytes((300, 200)))
+    assert (result.width, result.height) == (300, 200)
+    assert _open(result.full).size == _open(result.thumb).size == (300, 200)
+
+
+def test_transparency_is_kept_including_palette_pngs():
+    rgba = images.to_post_webp(_png(Image.new("RGBA", (50, 50), (255, 0, 0, 0))))
+    palette = images.to_post_webp(_png(Image.new("P", (50, 50), 0), transparency=0))
+    for result in (rgba, palette):
+        assert _open(result.full).convert("RGBA").getpixel((5, 5))[3] == 0
+
+
+def test_rgb_profile_is_kept_and_exif_and_xmp_are_dropped():
+    icc = ImageCms.ImageCmsProfile(ImageCms.createProfile("sRGB")).tobytes()
+    exif = Image.Exif()
+    exif[0x010F] = "SecretCam"
+    out = BytesIO()
+    Image.new("RGB", (600, 600), "red").save(
+        out, "WEBP", icc_profile=icc, exif=exif.tobytes(), xmp=b"<x>SecretXmp</x>"
+    )
+    result = images.to_post_webp(out.getvalue())
+    for data in (result.full, result.thumb):
+        assert _open(data).info["icc_profile"] == icc
+        assert b"SecretCam" not in data and b"SecretXmp" not in data
+
+
+def test_very_tall_images_shrink_to_what_webp_can_store():
+    result = images.to_post_webp(_png(Image.new("RGB", (400, 20_000), "red")))
+    assert result.height == images.WEBP_MAX_SIDE
+    assert _open(result.full).size == (result.width, result.height)

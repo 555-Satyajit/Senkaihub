@@ -1,6 +1,8 @@
-"""Turns an uploaded image into a profile banner WebP. Pure Pillow: no storage, no database."""
+"""Turns uploaded images into banner and post WebPs. Pure Pillow: no storage, no database."""
 
+import base64
 import warnings
+from dataclasses import dataclass
 from io import BytesIO
 
 from PIL import Image, ImageCms, ImageOps, UnidentifiedImageError
@@ -96,28 +98,54 @@ POST_THUMB_WIDTH = 480
 BLUR_SIZE = 16
 
 
-def _webp(image: Image.Image, max_width: int, quality: int) -> bytes:
-    if image.width > max_width:
-        height = max(1, image.height * max_width // image.width)
-        image = image.resize((max_width, height), Image.Resampling.LANCZOS)
+# The largest side the WebP format can store.
+WEBP_MAX_SIDE = 16383
+
+
+@dataclass(frozen=True)
+class PostImages:
+    full: bytes
+    width: int
+    height: int
+    thumb: bytes
+    blur_data_url: str
+
+
+def _shrink(image: Image.Image, max_width: int) -> Image.Image:
+    """Scale down to max_width; very tall images shrink further, to a height WebP can store."""
+    scale = min(1, max_width / image.width, WEBP_MAX_SIDE / image.height)
+    if scale == 1:
+        return image
+    size = (max(1, int(image.width * scale)), max(1, int(image.height * scale)))
+    return image.resize(size, Image.Resampling.LANCZOS)
+
+
+def _webp(image: Image.Image, quality: int, icc_profile: bytes | None = None) -> bytes:
+    """Encode without EXIF (GPS, camera) or XMP; only the color profile is kept."""
     out = BytesIO()
-    image.save(out, "WEBP", quality=quality, method=4)
+    image.save(out, "WEBP", quality=quality, method=4, icc_profile=icc_profile)
     return out.getvalue()
 
 
-def to_post_webps(data: bytes) -> tuple[bytes, bytes, bytes]:
-    """Full-size (≤1600px) and thumbnail (≤480px) WebPs plus a 16px blur placeholder.
+def encode_post(image: Image.Image) -> PostImages:
+    """Full-size (<=1600px) and thumbnail (<=480px) WebPs plus an inline 16px blur placeholder.
 
-    Uses the same decoder guards as banners (format allowlist, pixel cap, bomb check).
-    EXIF (GPS, camera) is dropped because it is never passed to save().
+    Unlike banners, transparency is kept.
     """
-    image = open_image(data)
-    if image.mode not in ("RGB", "RGBA"):
-        image = image.convert("RGBA" if "A" in image.getbands() else "RGB")
+    image, icc_profile = _rgb_profile(image)
+    image = image.convert("RGBA" if image.has_transparency_data else "RGB")
+    full = _shrink(image, POST_IMAGE_WIDTH)
     blur = image.copy()
     blur.thumbnail((BLUR_SIZE, BLUR_SIZE), Image.Resampling.LANCZOS)
-    return (
-        _webp(image, POST_IMAGE_WIDTH, 85),
-        _webp(image, POST_THUMB_WIDTH, 80),
-        _webp(blur, BLUR_SIZE, 60),
+    return PostImages(
+        full=_webp(full, 85, icc_profile),
+        width=full.width,
+        height=full.height,
+        thumb=_webp(_shrink(image, POST_THUMB_WIDTH), 80, icc_profile),
+        blur_data_url=f"data:image/webp;base64,{base64.b64encode(_webp(blur, 60)).decode('ascii')}",
     )
+
+
+def to_post_webp(data: bytes) -> PostImages:
+    """Decode with the same guards as banners (formats, pixel cap, bomb check) and encode."""
+    return encode_post(open_image(data))

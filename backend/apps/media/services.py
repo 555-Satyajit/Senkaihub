@@ -1,4 +1,3 @@
-import base64
 import logging
 import uuid
 from datetime import timedelta
@@ -11,6 +10,7 @@ from django.utils import timezone
 
 from apps.media import images, selectors, storage
 from apps.media.models import MediaUpload
+from apps.media.scanners import UploadRejected, scan_post_upload
 from common.errors import RuleViolation
 
 logger = logging.getLogger(__name__)
@@ -21,7 +21,7 @@ UPLOADS_PER_HOUR = 20
 # An upload that sits in a state longer than this is treated as lost (e.g. no worker running).
 PENDING_TIMEOUT = timedelta(minutes=10)
 PROCESSING_TIMEOUT = timedelta(minutes=2)
-BANNER_CACHE_CONTROL = "public, max-age=31536000, immutable"
+IMMUTABLE_CACHE_CONTROL = "public, max-age=31536000, immutable"
 
 ERROR_MESSAGES = {
     "invalid_image": "That file isn't a JPEG, PNG, or WebP image we can read.",
@@ -187,7 +187,7 @@ def _delete_quietly(key: str) -> bool:
     return True
 
 
-def fail_upload(upload_id, code: str) -> None:
+def fail_upload(upload_id, code: str, message: str = "") -> None:
     upload = MediaUpload.objects.filter(pk=upload_id).first()
     if upload is None or upload.status not in (
         MediaUpload.Status.PENDING,
@@ -195,9 +195,16 @@ def fail_upload(upload_id, code: str) -> None:
     ):
         return
     MediaUpload.objects.filter(pk=upload_id, status=upload.status).update(
-        status=MediaUpload.Status.FAILED, error_code=code, updated_at=timezone.now()
+        status=MediaUpload.Status.FAILED,
+        error_code=code[:50],
+        error_message=message[:300],
+        updated_at=timezone.now(),
     )
     _delete_quietly(upload.source_key)
+
+
+def _upload_webp(key: str, data: bytes) -> None:
+    storage.upload(key, data, content_type="image/webp", cache_control=IMMUTABLE_CACHE_CONTROL)
 
 
 def process_banner_upload(upload_id) -> None:
@@ -220,7 +227,7 @@ def process_banner_upload(upload_id) -> None:
         return fail_upload(upload.id, exc.code)
 
     result_key = f"banners/{upload.owner_id}/{upload.id.hex}.webp"
-    storage.upload(result_key, webp, content_type="image/webp", cache_control=BANNER_CACHE_CONTROL)
+    _upload_webp(result_key, webp)
     updated = MediaUpload.objects.filter(pk=upload.id, status=MediaUpload.Status.PROCESSING).update(
         status=MediaUpload.Status.READY,
         result_key=result_key,
@@ -234,6 +241,56 @@ def process_banner_upload(upload_id) -> None:
     # key is the same for every delivery, so keep the file if a row still points at it.
     if not updated and not MediaUpload.objects.filter(result_key=result_key).exists():
         _delete_quietly(result_key)
+
+
+def process_post_upload(upload_id) -> None:
+    """Scan the original, then convert it to the post's WebPs. Safe to run more than once.
+
+    Storage errors propagate so the Celery task can retry them.
+    """
+    upload = MediaUpload.objects.filter(pk=upload_id).first()
+    if upload is None or upload.status != MediaUpload.Status.PROCESSING:
+        return
+
+    try:
+        data = storage.download(upload.source_key, max_bytes=settings.MEDIA_POST_MAX_BYTES)
+        image = images.open_image(data)
+        scan_post_upload(upload, data, image)
+        result = images.encode_post(image)
+    except storage.ObjectMissing:
+        return fail_upload(upload.id, "upload_missing")
+    except storage.ObjectTooLarge:
+        return fail_upload(upload.id, "file_too_large")
+    except images.InvalidImage as exc:
+        return fail_upload(upload.id, exc.code)
+    except UploadRejected as exc:
+        return fail_upload(upload.id, exc.code, exc.message)
+
+    result_key = f"posts/{upload.owner_id}/{upload.id.hex}.webp"
+    thumb_key = f"posts/{upload.owner_id}/{upload.id.hex}_thumb.webp"
+    updated = 0
+    try:
+        _upload_webp(result_key, result.full)
+        _upload_webp(thumb_key, result.thumb)
+        updated = MediaUpload.objects.filter(
+            pk=upload.id, status=MediaUpload.Status.PROCESSING
+        ).update(
+            status=MediaUpload.Status.READY,
+            result_key=result_key,
+            thumb_key=thumb_key,
+            blur_data_url=result.blur_data_url,
+            width=result.width,
+            height=result.height,
+            bytes=len(result.full),
+            updated_at=timezone.now(),
+        )
+    finally:
+        # Not ready: an R2 upload failed, or it timed out meanwhile. Every delivery of this task
+        # writes the same keys, so keep the files if another one already made them live.
+        if not updated and not MediaUpload.objects.filter(result_key=result_key).exists():
+            _delete_quietly(result_key)
+            _delete_quietly(thumb_key)
+    _delete_quietly(upload.source_key)
 
 
 def _discard(uploads: list[MediaUpload]) -> None:
@@ -318,17 +375,17 @@ def store_post_image(owner, data: bytes) -> dict:
         raise RuleViolation("file_too_large", "Images must be non-empty and under 10 MB.")
     _check_post_image_quota(owner)
     try:
-        full, thumb, blur = images.to_post_webps(data)
+        result = images.to_post_webp(data)
     except images.InvalidImage as exc:
         raise RuleViolation(exc.code, error_message(exc.code)) from None
 
     file_id = uuid.uuid4().hex
     full_key = f"posts/{owner.id}/{file_id}.webp"
     thumb_key = f"posts/{owner.id}/{file_id}_thumb.webp"
-    storage.upload(full_key, full, content_type="image/webp", cache_control=BANNER_CACHE_CONTROL)
-    storage.upload(thumb_key, thumb, content_type="image/webp", cache_control=BANNER_CACHE_CONTROL)
+    _upload_webp(full_key, result.full)
+    _upload_webp(thumb_key, result.thumb)
     return {
         "url": storage.public_url(full_key),
         "thumbnail_url": storage.public_url(thumb_key),
-        "blur_data_url": f"data:image/webp;base64,{base64.b64encode(blur).decode('ascii')}",
+        "blur_data_url": result.blur_data_url,
     }
