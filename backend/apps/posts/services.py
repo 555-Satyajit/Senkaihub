@@ -18,7 +18,8 @@ from ninja.errors import HttpError
 from apps.media import storage
 from apps.media.selectors import mentions_post_upload
 from apps.media.services import claim_post_upload, post_image_urls
-from apps.moderation.services import attach_upload_signals
+from apps.moderation.models import IntegritySignal
+from apps.moderation.services import attach_upload_signals, record_signal
 from apps.users.services import recompute_shards_earned
 from common.errors import RuleViolation
 from common.external_url import validate_external_url
@@ -49,6 +50,7 @@ MAX_BLUR_DATA_URL_LENGTH = 4096
 POST_IDEMPOTENCY_TTL = 24 * 60 * 60  # seconds a replayed Idempotency-Key returns the same post
 POST_IDEMPOTENCY_LOCK_TTL = 30
 MAX_APEX_REASON = 200
+AI_CONFLICT_HOLD_REASON = "ai_metadata_conflict"
 
 
 def _is_webp_data_url(value: str) -> bool:
@@ -200,6 +202,8 @@ def create_post(author, data: PostCreateIn) -> Post:
     )
     if upload is not None:
         attach_upload_signals(upload, post)
+        if upload.ai_metadata and provenance == Post.Provenance.ORIGINAL:
+            _hold_ai_conflict(post, upload)
     if cleaned_poll_options:
         PollOption.objects.bulk_create(
             [
@@ -209,6 +213,24 @@ def create_post(author, data: PostCreateIn) -> Post:
         )
 
     return post
+
+
+def _hold_ai_conflict(post: Post, upload) -> None:
+    """The post says "original" but its file carries AI tags: it waits for an admin.
+
+    It stays in the feed. If the artist is right, the admin dismisses the signal, which releases
+    the post.
+    """
+    hold_post(post, AI_CONFLICT_HOLD_REASON)
+    record_signal(
+        kind=IntegritySignal.Kind.PROVENANCE_CONFLICT,
+        severity=IntegritySignal.Severity.MEDIUM,
+        post=post,
+        upload=upload,
+        subject_user=post.author,
+        details={"declared": post.provenance, "generator": upload.ai_metadata["generator"]},
+        dedupe_key="ai_metadata",
+    )
 
 
 def create_post_once(author, data: PostCreateIn, idempotency_key: str = "") -> Post:

@@ -928,6 +928,11 @@ export interface components {
             thumbnail_url?: string | null;
             /** Blur Data Url */
             blur_data_url?: string | null;
+            /**
+             * Ai Metadata Detected
+             * @default false
+             */
+            ai_metadata_detected: boolean;
             /** Error Code */
             error_code?: string | null;
             /** Error Message */

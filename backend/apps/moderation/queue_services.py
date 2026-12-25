@@ -11,7 +11,12 @@ from django.core.serializers.json import DjangoJSONEncoder
 from django.db import models, transaction
 
 from apps.posts.models import Post
-from apps.posts.services import exclude_post, hold_post, release_post
+from apps.posts.services import (
+    AI_CONFLICT_HOLD_REASON,
+    exclude_post,
+    hold_post,
+    release_post,
+)
 from common.errors import RuleViolation
 
 from .models import IntegritySignal
@@ -89,20 +94,30 @@ def decide_post(
     return post, len(signals)
 
 
+def _ai_conflict_settled(post: Post) -> bool:
+    """Whether AI tags hold this post but no signal is open or was confirmed since the hold."""
+    if post.apex_status != Post.ApexStatus.HELD or post.apex_status_reason != (
+        AI_CONFLICT_HOLD_REASON
+    ):
+        return False
+    still_stands = models.Q(status=IntegritySignal.Status.OPEN) | models.Q(
+        status=IntegritySignal.Status.CONFIRMED, resolved_at__gte=post.apex_status_changed_at
+    )
+    return not IntegritySignal.objects.filter(still_stands, post=post).exists()
+
+
 def decide_signal(signal: IntegritySignal, *, by, confirmed: bool, note: str = "") -> None:
     """Confirm or dismiss one signal outside the queue.
 
-    Dismissing the last report that held a post releases it: with no open signals left, the post
+    Dismissing the last evidence that held a post releases it: with no open signals left, the post
     would stay held without ever showing up in the queue again.
     """
     with transaction.atomic():
         # Same lock order as decide_post and report_post: the post first, then its signals.
         post = Post.objects.select_for_update().filter(pk=signal.post_id).first()
         resolve_signal(signal, by=by, confirmed=confirmed, note=note)
-        if (
-            post is not None
-            and not confirmed
-            and signal.kind == IntegritySignal.Kind.REPORT
-            and reports_settled(post)
-        ):
+        if post is None or confirmed:
+            return
+        reports_done = signal.kind == IntegritySignal.Kind.REPORT and reports_settled(post)
+        if reports_done or _ai_conflict_settled(post):
             release_post(post)

@@ -13,6 +13,7 @@ from PIL import Image
 from apps.media import scanners
 from apps.media.models import MediaUpload
 from apps.media.scanners import nsfw
+from apps.media.scanners.ai_metadata import scan_ai_metadata
 from apps.media.tasks import MAX_RETRIES, process_post_upload_task
 from apps.media.tests.images import image_bytes
 from apps.moderation.models import IntegritySignal
@@ -241,11 +242,11 @@ def test_the_setting_decides_whether_the_scanner_is_registered(monkeypatch, sett
     config = apps.get_app_config("media")
     config.ready()
     config.ready()
-    assert registered == ([nsfw.scan_nsfw] if enabled else [])
+    assert registered == [*([nsfw.scan_nsfw] if enabled else []), scan_ai_metadata]
 
 
-def test_tests_never_scan_by_default():
-    assert scanners.POST_UPLOAD_SCANNERS == []
+def test_tests_never_call_openai_by_default():
+    assert [scan_ai_metadata] == scanners.POST_UPLOAD_SCANNERS
 
 
 def test_the_client_has_a_timeout():

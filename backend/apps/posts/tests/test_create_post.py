@@ -14,6 +14,7 @@ from django.utils import timezone
 from apps.media.models import MediaUpload
 from apps.media.tests.images import image_bytes
 from apps.moderation.models import IntegritySignal
+from apps.moderation.queue_services import decide_signal
 from apps.moderation.services import record_signal
 from apps.posts.apex_keys import APEX_GALLERY_CACHE_VER_KEY
 from apps.posts.models import HallOfFameEntry, Post, PostCategory
@@ -707,3 +708,73 @@ def test_backfill_claims_uploads_that_posts_and_snapshots_already_use(category):
     claimed = MediaUpload.objects.filter(claimed_at__isnull=False)
     assert set(claimed) == {by_url, by_thumb, by_snapshot}
     assert set(MediaUpload.objects.filter(claimed_at__isnull=True)) == {unused, banner}
+
+
+# --- AI metadata on the upload ---
+
+AI_METADATA = {"generator": "ComfyUI", "evidence": ["png:prompt"], "assisted": False}
+
+
+def _ai_upload(owner) -> MediaUpload:
+    upload = _upload(owner, ai_metadata=AI_METADATA)
+    record_signal(
+        kind="ai_metadata",
+        severity="medium",
+        upload=upload,
+        subject_user=owner,
+        details=AI_METADATA,
+        dedupe_key="ai_metadata",
+    )
+    return upload
+
+
+@pytest.mark.django_db
+def test_an_original_with_ai_tags_is_posted_but_held(authed_client, category, media):
+    client, user = authed_client
+    res = _create(client, category, image_upload_id=str(_ai_upload(user).id))
+    assert res.status_code == 201
+    post = Post.objects.get(public_id=res.json()["public_id"])
+    assert (post.apex_status, post.apex_status_reason) == ("held", "ai_metadata_conflict")
+    signals = {signal.kind: signal for signal in post.integrity_signals.all()}
+    assert set(signals) == {"ai_metadata", "provenance_conflict"}
+    conflict = signals["provenance_conflict"]
+    assert (conflict.severity, conflict.subject_user) == ("medium", user)
+    assert conflict.details == {"declared": "original", "generator": "ComfyUI"}
+    # Still in the feed, like any held post.
+    feed = client.get("/api/posts/").json()["items"]
+    assert [item["public_id"] for item in feed] == [str(post.public_id)]
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize("provenance", ["ai_generated", "ai_assisted", "repost"])
+def test_declared_ai_work_and_reposts_are_not_held(authed_client, category, media, provenance):
+    client, user = authed_client
+    source = {"source_url": "https://example.com/art"} if provenance == "repost" else {}
+    res = _create(
+        client,
+        category,
+        image_upload_id=str(_ai_upload(user).id),
+        provenance=provenance,
+        **source,
+    )
+    assert res.status_code == 201
+    post = Post.objects.get(public_id=res.json()["public_id"])
+    assert post.apex_status == "eligible"
+    assert [signal.kind for signal in post.integrity_signals.all()] == ["ai_metadata"]
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize("confirm_first", [False, True])
+def test_dismissing_the_last_ai_signal_releases_the_post(
+    authed_client, category, media, confirm_first
+):
+    client, user = authed_client
+    res = _create(client, category, image_upload_id=str(_ai_upload(user).id))
+    post = Post.objects.get(public_id=res.json()["public_id"])
+    first, second = post.integrity_signals.order_by("pk")
+    decide_signal(first, by=user, confirmed=confirm_first)
+    post.refresh_from_db()
+    assert post.apex_status == "held"
+    decide_signal(second, by=user, confirmed=False)
+    post.refresh_from_db()
+    assert post.apex_status == ("held" if confirm_first else "eligible")
