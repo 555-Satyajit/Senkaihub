@@ -17,6 +17,8 @@ const profile: Profile = {
   followers_count: 2500,
   following_count: 3,
   is_following: false,
+  is_verified_artist: false,
+  artist_links: [],
   date_joined: "2026-12-01T00:00:00Z",
 };
 
@@ -35,6 +37,11 @@ describe("toProfileView", () => {
     });
     expect(view.posts).toEqual([]);
     expect(view.achievements).toEqual([]);
+  });
+
+  it("marks only verified artists as verified", () => {
+    expect(toProfileView(profile).isVerifiedArtist).toBe(false);
+    expect(toProfileView({ ...profile, is_verified_artist: true }).isVerifiedArtist).toBe(true);
   });
 
   it("falls back to the username when there is no display name", () => {

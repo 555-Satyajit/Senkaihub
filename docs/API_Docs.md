@@ -121,14 +121,14 @@ cd frontend; pnpm test -- --run
 ## Step 7: Get Public / Private Profile (with Valkey Cache)
 * **Endpoint:** `GET /api/users/{username}/profile`
 * **Status Codes:**
-  * `200 OK` (returns `ProfileOut`: `username`, `display_name`, `bio`, `avatar_url`, `banner_url`, `is_private`, `shards_earned`, `followers_count`, `following_count`, `is_following`, `apex_champion` (`{ count, best_rank, latest_period_type, latest_period_key } | null`), `date_joined`)
+  * `200 OK` (returns `ProfileOut`: `username`, `display_name`, `bio`, `avatar_url`, `banner_url`, `is_private`, `shards_earned`, `followers_count`, `following_count`, `is_following`, `apex_champion` (`{ count, best_rank, latest_period_type, latest_period_key } | null`), `is_verified_artist`, `artist_links` (verified links only: `[{ platform, handle, profile_url }]`, see Step 18), `date_joined`)
   * `403 Forbidden` (profile has `is_private=True` and viewer is not the owner)
   * `404 Not Found` (username does not exist)
 * **Where it lives:**
   * **Backend:** `backend/apps/users/api.py` (`get_profile`, `auth=None`), `backend/apps/users/schemas.py` (`ProfileOut`), `backend/apps/users/models.py` (`User`, `Follow`)
   * **Frontend:** `frontend/src/app/profile/[username]/page.tsx`, `frontend/src/features/profile/api/profile-api.ts` (`fetchProfile`), `frontend/src/features/profile/hooks/use-profile.ts` (`useProfile`), `frontend/src/features/profile/containers/ProfileContainer.tsx`, `frontend/src/features/profile/components/ProfileHeaderCard.tsx` (shows `ApexChampionBadge` at `size="md"` next to the display name when `apexChampion` is non-null, linking to `/apex?tab=hall-of-fame&period=...&key=...`)
 * **How it works & Security (Interview-Grade):**
-  * **Cache-Aside with Valkey (`TTL = 300s`):** `get_profile` checks `cache.get("profile:{username}")` first (guarded so a Valkey outage degrades cleanly to PostgreSQL). On cache miss, it queries PostgreSQL—including one batched `champion_summaries_for_users` query for `apex_champion`—and stores the profile in Valkey with a 5-minute TTL (required because Valkey runs `volatile-lru`). `invalidate_hof_cache` clears `profile:{username}` when a user wins a Hall of Fame slot.
+  * **Cache-Aside with Valkey (`TTL = 300s`):** `get_profile` checks `cache.get("profile:{username}")` first (guarded so a Valkey outage degrades cleanly to PostgreSQL). On cache miss, it queries PostgreSQL—including one batched `champion_summaries_for_users` query for `apex_champion`—and stores the profile in Valkey with a 5-minute TTL (required because Valkey runs `volatile-lru`). `invalidate_hof_cache` clears `profile:{username}` when a user wins a Hall of Fame slot, and the artist link services and the User admin clear it when verification changes. Cached profiles that lack a newer field (`PROFILE_CACHE_ADDED_KEYS`) are ignored and rebuilt. Shard recounts and verification changes also set a new `profile:{username}:ver` (TTL 600 s). A cached profile is only used under the version it was read with, so a reader that started before the change can't bring old data back.
   * **Why `email` is never in `ProfileOut`:** Public profile endpoints must never leak private PII like `email`. Only `/api/users/me` (`MeOut`) returns `email` to the authenticated owner.
   * **Privacy Gate (`403`):** Even when cached, `get_profile` checks `profile["is_private"]` against `request.user.id` so private profiles are blocked for everyone except the owner.
   * **Maintained `shards_earned`:** `User.shards_earned` stores the authoritative count of Soul Shards earned across the user's posts (`Post.apex_shards_count`, so only shards that count for The Apex: from other users at trust level 1 or higher, see Step 12) and non-deleted comments (`CommentSoulShard` where `user != comment.author`, at any trust level). Self-shards are excluded. It can therefore be lower than the likes shown on the user's posts. It is kept up to date by the shard flush tasks (`flush_soul_shards_task`, `flush_comment_soul_shards_task`), the synchronous fallback paths when Valkey is unavailable, and post/comment delete flows, invalidating `profile:{username}` on commit.
@@ -414,7 +414,7 @@ cd frontend; pnpm test -- --run
 
 
 ## Step 15: Integrity — Signals & Trust Levels
-- **Overview:** Foundation for content integrity (#37). Detectors only record evidence as `IntegritySignal` rows; admins confirm or dismiss them. Every account has a `trust_level` (0–3) that later rules check as `trust_level >= N`. Neither is exposed in any API response.
+- **Overview:** Foundation for content integrity (#37). Detectors only record evidence as `IntegritySignal` rows; admins confirm or dismiss them. Every account has a `trust_level` (0–3) that later rules check as `trust_level >= N`. Neither is exposed in any API response; `is_verified_artist` is public on profiles (Step 7).
 - **Integrity Signals (`backend/apps/moderation/`):**
   - `IntegritySignal`: `kind` (`duplicate_image`, `ai_metadata`, `provenance_conflict`, `nsfw`, `report`, `reverse_image_match`, `shard_anomaly`), `severity` (`low`/`medium`/`high`), `status` (`open`/`confirmed`/`dismissed`), optional `post`, `upload` and `subject_user` (all `SET_NULL`, so deleting a post keeps its evidence), `details` JSON, `dedupe_key`, `created_by` (null = system), `resolved_by`/`resolved_at`/`resolution_note`.
   - `services.record_signal(...)`: with a `dedupe_key` it is idempotent per `(kind, post, dedupe_key)` and per `(kind, upload, dedupe_key)` (partial unique constraints; a racing insert is caught and merged) and merges `details` into the existing row. When both a post and an upload are given, an existing post row wins; otherwise an upload-only row is reused and gets the post attached.
@@ -425,10 +425,10 @@ cd frontend; pnpm test -- --run
   - Admin integrity queue: `/admin/moderation/queue/` ("Moderation → Integrity queue"; `queue_admin.py`, `selectors.review_queue`, `queue_services.decide_post`). Lists posts with open signals, highest severity first, then the oldest signal, 25 per page, with filters on kind, severity and `apex_status`. Staff with `moderation.view_integritysignal` can look; decisions need `moderation.change_integritysignal`. Each decision runs in one transaction with an optional note: **Dismiss** resolves every open signal as dismissed and calls `release_post`; **Confirm** resolves them as confirmed and calls `exclude_post`; **Hold** calls `hold_post` and leaves them open. If evidence arrived or changed after the page loaded (the form carries an `evidence_token` per signal, covering its kind, severity and details), the decision is refused and the admin is asked to review the post again. A second report for the same reason counts as changed evidence. Report signals link to their reports for staff with `moderation.view_report`.
 - **Trust Levels (`backend/apps/users/trust.py`):**
   - `compute_trust_level(...)` is pure. TL0: not onboarded, onboarded fewer than `TRUST_TL1_MIN_DAYS` ago, or no activity (activity = posts + non-deleted comments). TL1 otherwise. TL2: onboarded at least `TRUST_TL2_MIN_DAYS` ago, activity ≥ `TRUST_TL2_MIN_ACTIVITY`, and `reports_rejected <= max(TRUST_TL2_MAX_REJECTED_REPORTS, reports_upheld)`. TL3: `is_verified_artist` and at least TL1. Active strikes are subtracted (floor 0).
-  - User fields: `trust_level`, `trust_level_updated_at` (when it last changed), `is_verified_artist`, `reports_upheld`, `reports_rejected` (written when a report's signal is resolved, see Step 17).
+  - User fields: `trust_level`, `trust_level_updated_at` (when it last changed), `is_verified_artist` (set by approving an artist link, Step 18), `reports_upheld`, `reports_rejected` (written when a report's signal is resolved, see Step 17).
   - **Env vars** (`config/settings/base.py`): `TRUST_TL1_MIN_DAYS` (default `7`), `TRUST_TL2_MIN_DAYS` (`30`), `TRUST_TL2_MIN_ACTIVITY` (`10`), `TRUST_TL2_MAX_REJECTED_REPORTS` (`3`).
   - **Nightly task:** `recompute-trust-levels` → `apps.users.tasks.recompute_trust_levels_task`, daily `03:00 UTC` in `CELERY_BEAT_SCHEDULE`. It annotates activity in SQL, walks users in primary-key batches of 1000 (one `SELECT ... FOR UPDATE` + at most one `bulk_update` per batch, each batch in its own transaction so an admin's verification change can't be overwritten by a level computed from the old value) and writes only users whose level changed.
-  - Admin: the User page shows an "Integrity" section with `trust_level` read-only and `is_verified_artist` editable (saving a change recomputes that user), plus a "Recompute trust level" action. User admin edits save only the fields the form changed, so they never restore a stale `trust_level`.
+  - Admin: the User page shows an "Integrity" section with `trust_level` read-only and `is_verified_artist` editable (saving a change recomputes that user and clears their cached profile), plus a "Recompute trust level" action. User admin edits save only the fields the form changed, so they never restore a stale `trust_level`.
 
 ---
 
@@ -478,3 +478,43 @@ cd frontend; pnpm test -- --run
   * **Concurrency:** `report_post` locks the post row, as `decide_post` does, so simultaneous reports can't miss each other's weight or land on a signal while it is being decided. Decisions then lock all affected reporters in id order, like the nightly trust job.
   * **Rate Limit:** 20 accepted reports per user per 24 hours (`REPORTS_PER_DAY`), counted in Valkey under `moderation:reports:<user_id>` (24 h TTL). If Valkey is unavailable, the user's `Report` rows from the last 24 hours are counted instead.
   * **Admin:** "Moderation → Reports" lists reports read-only with their links and notes. Staff who may delete posts or users can delete the reports that go with them, without `moderation.delete_report`.
+
+---
+
+## Step 18: Artist Links (Verified Artists)
+* **What it is:** Users link their art profiles elsewhere and prove they own them with a code in that profile's bio. An admin checks the code and approves the link (#63). SenkaiHub never fetches the linked page.
+* **Endpoints** (session + CSRF, onboarded users only):
+  * List: `GET /api/users/me/artist-links`
+  * Add: `POST /api/users/me/artist-links` with `{ "profile_url": "https://x.com/yourname" }`
+  * Delete: `DELETE /api/users/me/artist-links/{link_id}`
+* **Status Codes:** every endpoint can return `401`, or `403` (`onboarding_required`, see Step 3).
+  * List: `200 OK` with an array of `ArtistLinkOut`, oldest first:
+    ```json
+    { "id": 7, "platform": "x", "handle": "yourname", "profile_url": "https://x.com/yourname",
+      "verification_code": "senkai-k7m2p9qx", "status": "pending", "created_at": "2026-12-25T07:00:00Z" }
+    ```
+  * Add: `201 Created` with the new `ArtistLinkOut`, `400` (`invalid_profile_url`), `409` (`already_linked`, `too_many_links`, `handle_already_verified`)
+  * Delete: `204 No Content`, `404` (missing, or another user's link)
+* **Rules (`backend/apps/users/artist_link_services.py`):**
+  * **Limit:** At most 5 links per user, rejected ones included. The count runs under a lock on the user's row, so parallel requests can't overrun it.
+  * **Retry:** A rejected profile can be added again and gets a new code. A pending or verified one can't (`already_linked`).
+  * **Losing verification:** Deleting the last verified link clears `User.is_verified_artist`, recomputes the trust level (Step 15) and drops the cached profile, all in one transaction.
+  * **Admin review:** Unfold "Users & Media → Artist links" opens the pending list. The admin opens the profile link, looks for the code in the bio, and runs an action:
+    * **Approve** (`approve_link`) works on pending links. It records who approved it and when, sets `User.is_verified_artist`, and recomputes the trust level straight away: TL3 if the user already meets the TL1 rules. If the handle is already verified for someone else, the approval is refused (`handle_already_verified`).
+    * **Reject** (`reject_link`) works on pending links, and on verified ones to take an approval back.
+    * Deleting a link in the admin follows the same rules as a user deleting it. Links can't be added or edited there.
+  * **Private data:** Codes and unverified links are only returned by these endpoints, to their owner. `GET /api/users/{username}/profile` (Step 7) shows `is_verified_artist` and the `platform`, `handle` and `profile_url` of verified links. Private profiles stay hidden (`403`).
+* **Frontend (`frontend/src/features/profile/`):** "Art profiles" is the second tab of the Edit Profile dialog: `api/artist-links-api.ts`, `model/artist-links.ts`, `hooks/use-artist-links.ts`, `containers/ArtProfilesContainer.tsx`, `components/ArtProfilesSection.tsx`. It adds and removes links, shows the code with a copy button while a link is pending, and shows each link's status. `ProfileHeaderCard` shows `VerifiedArtistBadge` only when `is_verified_artist` is true.
+* **Model (`users.ArtistLink`):** `user`, `platform` (`pixiv` | `x` | `bluesky` | `other`), `profile_url`, `handle`, `verification_code`, `status` (`pending` | `verified` | `rejected`), `verified_by`, `verified_at`, `created_at`. A partial unique constraint on `(platform, handle)` where `status = verified` means one handle can only be verified for one user.
+* **URL Parsing (`backend/apps/users/artist_links.py`):**
+  * Only plain `http(s)` URLs: no credentials, port, IP address, `localhost`, or non-ASCII characters. The exact host picks the platform, so `x.com.evil.example` is `other`, not X.
+
+  | Platform | Accepted | Stored `handle` |
+  |---|---|---|
+  | `x` | `x.com/<handle>` and `twitter.com/<handle>`, also with `www.` or `mobile.` | lowercase handle |
+  | `pixiv` | `pixiv.net/users/<id>`, also with `www.` or a language prefix (`/en/`) | the number, without leading zeros |
+  | `bluesky` | `bsky.app/profile/<handle>` | lowercase handle |
+  | `other` | any other site | host without `www.` plus the path, case kept |
+
+  * `profile_url` is rebuilt from the parsed parts, so different spellings of one account are stored the same way.
+  * Other URLs on X, Pixiv and Bluesky domains are refused instead of stored as `other`, including Bluesky `did:` links. Otherwise one account could be verified twice under two handles. `other` URLs can't have a query string or fragment.

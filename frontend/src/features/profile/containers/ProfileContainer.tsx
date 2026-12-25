@@ -12,6 +12,7 @@ import { ProfileShowcaseTabs } from "../components/ProfileShowcaseTabs";
 import { EditProfileDialog } from "../components/EditProfileDialog";
 import { ProfilePageSkeleton } from "../components/ProfilePageSkeleton";
 import { ProfileStatusMessage } from "../components/ProfileStatusMessage";
+import { ArtProfilesContainer } from "./ArtProfilesContainer";
 import { useProfile, useUpdateProfile, useFollowUser, useUnfollowUser } from "../hooks/use-profile";
 import { useUserPosts } from "../hooks/use-user-posts";
 import {
@@ -150,6 +151,7 @@ export function ProfileContainer({ username }: ProfileContainerProps) {
           defaults={editDefaults}
           username={apiProfile.username}
           onSave={handleSaveProfile}
+          artProfiles={<ArtProfilesContainer username={apiProfile.username} />}
           bannerUpload={{ state: bannerUpload.state, onUpload: bannerUpload.upload }}
         />
       )}

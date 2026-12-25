@@ -26,6 +26,14 @@ class UsernameAvailabilityOut(Schema):
     reason: Literal["invalid", "not_allowed", "taken"] | None = None
 
 
+class PublicArtistLinkOut(Schema):
+    """A verified link as everyone sees it: never the code or the review status."""
+
+    platform: Literal["pixiv", "x", "bluesky", "other"]
+    handle: str
+    profile_url: str
+
+
 class ProfileOut(Schema):
     username: str
     display_name: str
@@ -38,6 +46,8 @@ class ProfileOut(Schema):
     following_count: int = 0
     is_following: bool = False
     apex_champion: ApexChampionOut | None = None
+    is_verified_artist: bool
+    artist_links: list[PublicArtistLinkOut]
     date_joined: datetime
 
 
@@ -49,3 +59,19 @@ class ProfileUpdateIn(Schema):
     avatar_url: str = Field(None, max_length=255)
     banner_url: str = Field(None, max_length=500)
     is_private: bool = None
+
+
+class ArtistLinkIn(Schema):
+    profile_url: str
+
+
+class ArtistLinkOut(Schema):
+    """A link as its owner sees it, verification code included. Never return it to anyone else."""
+
+    id: int
+    platform: Literal["pixiv", "x", "bluesky", "other"]
+    handle: str
+    profile_url: str
+    verification_code: str
+    status: Literal["pending", "verified", "rejected"]
+    created_at: datetime

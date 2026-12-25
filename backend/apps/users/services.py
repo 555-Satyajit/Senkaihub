@@ -1,5 +1,6 @@
 import logging
 import re
+import uuid
 
 from django.core.cache import cache
 from django.db import IntegrityError, transaction
@@ -169,8 +170,21 @@ def unfollow(follower: User, username: str) -> None:
     Follow.objects.filter(follower=follower, following=target).delete()
 
 
+def invalidate_profile_on_commit(username: str) -> None:
+    """Drop the cached public profile once the current transaction commits."""
+    cache_key = selectors.profile_cache_key(username)
+    transaction.on_commit(lambda: _invalidate_profile_cache(cache_key))
+
+
 def _invalidate_profile_cache(cache_key: str) -> None:
     try:
+        # The new version comes first: a reader that loaded the user before this write can then
+        # no longer store what it read as current.
+        cache.set(
+            selectors.profile_version_key(cache_key),
+            uuid.uuid4().hex,
+            timeout=2 * selectors.PROFILE_CACHE_TTL,  # outlives anything cached before it
+        )
         cache.delete(cache_key)
     except Exception:
         logger.exception("Failed to invalidate profile cache key %s", cache_key)
@@ -207,8 +221,7 @@ def recompute_shards_earned(user_id: int) -> int:
         )
         value = post_total + comment_total
         User.objects.filter(pk=user_id).update(shards_earned=value)
-        cache_key = selectors.profile_cache_key(username)
-        transaction.on_commit(lambda: _invalidate_profile_cache(cache_key))
+        invalidate_profile_on_commit(username)
     return value
 
 
@@ -233,7 +246,8 @@ def recompute_trust_levels(users=None, *, now=None, batch_size: int = TRUST_BATC
     Activity is annotated in SQL and rows are walked in primary-key batches, so each batch costs
     one SELECT plus at most one bulk UPDATE, and only users whose level changed are written.
     Each batch locks its rows while it reads and writes, so an admin's verification change can't
-    be overwritten by a level computed from the old value.
+    be overwritten by a level computed from the old value. The lock is `no_key`, as in
+    artist_link_services, which calls this while holding the user's row.
     """
     from apps.posts.models import Post, PostComment
 
