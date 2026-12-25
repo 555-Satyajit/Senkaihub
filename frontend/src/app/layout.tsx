@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import "./globals.css";
 import { QueryProvider } from "@/providers/query-provider";
+import { Toaster } from "@/components/ui/toast";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { OnboardingGuard } from "@/features/auth";
 
@@ -28,7 +29,7 @@ export default function RootLayout({
         <QueryProvider>
           <OnboardingGuard />
           <TooltipProvider delay={200}>
-            {children}
+            <Toaster>{children}</Toaster>
           </TooltipProvider>
         </QueryProvider>
       </body>

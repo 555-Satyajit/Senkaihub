@@ -24,6 +24,7 @@ import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import { FeedRightSidebar } from "@/features/feed/components/FeedRightSidebar";
 import { CommentThreadContainer } from "@/features/comments";
 import { ApexChampionBadge, ApexGalleryBadge } from "@/features/hall-of-fame";
+import { PostMoreMenuContainer } from "./PostMoreMenuContainer";
 import { SoulShardIcon } from "@/components/icons/soul-shard-icon";
 
 interface PostDetailContainerProps {
@@ -115,6 +116,7 @@ export function PostDetailContainer({ post }: PostDetailContainerProps) {
           >
             <Bookmark className={`w-4 h-4 ${isBookmarked ? "fill-primary" : ""}`} />
           </Button>
+          <PostMoreMenuContainer postId={post.id} authorUsername={post.author.username} />
         </div>
       </div>
 

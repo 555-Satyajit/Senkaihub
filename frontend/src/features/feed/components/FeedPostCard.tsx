@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useRef, useState } from "react";
 import Image from "next/image";
 import Link from "next/link";
 import {
@@ -41,6 +41,7 @@ import { usePostView } from "../hooks/usePostView";
 import { usePostActions } from "../hooks/usePostActions";
 import { useCurrentUser } from "@/features/auth";
 import { ApexChampionBadge, ApexGalleryBadge } from "@/features/hall-of-fame";
+import { ReportPostDialogContainer, canReportPost } from "@/features/report";
 
 interface FeedPostCardProps {
   post: PostItem;
@@ -92,6 +93,9 @@ export function FeedPostCard({
     removePost,
   } = usePostActions(post, { onUpdated: onPostUpdated, onRemoved: onPostRemoved });
   const isOwner = !readOnly && Boolean(user?.username && user.username === post.author.username);
+  const canReport = !readOnly && canReportPost(user?.username, post.author.username);
+  const menuTriggerRef = useRef<HTMLButtonElement>(null);
+  const [isReportOpen, setIsReportOpen] = useState(false);
   const [isEditOpen, setIsEditOpen] = useState(false);
   const [editTitle, setEditTitle] = useState(post.title || "");
   const [editCaption, setEditCaption] = useState(post.caption || "");
@@ -210,6 +214,7 @@ export function FeedPostCard({
           {/* More Actions Dropdown */}
           <DropdownMenu>
             <DropdownMenuTrigger
+              ref={menuTriggerRef}
               aria-label="More options for this post"
               className="w-7 h-7 md:w-8 md:h-8 rounded-lg text-muted-foreground hover:text-foreground hover:bg-secondary/60 flex items-center justify-center cursor-pointer transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
             >
@@ -258,10 +263,16 @@ export function FeedPostCard({
                 <VolumeX className="w-4 h-4 mr-2 text-muted-foreground" />
                 <span>Mute {post.author.clan}</span>
               </DropdownMenuItem>
-              <DropdownMenuItem disabled variant="destructive" className="cursor-not-allowed opacity-60">
-                <Flag className="w-4 h-4 mr-2" />
-                <span>Report post</span>
-              </DropdownMenuItem>
+              {canReport && (
+                <DropdownMenuItem
+                  variant="destructive"
+                  onClick={() => setIsReportOpen(true)}
+                  className="cursor-pointer"
+                >
+                  <Flag className="w-4 h-4 mr-2" />
+                  <span>Report post</span>
+                </DropdownMenuItem>
+              )}
             </DropdownMenuContent>
           </DropdownMenu>
         </div>
@@ -584,6 +595,14 @@ export function FeedPostCard({
             </div>
           </DialogContent>
         </Dialog>
+      )}
+      {canReport && (
+        <ReportPostDialogContainer
+          postId={post.id}
+          open={isReportOpen}
+          onOpenChange={setIsReportOpen}
+          returnFocusRef={menuTriggerRef}
+        />
       )}
       {isOwner && (
         <Dialog open={isEditOpen} onOpenChange={setIsEditOpen}>
