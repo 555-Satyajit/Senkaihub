@@ -2,13 +2,10 @@
 
 from django.contrib.auth import get_user_model
 from django.db.models import F
-from django.dispatch import receiver
 
 from .models import IntegritySignal, Report
-from .signals import integrity_signal_resolved
 
 
-@receiver(integrity_signal_resolved, dispatch_uid="moderation.credit_reporters")
 def credit_reporters(sender, integrity_signal: IntegritySignal, **kwargs) -> None:
     """Teach the trust system who reports accurately.
 

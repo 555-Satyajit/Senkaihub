@@ -1,4 +1,5 @@
 from .base import *  # noqa: F403
+from .base import env
 
 DEBUG = False
 
@@ -31,4 +32,4 @@ STORAGES = {
 }
 
 # 18+ images are banned, so uploads are always scanned. Needs OPENAI_API_KEY.
-MEDIA_NSFW_SCAN_ENABLED = env.bool("MEDIA_NSFW_SCAN_ENABLED", default=True)  # noqa: F405
+MEDIA_NSFW_SCAN_ENABLED = env.bool("MEDIA_NSFW_SCAN_ENABLED", default=True)
