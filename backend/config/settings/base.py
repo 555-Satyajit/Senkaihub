@@ -220,6 +220,11 @@ CELERY_BEAT_SCHEDULE = {
         "task": "apps.posts.tasks.publish_provisional_hof_task",
         "schedule": crontab(minute=35),
     },
+    # Integrity checks of finalists that replaced a revoked entry since the last run.
+    "apex-hof-finalist-checks": {
+        "task": "apps.moderation.tasks.check_hof_finalists_task",
+        "schedule": crontab(minute=50),
+    },
     # The Apex: Art Gallery sorted-set rebuilds (Valkey cache).
     "apex-gallery-trending": {
         "task": "apps.posts.tasks.refresh_apex_gallery_scores_task",
@@ -284,6 +289,16 @@ TRUST_TL2_MAX_REJECTED_REPORTS = env.int("TRUST_TL2_MAX_REJECTED_REPORTS", defau
 TRUST_REPORT_WEIGHTS = {0: 0, 1: 0.5, 2: 1, 3: 1}
 INTEGRITY_REPORT_HOLD_WEIGHT = env.float("INTEGRITY_REPORT_HOLD_WEIGHT", default=2.0)
 REPORTS_PER_DAY = 20
+
+# Shard anomalies on Hall of Fame finalists (apps.moderation.shard_anomalies).
+ANOMALY_SPIKE_MIN_SHARDS = env.int("ANOMALY_SPIKE_MIN_SHARDS", default=10)
+ANOMALY_SPIKE_SHARE = env.float("ANOMALY_SPIKE_SHARE", default=0.5)
+ANOMALY_IP_CLUSTER_MIN = env.int("ANOMALY_IP_CLUSTER_MIN", default=3)
+ANOMALY_YOUNG_SHARE = env.float("ANOMALY_YOUNG_SHARE", default=0.5)
+ANOMALY_YOUNG_ACCOUNT_DAYS = env.int("ANOMALY_YOUNG_ACCOUNT_DAYS", default=30)
+ANOMALY_RING_MIN = env.int("ANOMALY_RING_MIN", default=3)
+ANOMALY_RING_SHARE = env.float("ANOMALY_RING_SHARE", default=0.5)
+ANOMALY_RING_DAYS = env.int("ANOMALY_RING_DAYS", default=30)
 
 # Strikes (apps.moderation.strike_services). Theft and undisclosed AI also ban from The Apex.
 STRIKE_DURATION_DAYS = env.int("STRIKE_DURATION_DAYS", default=90)

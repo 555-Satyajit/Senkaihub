@@ -22,7 +22,11 @@ from common.errors import RuleViolation
 from .models import IntegritySignal, Report, Strike
 from .report_services import reports_settled
 from .services import lock_reporters, resolve_signal, update_resolution_note
+from .shard_anomalies import ANOMALY_HOLD_REASON
 from .strike_services import issue_strike
+
+# Holds that end when an admin dismisses the last open signal. Reports have their own rule.
+DETECTOR_HOLD_REASONS = frozenset({AI_CONFLICT_HOLD_REASON, ANOMALY_HOLD_REASON})
 
 
 class QueueAction(models.TextChoices):
@@ -143,10 +147,11 @@ def decide_post(
     return post, len(signals)
 
 
-def _ai_conflict_settled(post: Post) -> bool:
-    """Whether AI tags hold this post but no signal is open or was confirmed since the hold."""
-    if post.apex_status != Post.ApexStatus.HELD or post.apex_status_reason != (
-        AI_CONFLICT_HOLD_REASON
+def _detector_hold_settled(post: Post) -> bool:
+    """Whether a detector holds this post but no signal is open or was confirmed since the hold."""
+    if (
+        post.apex_status != Post.ApexStatus.HELD
+        or post.apex_status_reason not in DETECTOR_HOLD_REASONS
     ):
         return False
     still_stands = models.Q(status=IntegritySignal.Status.OPEN) | models.Q(
@@ -168,5 +173,5 @@ def decide_signal(signal: IntegritySignal, *, by, confirmed: bool, note: str = "
         if post is None or confirmed:
             return
         reports_done = signal.kind == IntegritySignal.Kind.REPORT and reports_settled(post)
-        if reports_done or _ai_conflict_settled(post):
+        if reports_done or _detector_hold_settled(post):
             release_post(post)
