@@ -4,7 +4,15 @@ export type PostUploadState =
   | { phase: "idle" }
   | { phase: "uploading"; progress: number }
   | { phase: "processing" }
-  | { phase: "ready"; uploadId: string; imageUrl: string; thumbnailUrl: string; blurDataUrl: string }
+  | {
+      phase: "ready";
+      uploadId: string;
+      imageUrl: string;
+      thumbnailUrl: string;
+      blurDataUrl: string;
+      /** The file carries an AI generator's tags. */
+      aiMetadataDetected: boolean;
+    }
   /** `canRetry`: the same file may work on another try. */
   | { phase: "failed"; message: string; canRetry: boolean };
 
@@ -34,6 +42,7 @@ export function stateFromPostStatus(
       imageUrl: status.image_url,
       thumbnailUrl: status.thumbnail_url ?? "",
       blurDataUrl: status.blur_data_url ?? "",
+      aiMetadataDetected: status.ai_metadata_detected,
     };
   }
   if (status?.status === "failed" || status?.status === "discarded") {

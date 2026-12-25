@@ -19,17 +19,21 @@ export function submissionFor(
   return previous && previous.uploadId === uploadId ? previous : { key: newKey(), uploadId };
 }
 
-interface PostText {
+interface PostContent {
   title: string;
   caption: string;
+  provenance: string;
+  source_url: string;
 }
 
 /**
- * A retry returns the post the first attempt created. If the text was edited in between, those edits
+ * A retry returns the post the first attempt created. If the form was edited in between, those edits
  * aren't in it, and the user has to be told.
  */
-export function isEarlierVersion(created: PostText, sent: PostText): boolean {
-  return created.title !== sent.title || created.caption !== sent.caption;
+export function isEarlierVersion(created: PostContent, sent: PostContent): boolean {
+  return (["title", "caption", "provenance", "source_url"] as const).some(
+    (field) => created[field] !== sent[field],
+  );
 }
 
 /** The upload expired or was already used, so only choosing the image again can help. */

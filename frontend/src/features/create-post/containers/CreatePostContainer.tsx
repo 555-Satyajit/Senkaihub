@@ -55,6 +55,7 @@ import {
 } from "../api/create-post-api";
 import { ApexGallerySwitch } from "../components/ApexGallerySwitch";
 import { PostImageAttachment } from "../components/PostImageAttachment";
+import { ProvenancePicker } from "../components/ProvenancePicker";
 import { canEnterApexGallery } from "../model/apex-gallery";
 import {
   IMAGE_AGAIN_MESSAGE,
@@ -64,6 +65,13 @@ import {
   submissionFor,
   type PostSubmission,
 } from "../model/post-submission";
+import {
+  EMPTY_PROVENANCE,
+  provenanceOf,
+  provenancePayload,
+  sourceUrlProblem,
+  type ProvenanceDraft,
+} from "../model/provenance";
 import { IMAGE_ACCEPT, isPostUploadBusy, usePostImageUpload } from "@/features/media";
 
 function mapClassificationToCategory(classification: PostClassification): PostCategory {
@@ -121,6 +129,9 @@ export function CreatePostContainer() {
   const [isSpoiler, setIsSpoiler] = useState(false);
   const [spoilerThreshold, setSpoilerThreshold] = useState(SPOILER_SAFE_OPTIONS[2]);
   const [includeInGallery, setIncludeInGallery] = useState(false);
+  const [provenanceDraft, setProvenanceDraft] = useState<ProvenanceDraft>(EMPTY_PROVENANCE);
+  const [showSourceProblem, setShowSourceProblem] = useState(false);
+  const sourceUrlRef = useRef<HTMLInputElement>(null);
   const [showPoll, setShowPoll] = useState(false);
   const [pollOptions, setPollOptions] = useState<string[]>(["", ""]);
   const [pollDuration, setPollDuration] = useState("1 day");
@@ -140,9 +151,14 @@ export function CreatePostContainer() {
   const isOverLimit = charCount > MAX_CAPTION_CHARS;
   const upload = imageUpload.state;
   const isUploading = isPostUploadBusy(upload);
+  const aiMetadataDetected = upload.phase === "ready" && upload.aiMetadataDetected;
+  // Only asked about an image, so a text post is always the default.
+  const provenance = image ? provenanceOf(provenanceDraft, aiMetadataDetected) : "original";
+  const sourceProblem = sourceUrlProblem(provenance, provenanceDraft.sourceUrl);
   const canEnterGallery = canEnterApexGallery(
     selectedCategory,
-    image !== null && upload.phase !== "failed"
+    image !== null && upload.phase !== "failed",
+    provenance
   );
 
   const handleSelectCategory = (cat: ApiPostCategory) => {
@@ -163,6 +179,8 @@ export function CreatePostContainer() {
   const handleRemoveImage = () => {
     clearImage();
     setIncludeInGallery(false);
+    setProvenanceDraft(EMPTY_PROVENANCE);
+    setShowSourceProblem(false);
   };
 
   const handleTextChange = (e: React.ChangeEvent<HTMLTextAreaElement>) => {
@@ -191,6 +209,11 @@ export function CreatePostContainer() {
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!canPost || isSubmitting) return;
+    if (sourceProblem) {
+      setShowSourceProblem(true);
+      sourceUrlRef.current?.focus();
+      return;
+    }
 
     setIsSubmitting(true);
     setSubmitError(null);
@@ -209,12 +232,16 @@ export function CreatePostContainer() {
     const categorySlug = selectedCategory?.slug || "";
     const clanName = selectedClan.startsWith("Public Feed") ? null : selectedClan;
 
-    const text = { title: title.trim(), caption: rawText.trim() };
+    const content = {
+      title: title.trim(),
+      caption: rawText.trim(),
+      ...provenancePayload(provenance, provenanceDraft.sourceUrl),
+    };
 
     try {
       const created = await createPost(
         {
-          ...text,
+          ...content,
           category_slug: categorySlug,
           clan_name: clanName,
           image_upload_id: submission.uploadId,
@@ -226,17 +253,17 @@ export function CreatePostContainer() {
         },
         submission.key
       );
-      if (isEarlierVersion(created, text)) {
+      if (isEarlierVersion(created, content)) {
         toast.add({
           type: "info",
           title: "This post was already published",
-          description: "Your latest changes weren’t saved. Edit the post to add them.",
+          description: "Your latest changes weren’t saved. You can still edit its title and text.",
         });
       }
     } catch (err) {
       setIsSubmitting(false);
       if (needsImageAgain(err)) {
-        clearImage(); // keeps the gallery choice for the image they add next
+        clearImage(); // keeps the gallery and provenance choices for the image they add next
         setSubmitError(IMAGE_AGAIN_MESSAGE);
       } else {
         setSubmitError(err instanceof Error ? err.message : "Failed to create post.");
@@ -604,6 +631,23 @@ export function CreatePostContainer() {
                 </SelectContent>
               </Select>
             </div>
+          )}
+
+          {image && (
+            <ProvenancePicker
+              value={provenance}
+              onValueChange={(choice) => setProvenanceDraft((draft) => ({ ...draft, choice }))}
+              sourceUrl={provenanceDraft.sourceUrl}
+              onSourceUrlChange={(sourceUrl) => {
+                setProvenanceDraft((draft) => ({ ...draft, sourceUrl }));
+                setShowSourceProblem(false);
+              }}
+              onSourceUrlBlur={() => setShowSourceProblem(provenanceDraft.sourceUrl !== "")}
+              sourceUrlError={showSourceProblem ? sourceProblem : null}
+              sourceUrlRef={sourceUrlRef}
+              aiMetadataDetected={aiMetadataDetected}
+              disabled={isSubmitting}
+            />
           )}
 
           {canEnterGallery && (

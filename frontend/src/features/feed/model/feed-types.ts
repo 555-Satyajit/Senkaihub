@@ -1,4 +1,8 @@
 import type { ApexChampion } from "@/features/hall-of-fame";
+import type { components } from "@/lib/api/schema";
+
+/** How the work was made; fixed after creation. Only originals and AI work in AI categories compete in The Apex. */
+export type PostProvenance = NonNullable<components["schemas"]["FeedPostOut"]["provenance"]>;
 
 export interface PostAuthor {
   name: string;
@@ -52,6 +56,11 @@ export interface PostItem {
   isApexGallery?: boolean;
   isBoosted?: boolean;
   apexChampion?: ApexChampion | null;
+  provenance?: PostProvenance;
+  /** The original's page, for a repost. */
+  sourceUrl?: string;
+  /** An admin reviewed the artist's proof and confirmed the work is theirs. */
+  isVerifiedOc?: boolean;
   userVoteOptionId?: number | null;
   commentsCount: number;
   clanPointsEarned: number;

@@ -1,9 +1,9 @@
 import { z } from "zod";
 import { ApiRequestError } from "@/lib/api/errors";
+import { isWebUrl } from "@/lib/web-url";
 import type { ReportPayload, ReportReason } from "../api/report-api";
 
 export const NOTE_MAX_LENGTH = 500;
-const SOURCE_URL_MAX_LENGTH = 500;
 
 const REASON_LABELS: Record<ReportReason, string> = {
   stolen_art: "Stolen art",
@@ -19,11 +19,6 @@ export const REPORT_REASONS = Object.entries(REASON_LABELS) as [ReportReason, st
 
 export function needsSourceUrl(reason: ReportReason | undefined): boolean {
   return reason === "stolen_art";
-}
-
-function isWebUrl(value: string): boolean {
-  if (!URL.canParse(value)) return false;
-  return ["http:", "https:"].includes(new URL(value).protocol);
 }
 
 const SOURCE_REQUIRED = "Add a link to the original artwork.";
@@ -43,7 +38,7 @@ export const reportSchema = z
     if (!needsSourceUrl(reason)) return;
     const problem = !sourceUrl
       ? SOURCE_REQUIRED
-      : sourceUrl.length > SOURCE_URL_MAX_LENGTH || !isWebUrl(sourceUrl)
+      : !isWebUrl(sourceUrl)
         ? SOURCE_INVALID
         : null;
     if (problem) context.addIssue({ code: "custom", path: ["sourceUrl"], message: problem });

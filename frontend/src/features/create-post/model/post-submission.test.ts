@@ -21,11 +21,12 @@ describe("submissionFor", () => {
 });
 
 describe("isEarlierVersion", () => {
-  it("is true when the returned post doesn't have the text that was sent", () => {
-    const sent = { title: "Dragon", caption: "ink, edited" };
+  it("is true when the returned post isn't the one that was sent", () => {
+    const sent = { title: "Dragon", caption: "ink, edited", provenance: "original", source_url: "" };
     expect(isEarlierVersion({ ...sent }, sent)).toBe(false);
     expect(isEarlierVersion({ ...sent, caption: "ink" }, sent)).toBe(true);
     expect(isEarlierVersion({ ...sent, title: "Drgon" }, sent)).toBe(true);
+    expect(isEarlierVersion({ ...sent, provenance: "ai_generated" }, sent)).toBe(true);
   });
 });
 

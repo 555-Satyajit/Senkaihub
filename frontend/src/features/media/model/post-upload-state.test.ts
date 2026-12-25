@@ -24,6 +24,10 @@ describe("stateFromPostStatus", () => {
     expect(stateFromPostStatus(ready, false)).toEqual({
       phase: "ready", uploadId: "u1", imageUrl: "https://cdn/a.webp",
       thumbnailUrl: "https://cdn/a_thumb.webp", blurDataUrl: "data:image/webp;base64,x",
+      aiMetadataDetected: false,
+    });
+    expect(stateFromPostStatus({ ...ready, ai_metadata_detected: true }, false)).toMatchObject({
+      aiMetadataDetected: true,
     });
     // A later check that fails doesn't undo it.
     expect(stateFromPostStatus(ready, true)).toMatchObject({ phase: "ready", uploadId: "u1" });
