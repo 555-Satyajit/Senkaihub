@@ -82,6 +82,10 @@ class Post(models.Model):
     image_url = models.URLField(max_length=500, blank=True, default="")
     thumbnail_url = models.URLField(max_length=500, blank=True, default="")
     blur_data_url = models.TextField(blank=True, default="")
+    # The upload the image came from; null for text posts and the deprecated image_url input.
+    image_upload = models.OneToOneField(
+        "media.MediaUpload", null=True, blank=True, on_delete=models.SET_NULL, related_name="post"
+    )
     provenance = models.CharField(
         max_length=16,
         choices=Provenance.choices,

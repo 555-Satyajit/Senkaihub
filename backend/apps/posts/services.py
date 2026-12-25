@@ -19,6 +19,9 @@ from django.utils import timezone
 from ninja.errors import HttpError
 
 from apps.media import storage
+from apps.media.selectors import mentions_post_upload
+from apps.media.services import claim_post_upload, post_image_urls
+from apps.moderation.services import attach_upload_signals
 from apps.users.services import recompute_shards_earned
 from common.errors import RuleViolation
 from common.ip_hash import hash_ip
@@ -125,16 +128,8 @@ def _validate_gallery_opt_in(category: PostCategory, image_url: str, provenance:
         )
 
 
-def create_post(author, data: PostCreateIn) -> Post:
-    """Validate and atomically create a Post (and optional PollOptions)."""
-    title = data.title.strip()
-    if not title or len(title) > 120:
-        raise HttpError(422, "Title must be between 1 and 120 characters.")
-
-    caption = data.caption.strip()
-    if len(caption) > 2000:
-        raise HttpError(422, "Caption must be 2000 characters or fewer.")
-
+def _legacy_image(author, data: PostCreateIn) -> dict[str, str]:
+    """The deprecated image_url inputs, validated. Removed in #50."""
     image_url = (data.image_url or "").strip()
     thumbnail_url = (data.thumbnail_url or "").strip()
     if image_url and not _is_own_post_media(image_url, author):
@@ -144,6 +139,43 @@ def create_post(author, data: PostCreateIn) -> Post:
     blur_data_url = (data.blur_data_url or "").strip()
     if blur_data_url and not _is_webp_data_url(blur_data_url):
         raise RuleViolation("invalid_blur_placeholder", "Invalid blur placeholder.")
+
+    if mentions_post_upload(image_url, thumbnail_url):
+        # Only image_upload_id carries the scan results over and keeps the files from the purge.
+        raise RuleViolation("invalid_image_upload", "Send image_upload_id for this image.")
+    return {
+        "image_url": image_url,
+        "thumbnail_url": thumbnail_url,
+        "blur_data_url": blur_data_url,
+    }
+
+
+@transaction.atomic
+def create_post(author, data: PostCreateIn) -> Post:
+    """Validate and atomically create a Post (and optional PollOptions).
+
+    All of it is one transaction, so a post that fails validation doesn't use up its upload.
+    """
+    title = data.title.strip()
+    if not title or len(title) > 120:
+        raise HttpError(422, "Title must be between 1 and 120 characters.")
+
+    caption = data.caption.strip()
+    if len(caption) > 2000:
+        raise HttpError(422, "Caption must be 2000 characters or fewer.")
+
+    upload = None
+    if data.image_upload_id is not None:
+        legacy = (data.image_url, data.thumbnail_url, data.blur_data_url)
+        if any((value or "").strip() for value in legacy):
+            raise RuleViolation(
+                "image_conflict", "Send image_upload_id or the image URLs, not both.", status=422
+            )
+        upload = claim_post_upload(author, data.image_upload_id)
+        image = post_image_urls(upload)
+    else:
+        image = _legacy_image(author, data)
+    image_url = image["image_url"]
 
     cleaned_poll_options: list[str] = []
     if data.poll_options is not None:
@@ -180,30 +212,30 @@ def create_post(author, data: PostCreateIn) -> Post:
     clan_name = (data.clan_name or "").strip()[:80]
     poll_duration = data.poll_duration if cleaned_poll_options else ""
 
-    with transaction.atomic():
-        post = Post.objects.create(
-            author=author,
-            clan_name=clan_name,
-            category=category,
-            title=title,
-            caption=caption,
-            image_url=image_url,
-            thumbnail_url=thumbnail_url,
-            blur_data_url=blur_data_url,
-            is_spoiler=data.is_spoiler,
-            include_in_gallery=data.include_in_gallery,
-            provenance=provenance,
-            source_url=source_url,
-            spoiler_threshold=spoiler_threshold,
-            poll_duration=poll_duration,
+    post = Post.objects.create(
+        author=author,
+        clan_name=clan_name,
+        category=category,
+        title=title,
+        caption=caption,
+        **image,
+        image_upload=upload,
+        is_spoiler=data.is_spoiler,
+        include_in_gallery=data.include_in_gallery,
+        provenance=provenance,
+        source_url=source_url,
+        spoiler_threshold=spoiler_threshold,
+        poll_duration=poll_duration,
+    )
+    if upload is not None:
+        attach_upload_signals(upload, post)
+    if cleaned_poll_options:
+        PollOption.objects.bulk_create(
+            [
+                PollOption(post=post, text=text, order=idx)
+                for idx, text in enumerate(cleaned_poll_options)
+            ]
         )
-        if cleaned_poll_options:
-            PollOption.objects.bulk_create(
-                [
-                    PollOption(post=post, text=text, order=idx)
-                    for idx, text in enumerate(cleaned_poll_options)
-                ]
-            )
 
     return post
 

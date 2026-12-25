@@ -1027,6 +1027,8 @@ export interface components {
             category_slug: string;
             /** Clan Name */
             clan_name?: string | null;
+            /** Image Upload Id */
+            image_upload_id?: string | null;
             /** Image Url */
             image_url?: string | null;
             /** Thumbnail Url */

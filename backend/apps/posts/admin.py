@@ -118,6 +118,7 @@ class PostAdmin(ModelAdmin):
     search_fields = ("title", "caption", "author__username")
     readonly_fields = (
         "public_id",
+        "image_upload",
         "likes_count",
         "apex_shards_count",
         "comments_count",
