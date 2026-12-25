@@ -179,7 +179,7 @@ CELERY_BEAT_SCHEDULER = "django_celery_beat.schedulers:DatabaseScheduler"
 CELERY_BEAT_SCHEDULE = {
     "purge-discarded-banners": {
         "task": "apps.media.tasks.purge_discarded_banners_task",
-        "schedule": 3600,  # seconds; retries R2 deletes that failed when a banner was discarded
+        "schedule": 3600,  # seconds; retries failed R2 deletes and drops unused post images
     },
     # Valkey write-behind flushes (apps.posts.tasks). Each run drains up to 1000 dirty ids.
     "flush-soul-shards": {
@@ -245,11 +245,19 @@ R2_PUBLIC_BASE_URL = env("R2_PUBLIC_BASE_URL", default="").rstrip("/")
 MEDIA_BANNER_MAX_BYTES = 10 * 1024 * 1024
 MEDIA_POST_MAX_BYTES = 10 * 1024 * 1024
 POST_UPLOADS_PER_HOUR = 30
+# NSFW check on post uploads (apps.media.scanners.nsfw). It fails closed: when it is on and
+# OPENAI_API_KEY is missing or wrong, every post upload is refused. Off here, on in production.
+OPENAI_API_KEY = env("OPENAI_API_KEY", default="")
+MEDIA_NSFW_SCAN_ENABLED = env.bool("MEDIA_NSFW_SCAN_ENABLED", default=False)
+# For images OpenAI only scores "sexual"; "sexual/minors" is text-only and always 0.
+MEDIA_NSFW_REJECT_CATEGORIES = ["sexual", "sexual/minors"]
 
 # The Apex (Art Gallery + Hall of Fame)
 APEX_MIN_ACCOUNT_AGE_DAYS = env.int("APEX_MIN_ACCOUNT_AGE_DAYS", default=7)
 APEX_MIN_SHARDS_EARNED = env.int("APEX_MIN_SHARDS_EARNED", default=10)
 APEX_HOF_MIN_UNIQUE_SHARDERS = env.int("APEX_HOF_MIN_UNIQUE_SHARDERS", default=5)
+# Shards from accounts below this trust level are normal likes but never count for The Apex.
+APEX_MIN_SHARDER_TRUST_LEVEL = env.int("APEX_MIN_SHARDER_TRUST_LEVEL", default=1)
 APEX_HOF_TOP_N = 10
 APEX_TRENDING_WINDOW_DAYS = env.int("APEX_TRENDING_WINDOW_DAYS", default=14)
 APEX_GALLERY_PAGE_CACHE_TTL = 60
@@ -263,6 +271,12 @@ TRUST_TL1_MIN_DAYS = env.int("TRUST_TL1_MIN_DAYS", default=7)
 TRUST_TL2_MIN_DAYS = env.int("TRUST_TL2_MIN_DAYS", default=30)
 TRUST_TL2_MIN_ACTIVITY = env.int("TRUST_TL2_MIN_ACTIVITY", default=10)
 TRUST_TL2_MAX_REJECTED_REPORTS = env.int("TRUST_TL2_MAX_REJECTED_REPORTS", default=3)
+
+# Reports (apps.moderation.report_services). A post leaves The Apex until an admin decides once
+# its open reporters' weights, by trust level, add up to the hold weight.
+TRUST_REPORT_WEIGHTS = {0: 0, 1: 0.5, 2: 1, 3: 1}
+INTEGRITY_REPORT_HOLD_WEIGHT = env.float("INTEGRITY_REPORT_HOLD_WEIGHT", default=2.0)
+REPORTS_PER_DAY = 20
 
 LOGGING = {
     "version": 1,
@@ -329,6 +343,11 @@ UNFOLD = {
                         "title": "Integrity signals",
                         "icon": "gpp_maybe",
                         "link": "/admin/moderation/integritysignal/",
+                    },
+                    {
+                        "title": "Reports",
+                        "icon": "outlined_flag",
+                        "link": "/admin/moderation/report/",
                     },
                 ],
             },

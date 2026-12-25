@@ -38,6 +38,9 @@ def open_image(data: bytes) -> Image.Image:
             image.load()
             # Orientation reads EXIF, which can be as malformed as the rest of the file.
             image = ImageOps.exif_transpose(image)
+            if image.mode.startswith("I;16"):
+                # 16-bit grayscale (manga scans): Pillow would clip it to white and can't resize it.
+                image = image.convert("I").point(lambda value: value * (1 / 256)).convert("L")
     except InvalidImage:
         raise
     except (Image.DecompressionBombWarning, Image.DecompressionBombError):
@@ -68,6 +71,16 @@ def _rgb_profile(image: Image.Image) -> tuple[Image.Image, bytes | None]:
     return image, None
 
 
+def flatten(image: Image.Image) -> Image.Image:
+    """An RGB copy, with any transparency placed on the app's background color."""
+    if image.mode not in ("RGBA", "LA", "P", "PA"):
+        return image.convert("RGB")
+    rgba = image.convert("RGBA")
+    flat = Image.new("RGB", rgba.size, FLATTEN_COLOR)
+    flat.paste(rgba, mask=rgba.getchannel("A"))
+    return flat
+
+
 def to_webp_banner(data: bytes) -> tuple[bytes, int, int]:
     """Center-crop to 4:1, shrink to at most 1600 wide, and encode as WebP without EXIF/XMP."""
     image = open_image(data)
@@ -75,12 +88,7 @@ def to_webp_banner(data: bytes) -> tuple[bytes, int, int]:
         raise InvalidImage("image_too_small")
 
     image, icc_profile = _rgb_profile(image)
-    if image.mode in ("RGBA", "LA", "P", "PA"):
-        rgba = image.convert("RGBA")
-        image = Image.new("RGB", rgba.size, FLATTEN_COLOR)
-        image.paste(rgba, mask=rgba.getchannel("A"))
-    else:
-        image = image.convert("RGB")
+    image = flatten(image)
 
     crop_width = min(image.width, image.height * BANNER_ASPECT)
     width = min(BANNER_WIDTH, crop_width)
@@ -120,6 +128,11 @@ def _shrink(image: Image.Image, max_width: int) -> Image.Image:
     return image.resize(size, Image.Resampling.LANCZOS)
 
 
+def post_size(image: Image.Image) -> Image.Image:
+    """The image at the size a post publishes it."""
+    return _shrink(image, POST_IMAGE_WIDTH)
+
+
 def _webp(image: Image.Image, quality: int, icc_profile: bytes | None = None) -> bytes:
     """Encode without EXIF (GPS, camera) or XMP; only the color profile is kept."""
     out = BytesIO()
@@ -134,7 +147,7 @@ def encode_post(image: Image.Image) -> PostImages:
     """
     image, icc_profile = _rgb_profile(image)
     image = image.convert("RGBA" if image.has_transparency_data else "RGB")
-    full = _shrink(image, POST_IMAGE_WIDTH)
+    full = post_size(image)
     blur = image.copy()
     blur.thumbnail((BLUR_SIZE, BLUR_SIZE), Image.Resampling.LANCZOS)
     return PostImages(
