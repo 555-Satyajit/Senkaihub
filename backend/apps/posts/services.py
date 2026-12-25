@@ -787,8 +787,9 @@ def release_post(post: Post) -> bool:
     )
 
 
+@transaction.atomic
 def exclude_post(post: Post, reason: str) -> bool:
-    """Any status -> excluded."""
+    """Any status -> excluded. The post also loses its Verified OC badge."""
     changed = _apex_transition(
         post,
         allowed_from={Post.ApexStatus.ELIGIBLE, Post.ApexStatus.HELD},
@@ -796,5 +797,7 @@ def exclude_post(post: Post, reason: str) -> bool:
         reason=reason,
     )
     if changed:
+        Post.objects.filter(pk=post.pk).update(is_verified_oc=False)
+        post.is_verified_oc = False
         transaction.on_commit(partial(_leave_gallery, post.pk))
     return changed

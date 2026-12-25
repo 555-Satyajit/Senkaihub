@@ -7,9 +7,14 @@ from botocore.config import Config
 from botocore.exceptions import BotoCoreError, ClientError
 from django.conf import settings
 
+
+class PrivateBucketMissing(Exception):
+    """R2_PRIVATE_BUCKET is unset or is the public bucket, so private files have no safe place."""
+
+
 # Network and R2 errors worth retrying. Auth and missing-bucket errors also land here; a retry
 # is harmless and the task gives up after its retry budget.
-STORAGE_ERRORS = (BotoCoreError, ClientError)
+STORAGE_ERRORS = (BotoCoreError, ClientError, PrivateBucketMissing)
 
 
 class ObjectMissing(Exception):
@@ -32,12 +37,26 @@ def _client():
     )
 
 
-def presigned_put_url(key: str, *, content_type: str, content_length: int, expires_in: int) -> str:
+def private_bucket() -> str:
+    """The bucket for files that must never be public. Raises instead of using the public one."""
+    bucket = settings.R2_PRIVATE_BUCKET
+    if not bucket or bucket == settings.R2_BUCKET_NAME:
+        raise PrivateBucketMissing
+    return bucket
+
+
+def _bucket(private: bool) -> str:
+    return private_bucket() if private else settings.R2_BUCKET_NAME
+
+
+def presigned_put_url(
+    key: str, *, content_type: str, content_length: int, expires_in: int, private: bool = False
+) -> str:
     """A URL the browser can PUT exactly one file to. Type and length are part of the signature."""
     return _client().generate_presigned_url(
         "put_object",
         Params={
-            "Bucket": settings.R2_BUCKET_NAME,
+            "Bucket": _bucket(private),
             "Key": key,
             "ContentType": content_type,
             "ContentLength": content_length,
@@ -46,25 +65,35 @@ def presigned_put_url(key: str, *, content_type: str, content_length: int, expir
     )
 
 
-def download(key: str, *, max_bytes: int) -> bytes:
+def presigned_private_url(key: str, *, expires_in: int) -> str:
+    """A link that shows one private file until it expires."""
+    return _client().generate_presigned_url(
+        "get_object", Params={"Bucket": private_bucket(), "Key": key}, ExpiresIn=expires_in
+    )
+
+
+def download(key: str, *, max_bytes: int, private: bool = False) -> bytes:
+    bucket = _bucket(private)
     try:
-        head = _client().head_object(Bucket=settings.R2_BUCKET_NAME, Key=key)
+        head = _client().head_object(Bucket=bucket, Key=key)
     except ClientError as exc:
         if exc.response["Error"].get("Code") in ("404", "NoSuchKey", "NotFound"):
             raise ObjectMissing(key) from None
         raise
     if head["ContentLength"] > max_bytes:
         raise ObjectTooLarge(key)
-    body = _client().get_object(Bucket=settings.R2_BUCKET_NAME, Key=key)["Body"]
+    body = _client().get_object(Bucket=bucket, Key=key)["Body"]
     data = body.read(max_bytes + 1)
     if len(data) > max_bytes:
         raise ObjectTooLarge(key)
     return data
 
 
-def upload(key: str, data: bytes, *, content_type: str, cache_control: str) -> None:
+def upload(
+    key: str, data: bytes, *, content_type: str, cache_control: str, private: bool = False
+) -> None:
     _client().put_object(
-        Bucket=settings.R2_BUCKET_NAME,
+        Bucket=_bucket(private),
         Key=key,
         Body=data,
         ContentType=content_type,
@@ -72,9 +101,9 @@ def upload(key: str, data: bytes, *, content_type: str, cache_control: str) -> N
     )
 
 
-def delete(key: str) -> None:
+def delete(key: str, *, private: bool = False) -> None:
     """Deleting a key that does not exist is not an error."""
-    _client().delete_object(Bucket=settings.R2_BUCKET_NAME, Key=key)
+    _client().delete_object(Bucket=_bucket(private), Key=key)
 
 
 def public_url(key: str) -> str:

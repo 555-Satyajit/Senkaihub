@@ -246,10 +246,15 @@ R2_ACCESS_KEY_ID = env("R2_ACCESS_KEY_ID", default="")
 R2_SECRET_ACCESS_KEY = env("R2_SECRET_ACCESS_KEY", default="")
 R2_BUCKET_NAME = env("R2_BUCKET_NAME", default="")
 R2_PUBLIC_BASE_URL = env("R2_PUBLIC_BASE_URL", default="").rstrip("/")
+# Proof files (Verified OC) go here: a second bucket without a public address. Empty turns proofs
+# off; they never fall back to the public bucket.
+R2_PRIVATE_BUCKET = env("R2_PRIVATE_BUCKET", default="")
 
 MEDIA_BANNER_MAX_BYTES = 10 * 1024 * 1024
 MEDIA_POST_MAX_BYTES = 10 * 1024 * 1024
 POST_UPLOADS_PER_HOUR = 30
+MEDIA_PROOF_MAX_BYTES = 10 * 1024 * 1024
+PROOF_UPLOADS_PER_HOUR = 12
 # NSFW check on post uploads (apps.media.scanners.nsfw). It fails closed: when it is on and
 # OPENAI_API_KEY is missing or wrong, every post upload is refused. Off here, on in production.
 OPENAI_API_KEY = env("OPENAI_API_KEY", default="")

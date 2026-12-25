@@ -89,6 +89,7 @@ def _serialize_feed_post(
         "apex_champion": (champion_map or {}).get(post.id),
         "provenance": post.provenance,
         "source_url": post.source_url,
+        "is_verified_oc": post.is_verified_oc,
         "spoiler_threshold": post.spoiler_threshold,
         "poll_duration": post.poll_duration,
         "poll_options": list(post.poll_options.all()),

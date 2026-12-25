@@ -4,7 +4,7 @@
   <div class="flex flex-wrap justify-between items-center gap-3">
     <div>
       <h1 class="text-2xl font-bold tracking-tight">Integrity queue</h1>
-      <p class="text-sm opacity-70">{{ page_obj.paginator.count }} post(s) with open signals, most severe first.</p>
+      <p class="text-sm opacity-70">{{ page_obj.paginator.count }} post(s) to review, most severe first. Posts with only a proof come last.</p>
     </div>
     <form method="get" class="flex flex-wrap items-center gap-2">
       {% for filter in filters %}
@@ -68,6 +68,47 @@
       </div>
     </div>
 
+    {% if row.proof %}
+    {% with proof=row.proof.proof %}
+    <div class="p-4 rounded-lg border border-base-200 dark:border-base-800 flex flex-col gap-3">
+      <div class="flex flex-wrap items-center gap-2 text-xs">
+        <span class="px-3 py-1 rounded border border-base-300 dark:border-base-700 font-medium">Proof</span>
+        <span class="opacity-80">{{ row.proof.count }} process image{{ row.proof.count|pluralize }}{% if proof.note %} · Note: {{ proof.note }}{% endif %}</span>
+        <span class="opacity-60">{{ proof.created_at|timesince }} ago</span>
+      </div>
+      {% if can_decide %}
+      <div class="flex flex-wrap items-start gap-3">
+        {% for image in row.proof.images %}
+        <a href="{{ image.full }}" target="_blank" rel="noopener noreferrer" class="flex flex-col gap-1 text-xs">
+          <img
+            src="{{ image.thumb }}"
+            alt="Process image {{ forloop.counter }} for {{ post.title }}"
+            width="160"
+            height="160"
+            referrerpolicy="no-referrer"
+            class="rounded-lg"
+            style="width: 160px; height: 160px; object-fit: cover"
+          />
+          {% if image.generator %}<span class="text-red-600">AI tags: {{ image.generator }}</span>{% endif %}
+        </a>
+        {% endfor %}
+      </div>
+      {% if row.proof.images|length < row.proof.count %}
+      <p class="text-xs text-red-600">Some images can’t be shown. Check R2_PRIVATE_BUCKET before deciding.</p>
+      {% endif %}
+      <p class="text-xs opacity-70">The image links work for 5 minutes; reload the page for new ones. Rejecting deletes the files. Neither choice changes the signals or the Apex status.</p>
+      <form method="post" class="flex flex-wrap items-center gap-2">
+        {% csrf_token %}
+        <input type="hidden" name="proof_id" value="{{ proof.pk }}" />
+        <button type="submit" name="verdict" value="approve" class="bg-primary-600 hover:bg-primary-700 text-white px-4 py-2 rounded-lg text-sm font-semibold cursor-pointer">Approve proof</button>
+        <button type="submit" name="verdict" value="reject" class="px-3 py-1.5 text-sm rounded-lg bg-base-200 dark:bg-base-800 font-medium cursor-pointer">Reject proof</button>
+      </form>
+      {% endif %}
+    </div>
+    {% endwith %}
+    {% endif %}
+
+    {% if post.open_signals %}
     <ul class="flex flex-col gap-2">
       {% for signal in post.open_signals %}
       <li class="flex flex-wrap items-center gap-2 text-xs">
@@ -84,8 +125,9 @@
       </li>
       {% endfor %}
     </ul>
+    {% endif %}
 
-    {% if can_decide %}
+    {% if can_decide and post.open_signals %}
     <form method="post" class="flex flex-wrap items-center gap-2">
       {% csrf_token %}
       <input type="hidden" name="post_id" value="{{ post.pk }}" />

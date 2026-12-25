@@ -11,6 +11,9 @@ from apps.media.schemas import (
     PostUploadIn,
     PostUploadStartOut,
     PostUploadStatusOut,
+    ProofUploadIn,
+    ProofUploadStartOut,
+    ProofUploadStatusOut,
     UploadStatusOut,
 )
 from common.auth import onboarded_auth
@@ -28,18 +31,24 @@ def _start_out(upload: MediaUpload, url: str) -> dict:
     }
 
 
+def _kind_fields(upload: MediaUpload) -> dict:
+    match upload.kind:
+        case MediaUpload.Kind.POST:
+            return {
+                **services.post_image_urls(upload),
+                "ai_metadata_detected": upload.ai_metadata is not None,
+            }
+        case MediaUpload.Kind.BANNER:
+            return {"banner_url": services.banner_url(upload)}
+        case _:  # proofs are private: never a URL
+            return {}
+
+
 def _status_out(upload: MediaUpload) -> dict:
-    if upload.kind == MediaUpload.Kind.POST:
-        urls = {
-            **services.post_image_urls(upload),
-            "ai_metadata_detected": upload.ai_metadata is not None,
-        }
-    else:
-        urls = {"banner_url": services.banner_url(upload)}
     return {
         "id": upload.id,
         "status": upload.status,
-        **urls,
+        **_kind_fields(upload),
         "error_code": upload.error_code or None,
         "error_message": services.failure_message(upload),
     }
@@ -121,3 +130,34 @@ def confirm_post_upload(request, upload_id: UUID):
 )
 def post_upload_status(request, upload_id: UUID):
     return _status_out(services.upload_status(request.auth, upload_id, MediaUpload.Kind.POST))
+
+
+@router.post(
+    "/proof-uploads",
+    response={201: ProofUploadStartOut, 400: ErrorOut, 401: ErrorOut, 429: ErrorOut, 503: ErrorOut},
+)
+def start_proof_upload(request, payload: ProofUploadIn):
+    """Get a presigned URL to PUT a work-in-progress image into the private bucket."""
+    upload, url = services.start_proof_upload(
+        request.auth, content_type=payload.content_type, size=payload.size
+    )
+    return Status(201, _start_out(upload, url))
+
+
+@router.post(
+    "/proof-uploads/{upload_id}/confirm",
+    response={202: ProofUploadStatusOut, 401: ErrorOut, 404: ErrorOut},
+)
+def confirm_proof_upload(request, upload_id: UUID):
+    """Queue processing once the browser's PUT has finished."""
+    upload = services.confirm_upload(request.auth, upload_id, MediaUpload.Kind.PROOF)
+    return Status(202, _status_out(upload))
+
+
+@router.get(
+    "/proof-uploads/{upload_id}",
+    response={200: ProofUploadStatusOut, 401: ErrorOut, 404: ErrorOut},
+    auth=django_auth,
+)
+def proof_upload_status(request, upload_id: UUID):
+    return _status_out(services.upload_status(request.auth, upload_id, MediaUpload.Kind.PROOF))

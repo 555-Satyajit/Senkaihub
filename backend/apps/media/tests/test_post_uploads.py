@@ -511,7 +511,7 @@ def test_purge_retries_when_only_the_thumbnail_delete_failed(
 ):
     upload = ready_upload()
 
-    def thumb_delete_fails(key):
+    def thumb_delete_fails(key, **kwargs):
         if key == upload.thumb_key:
             raise EndpointConnectionError(endpoint_url="https://r2.test")
         fake_r2.delete(key)

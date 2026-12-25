@@ -95,6 +95,8 @@ class Post(models.Model):
     )
     # Link to the original work: required for reposts, optional credit for the rest.
     source_url = models.URLField(max_length=500, blank=True, default="", db_default="")
+    # "Verified OC" badge: an admin approved an OriginalProof. Removed for good on exclusion.
+    is_verified_oc = models.BooleanField(default=False, db_default=False)
     is_spoiler = models.BooleanField(default=False)
     include_in_gallery = models.BooleanField(default=False, db_default=False)
     spoiler_threshold = models.CharField(max_length=60, blank=True, default="")
@@ -134,6 +136,41 @@ class Post(models.Model):
 
     def __str__(self) -> str:
         return f"{self.title} ({self.public_id})"
+
+
+class OriginalProof(models.Model):
+    """Private work-in-progress images an artist sent to show that a post is their own work."""
+
+    class Status(models.TextChoices):
+        PENDING = "pending"
+        APPROVED = "approved"
+        REJECTED = "rejected"  # its files are deleted; the author may send another proof
+
+    post = models.ForeignKey(Post, on_delete=models.CASCADE, related_name="proofs")
+    uploads = models.ManyToManyField("media.MediaUpload", related_name="proofs")
+    note = models.CharField(max_length=300, blank=True, default="")
+    status = models.CharField(max_length=10, choices=Status.choices, default=Status.PENDING)
+    reviewed_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        null=True,
+        blank=True,
+        on_delete=models.SET_NULL,
+        related_name="reviewed_proofs",
+    )
+    reviewed_at = models.DateTimeField(null=True, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(
+                fields=["post"],
+                condition=models.Q(status="pending"),
+                name="unique_pending_proof_per_post",
+            ),
+        ]
+
+    def __str__(self) -> str:
+        return f"Proof for post {self.post_id} ({self.status})"
 
 
 class PollOption(models.Model):
