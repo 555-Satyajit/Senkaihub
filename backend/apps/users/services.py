@@ -1,5 +1,6 @@
 import logging
 import re
+import uuid
 
 from django.core.cache import cache
 from django.db import IntegrityError, transaction
@@ -177,6 +178,13 @@ def invalidate_profile_on_commit(username: str) -> None:
 
 def _invalidate_profile_cache(cache_key: str) -> None:
     try:
+        # The new version comes first: a reader that loaded the user before this write can then
+        # no longer store what it read as current.
+        cache.set(
+            selectors.profile_version_key(cache_key),
+            uuid.uuid4().hex,
+            timeout=2 * selectors.PROFILE_CACHE_TTL,  # outlives anything cached before it
+        )
         cache.delete(cache_key)
     except Exception:
         logger.exception("Failed to invalidate profile cache key %s", cache_key)
@@ -234,7 +242,8 @@ def recompute_trust_levels(users=None, *, now=None, batch_size: int = TRUST_BATC
     Activity is annotated in SQL and rows are walked in primary-key batches, so each batch costs
     one SELECT plus at most one bulk UPDATE, and only users whose level changed are written.
     Each batch locks its rows while it reads and writes, so an admin's verification change can't
-    be overwritten by a level computed from the old value.
+    be overwritten by a level computed from the old value. The lock is `no_key`, as in
+    artist_link_services, which calls this while holding the user's row.
     """
     from apps.posts.models import Post, PostComment
 
@@ -254,7 +263,7 @@ def recompute_trust_levels(users=None, *, now=None, batch_size: int = TRUST_BATC
     last_pk = 0
     while True:
         with transaction.atomic():
-            batch = list(base.select_for_update().filter(pk__gt=last_pk)[:batch_size])
+            batch = list(base.select_for_update(no_key=True).filter(pk__gt=last_pk)[:batch_size])
             if not batch:
                 return changed_total
             last_pk = batch[-1].pk

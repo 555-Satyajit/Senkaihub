@@ -6,11 +6,23 @@ import { ArtProfilesSection } from "../components/ArtProfilesSection";
 import { useAddArtistLink, useDeleteArtistLink, useMyArtistLinks } from "../hooks/use-artist-links";
 import { artistLinkErrorMessage, toArtistLinkView } from "../model/artist-links";
 
+function LoadError({ message, onRetry }: { message: string; onRetry: () => void }) {
+  return (
+    <div role="alert" className="flex items-center justify-between gap-3 px-6 pt-6 last:pb-6">
+      <p className="text-xs text-muted-foreground">{message}</p>
+      <Button variant="outline" size="sm" onClick={onRetry}>
+        Try again
+      </Button>
+    </div>
+  );
+}
+
 /** The signed-in user's "Art profiles" settings. `username` must be their own. */
 export function ArtProfilesContainer({ username }: { username: string }) {
   const linksQuery = useMyArtistLinks(username);
   const addLink = useAddArtistLink(username);
   const deleteLink = useDeleteArtistLink(username);
+  const retry = () => void linksQuery.refetch();
 
   if (linksQuery.isPending) {
     return (
@@ -21,14 +33,7 @@ export function ArtProfilesContainer({ username }: { username: string }) {
     );
   }
   if (!linksQuery.data) {
-    return (
-      <div role="alert" className="flex items-center justify-between gap-3 p-6">
-        <p className="text-xs text-muted-foreground">We couldn&apos;t load your art profiles.</p>
-        <Button variant="outline" size="sm" onClick={() => void linksQuery.refetch()}>
-          Try again
-        </Button>
-      </div>
-    );
+    return <LoadError message="We couldn't load your art profiles." onRetry={retry} />;
   }
 
   /** Runs a change and returns the error text to show, or null. */
@@ -42,10 +47,15 @@ export function ArtProfilesContainer({ username }: { username: string }) {
   };
 
   return (
-    <ArtProfilesSection
-      links={linksQuery.data.map(toArtistLinkView)}
-      onAdd={(profileUrl) => attempt(addLink.mutateAsync(profileUrl))}
-      onRemove={(linkId) => attempt(deleteLink.mutateAsync(linkId))}
-    />
+    <>
+      {linksQuery.isRefetchError && (
+        <LoadError message="We couldn't refresh your art profiles." onRetry={retry} />
+      )}
+      <ArtProfilesSection
+        links={linksQuery.data.map(toArtistLinkView)}
+        onAdd={(profileUrl) => attempt(addLink.mutateAsync(profileUrl))}
+        onRemove={(linkId) => attempt(deleteLink.mutateAsync(linkId))}
+      />
+    </>
   );
 }

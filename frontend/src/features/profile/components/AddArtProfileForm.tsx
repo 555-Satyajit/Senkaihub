@@ -45,6 +45,7 @@ export function AddArtProfileForm({ onAdd }: AddArtProfileFormProps) {
           id={id}
           type="url"
           autoComplete="off"
+          readOnly={isSubmitting} // a successful add clears the field
           placeholder="https://x.com/yourname"
           aria-invalid={Boolean(error)}
           aria-describedby={error ? `${id}-error` : `${id}-hint`}

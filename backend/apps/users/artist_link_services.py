@@ -2,6 +2,8 @@
 
 Every write locks the owner's row before touching their links. That keeps the link limit true
 under parallel requests, and stops two removals from each believing the other link is still there.
+The lock is `no_key` because `verified_by` makes Postgres take a key-share lock on the approving
+admin's row: with a full lock, two admins approving each other's links would deadlock.
 """
 
 import secrets
@@ -46,7 +48,7 @@ def _verified_for_someone_else(user_id: int, platform: str, handle: str) -> bool
 
 
 def _lock_user(user_id: int) -> User:
-    return User.objects.select_for_update().get(pk=user_id)
+    return User.objects.select_for_update(no_key=True).get(pk=user_id)
 
 
 def _set_verified_artist(user: User, verified: bool) -> None:
@@ -106,7 +108,7 @@ def _lock_link(link_id: int) -> tuple[User, ArtistLink]:
     user_id = ArtistLink.objects.filter(pk=link_id).values_list("user_id", flat=True).first()
     if user_id is None:
         raise _not_found()
-    owner = User.objects.select_for_update().filter(pk=user_id).first()
+    owner = User.objects.select_for_update(no_key=True).filter(pk=user_id).first()
     link = ArtistLink.objects.select_for_update().filter(pk=link_id).first()
     if owner is None or link is None:  # deleted while we waited for the lock
         raise _not_found()

@@ -14,7 +14,7 @@ from django.utils import timezone
 
 from apps.posts.models import Post, PostCategory
 from apps.users import artist_link_services
-from apps.users.admin import UserAdmin
+from apps.users.admin import ArtistLinkAdmin, UserAdmin
 from apps.users.artist_links import MAX_URL_LENGTH, parse_profile_url
 from apps.users.models import ArtistLink, User
 from apps.users.selectors import profile_cache_key
@@ -96,6 +96,7 @@ def test_parse_profile_url(url, expected):
         "https://artist.bsky.social",
         # Other sites: no parts we would have to guess about.
         "https://example.com/member.php?id=5",
+        "https://example.com/#/artist",
         "https://example.com/a/../b",
         "https://example.com/%61rtist",
     ],
@@ -205,7 +206,7 @@ def test_writes_lock_the_owner_first(write):
     original = QuerySet.select_for_update
 
     def spy(self, *args, **kwargs):
-        calls.append(self.model)
+        calls.append((self.model, kwargs.get("no_key", False)))
         return original(self, *args, **kwargs)
 
     with patch.object(QuerySet, "select_for_update", spy):
@@ -213,7 +214,7 @@ def test_writes_lock_the_owner_first(write):
             artist_link_services.add_artist_link(user, "https://x.com/second")
         else:
             artist_link_services.delete_own_link(user, link.pk)
-    assert calls[0] is User
+    assert calls[0] == (User, True)
 
 
 @pytest.fixture
@@ -414,3 +415,27 @@ def test_user_admin_flag_edit_clears_the_cached_profile(django_capture_on_commit
     with django_capture_on_commit_callbacks(execute=True):
         UserAdmin(User, AdminSite()).save_model(None, user, Form(), change=True)
     assert _profile(user).json()["is_verified_artist"] is True
+
+
+@pytest.mark.django_db
+def test_a_reader_that_started_before_an_approval_cannot_cache_the_old_flag(
+    django_capture_on_commit_callbacks,
+):
+    user = UserFactory()
+    link = make_link(user)
+
+    def approve_mid_read(user_ids):
+        with django_capture_on_commit_callbacks(execute=True):
+            artist_link_services.approve_link(link.pk, by=UserFactory())
+        return {}
+
+    with patch("apps.users.selectors.champion_summaries_for_users", approve_mid_read):
+        _profile(user)  # loaded the user before the approval, stores the profile after it
+    assert _profile(user).json()["is_verified_artist"] is True
+
+
+@pytest.mark.django_db
+def test_admin_delete_ignores_a_link_its_owner_just_deleted():
+    link = make_link(UserFactory())
+    ArtistLink.objects.filter(pk=link.pk).delete()
+    ArtistLinkAdmin(ArtistLink, AdminSite()).delete_model(None, link)

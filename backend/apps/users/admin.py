@@ -87,14 +87,18 @@ class ArtistLinkAdmin(ModelAdmin):
         save_changed_fields(obj, form, change)
 
     def delete_model(self, request, obj):
-        artist_link_services.delete_link(obj.pk)
+        self._delete_link(obj.pk)
 
     def delete_queryset(self, request, queryset):
         for pk in list(queryset.values_list("pk", flat=True)):
-            try:
-                artist_link_services.delete_link(pk)
-            except RuleViolation:
-                continue  # its owner deleted it in the meantime
+            self._delete_link(pk)
+
+    def _delete_link(self, pk) -> None:
+        try:
+            artist_link_services.delete_link(pk)
+        except RuleViolation as exc:
+            if exc.code != "not_found":  # otherwise its owner deleted it in the meantime
+                raise
 
     def _decide(self, request, queryset, decide, done: str) -> None:
         count = 0

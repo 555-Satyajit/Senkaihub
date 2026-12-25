@@ -46,6 +46,11 @@ def profile_cache_key(username: str) -> str:
     return f"profile:{username.lower()}"
 
 
+def profile_version_key(cache_key: str) -> str:
+    """Changes on every invalidation; cached profiles carry the value they were read under."""
+    return f"{cache_key}:ver"
+
+
 def _verified_artist_links(user: User) -> list[dict]:
     """The public part of a user's verified links."""
     return list(
@@ -58,8 +63,13 @@ def _verified_artist_links(user: User) -> list[dict]:
 def public_profile(username: str) -> dict | None:
     """The cacheable part of a profile (no viewer-specific fields), or None for unknown users."""
     key = profile_cache_key(username)
+    version = _cache_get(profile_version_key(key))
     profile = _cache_get(key)
-    if profile is None or any(name not in profile for name in PROFILE_CACHE_ADDED_KEYS):
+    if (
+        profile is None
+        or any(name not in profile for name in PROFILE_CACHE_ADDED_KEYS)
+        or profile.get("cache_version") != version
+    ):
         user = user_by_username(username)
         if user is None:
             return None
@@ -76,6 +86,7 @@ def public_profile(username: str) -> dict | None:
             "is_verified_artist": user.is_verified_artist,
             "artist_links": _verified_artist_links(user),
             "date_joined": user.date_joined,
+            "cache_version": version,
         }
         _cache_set(key, profile, timeout=PROFILE_CACHE_TTL)
     return profile

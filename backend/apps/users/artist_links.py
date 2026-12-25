@@ -55,8 +55,8 @@ def _invalid(message: str) -> RuleViolation:
     return RuleViolation("invalid_profile_url", message)
 
 
-def _split(url: str) -> tuple[str, str, str]:
-    """(host, path, query) of a plain http(s) URL."""
+def _split(url: str) -> tuple[str, str, bool]:
+    """(host, path, whether a query or fragment follows) of a plain http(s) URL."""
     # urlsplit silently drops tabs and newlines, and browsers read "\" as "/".
     if len(url) > MAX_URL_LENGTH or not _PRINTABLE_ASCII_RE.fullmatch(url) or "\\" in url:
         raise _invalid("Enter a valid profile link.")
@@ -69,12 +69,12 @@ def _split(url: str) -> tuple[str, str, str]:
         raise _invalid("The link must start with https://.")
     if "@" in parts.netloc or port is not None or not _DOMAIN_RE.fullmatch(host):
         raise _invalid("Enter a valid profile link.")
-    return host, parts.path, parts.query
+    return host, parts.path, bool(parts.query or parts.fragment)
 
 
 def parse_profile_url(url: str) -> ParsedProfile:
     """Parse and normalize a profile URL, or raise RuleViolation("invalid_profile_url")."""
-    host, path, query = _split(url.strip())
+    host, path, has_suffix = _split(url.strip())
     platform = _HOSTS.get(host)
 
     if platform == Platform.X:
@@ -101,9 +101,9 @@ def parse_profile_url(url: str) -> ParsedProfile:
     if any(host == domain or host.endswith(f".{domain}") for domain in _PLATFORM_DOMAINS):
         raise _invalid("Use the main x.com, pixiv.net or bsky.app link to your profile.")
 
-    # Unknown sites may be case-sensitive or tell profiles apart by query, so don't guess.
+    # Unknown sites may be case-sensitive or tell profiles apart by query or fragment: don't guess.
     segments = path.split("/")
-    if query or not _OTHER_PATH_RE.fullmatch(path) or "." in segments or ".." in segments:
-        raise _invalid("Use the plain link to your profile page, without anything after a ?.")
+    if has_suffix or not _OTHER_PATH_RE.fullmatch(path) or "." in segments or ".." in segments:
+        raise _invalid("Use the plain link to your profile page, without anything after a ? or #.")
     handle = f"{host.removeprefix('www.')}{path.rstrip('/')}"
     return ParsedProfile(Platform.OTHER, handle, f"https://{host}{path.rstrip('/')}")
