@@ -56,7 +56,7 @@ import {
 import { ApexGallerySwitch } from "../components/ApexGallerySwitch";
 import { PostImageAttachment } from "../components/PostImageAttachment";
 import { ProvenancePicker } from "../components/ProvenancePicker";
-import { canEnterApexGallery } from "../model/apex-gallery";
+import { canEnterApexGallery, needsAiCategory } from "../model/apex-gallery";
 import {
   IMAGE_AGAIN_MESSAGE,
   canSubmitPost,
@@ -155,11 +155,8 @@ export function CreatePostContainer() {
   // Only asked about an image, so a text post is always the default.
   const provenance = image ? provenanceOf(provenanceDraft, aiMetadataDetected) : "original";
   const sourceProblem = sourceUrlProblem(provenance, provenanceDraft.sourceUrl);
-  const canEnterGallery = canEnterApexGallery(
-    selectedCategory,
-    image !== null && upload.phase !== "failed",
-    provenance
-  );
+  const hasUsableImage = image !== null && upload.phase !== "failed";
+  const canEnterGallery = canEnterApexGallery(selectedCategory, hasUsableImage, provenance);
 
   const handleSelectCategory = (cat: ApiPostCategory) => {
     setSelectedCategory(cat);
@@ -656,6 +653,11 @@ export function CreatePostContainer() {
               onCheckedChange={setIncludeInGallery}
               disabled={isSubmitting}
             />
+          )}
+          {needsAiCategory(selectedCategory, hasUsableImage, provenance) && (
+            <p className="text-xs text-muted-foreground">
+              AI work can enter the Apex Gallery only in AI categories.
+            </p>
           )}
         </div>
         </div>

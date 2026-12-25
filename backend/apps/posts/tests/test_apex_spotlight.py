@@ -220,6 +220,7 @@ def test_gallery_api_returns_spotlight_on_every_page_and_null_when_absent(fake_v
             "name": cat.name,
             "slug": cat.slug,
             "is_gallery_eligible": True,
+            "is_ai_category": False,
         },
         "headline": "Inktober Showcase",
     }
@@ -348,6 +349,7 @@ def test_spotlight_in_flight_reader_cannot_restore_stale_value():
                 "name": cat.name,
                 "slug": cat.slug,
                 "is_gallery_eligible": True,
+                "is_ai_category": False,
             },
             "headline": "Old",
         },

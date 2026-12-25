@@ -69,13 +69,19 @@ def _validate_gallery_opt_in(
 
 
 def _validate_gallery_post(category: PostCategory, image_url: str, provenance: str) -> None:
-    """A gallery post needs an image, an eligible category, and to be no repost."""
+    """A gallery post needs an image, an eligible category and a provenance that may compete."""
     if provenance == Post.Provenance.REPOST:
         raise RuleViolation("gallery_repost", "Reposts can't enter the Apex Gallery.", status=422)
     if not category.is_active or not category.is_gallery_eligible or not image_url:
         raise RuleViolation(
             "gallery_not_eligible",
             "Only image posts in Apex Gallery categories can enter the gallery.",
+            status=422,
+        )
+    if provenance != Post.Provenance.ORIGINAL and not category.is_ai_category:
+        raise RuleViolation(
+            "gallery_ai_category",
+            "AI work can enter the Apex Gallery only in AI categories.",
             status=422,
         )
 

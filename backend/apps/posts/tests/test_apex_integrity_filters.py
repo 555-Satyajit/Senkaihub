@@ -178,6 +178,19 @@ def test_hold_survives_a_missing_or_failing_valkey(
     assert posts["original"].apex_status == S.HELD
 
 
+def test_ai_work_can_opt_in_only_in_ai_categories(posts, client):
+    """The same rule as provenance_apex_q, or the opt-in would succeed and show nothing."""
+    client.force_login(posts["original"].author)
+    for title, may_enter in (("ai in art", False), ("assisted in art", False), ("ai in ai", True)):
+        response = client.patch(
+            f"/api/posts/{posts[title].public_id}",
+            {"include_in_gallery": True},
+            content_type="application/json",
+        )
+        assert response.status_code == (200 if may_enter else 422)
+        assert may_enter or response.json()["code"] == "gallery_ai_category"
+
+
 def test_reposts_cannot_opt_in_on_create_or_edit(categories, posts, client):
     author = posts["repost"].author
     client.force_login(author)

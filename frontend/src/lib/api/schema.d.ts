@@ -1052,6 +1052,11 @@ export interface components {
              * @default false
              */
             is_gallery_eligible: boolean;
+            /**
+             * Is Ai Category
+             * @default false
+             */
+            is_ai_category: boolean;
         };
         /** FeedPostOut */
         FeedPostOut: {

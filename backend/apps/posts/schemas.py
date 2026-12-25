@@ -20,6 +20,8 @@ class PostCategoryOut(Schema):
     name: str
     slug: str
     is_gallery_eligible: bool = False
+    # AI work competes in The Apex only in these.
+    is_ai_category: bool = False
 
 
 class PollOptionOut(Schema):

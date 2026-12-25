@@ -9,8 +9,8 @@ import {
 } from "./apex-api";
 import type { ApiApexGallery, ApiHallOfFameEntry, ApiPostCategory } from "./apex-mappers";
 
-const fanArt: ApiPostCategory = { id: 1, name: "Fan Art", slug: "fan-art", is_gallery_eligible: true };
-const review: ApiPostCategory = { id: 2, name: "Review", slug: "review", is_gallery_eligible: false };
+const fanArt: ApiPostCategory = { id: 1, name: "Fan Art", slug: "fan-art", is_gallery_eligible: true, is_ai_category: false };
+const review: ApiPostCategory = { id: 2, name: "Review", slug: "review", is_gallery_eligible: false, is_ai_category: false };
 
 const post: ApiApexGallery["items"][number] = {
   public_id: "p1",
