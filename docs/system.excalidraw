@@ -8179,6 +8179,10 @@
         {
           "type": "arrow",
           "id": "integ_a7"
+        },
+        {
+          "type": "arrow",
+          "id": "integ_gate_a1"
         }
       ],
       "index": "c0f"
@@ -11377,6 +11381,264 @@
       },
       "endBinding": {
         "elementId": "media_post_r2_out",
+        "focus": 0,
+        "gap": 4
+      },
+      "startArrowhead": null,
+      "endArrowhead": "arrow",
+      "elbowed": false
+    },
+    {
+      "id": "integ_gate_flush",
+      "type": "rectangle",
+      "x": 1400,
+      "y": 2420,
+      "width": 290,
+      "height": 100,
+      "angle": 0,
+      "backgroundColor": "transparent",
+      "fillStyle": "solid",
+      "strokeWidth": 2,
+      "strokeStyle": "solid",
+      "roughness": 1,
+      "opacity": 100,
+      "groupIds": [],
+      "frameId": null,
+      "version": 2,
+      "isDeleted": false,
+      "updated": 1797265089710,
+      "link": null,
+      "locked": false,
+      "strokeColor": "#1971c2",
+      "roundness": {
+        "type": 3
+      },
+      "seed": 1924744527,
+      "versionNonce": 1845678746,
+      "boundElements": [
+        {
+          "type": "text",
+          "id": "integ_gate_flush_t"
+        },
+        {
+          "type": "arrow",
+          "id": "integ_gate_a1"
+        },
+        {
+          "type": "arrow",
+          "id": "integ_gate_a2"
+        }
+      ]
+    },
+    {
+      "id": "integ_gate_flush_t",
+      "type": "text",
+      "x": 1410,
+      "y": 2440.0,
+      "width": 270,
+      "height": 60,
+      "angle": 0,
+      "backgroundColor": "transparent",
+      "fillStyle": "solid",
+      "strokeWidth": 2,
+      "strokeStyle": "solid",
+      "roughness": 1,
+      "opacity": 100,
+      "groupIds": [],
+      "frameId": null,
+      "version": 2,
+      "isDeleted": false,
+      "updated": 1797265089710,
+      "link": null,
+      "locked": false,
+      "strokeColor": "#1e1e1e",
+      "roundness": null,
+      "seed": 773713686,
+      "versionNonce": 127597688,
+      "boundElements": [],
+      "text": "flush_soul_shards_task (10s)\ncounts_for_apex = not author\nand trust_level >= 1 (stored)",
+      "originalText": "flush_soul_shards_task (10s)\ncounts_for_apex = not author\nand trust_level >= 1 (stored)",
+      "fontSize": 16,
+      "fontFamily": 5,
+      "textAlign": "center",
+      "verticalAlign": "middle",
+      "containerId": "integ_gate_flush",
+      "autoResize": true,
+      "lineHeight": 1.25
+    },
+    {
+      "id": "integ_gate_pg",
+      "type": "rectangle",
+      "x": 1780,
+      "y": 2420,
+      "width": 290,
+      "height": 100,
+      "angle": 0,
+      "backgroundColor": "transparent",
+      "fillStyle": "solid",
+      "strokeWidth": 2,
+      "strokeStyle": "solid",
+      "roughness": 1,
+      "opacity": 100,
+      "groupIds": [],
+      "frameId": null,
+      "version": 2,
+      "isDeleted": false,
+      "updated": 1797265089710,
+      "link": null,
+      "locked": false,
+      "strokeColor": "#e8590c",
+      "roundness": {
+        "type": 3
+      },
+      "seed": 562116363,
+      "versionNonce": 705326918,
+      "boundElements": [
+        {
+          "type": "text",
+          "id": "integ_gate_pg_t"
+        },
+        {
+          "type": "arrow",
+          "id": "integ_gate_a2"
+        }
+      ]
+    },
+    {
+      "id": "integ_gate_pg_t",
+      "type": "text",
+      "x": 1790,
+      "y": 2440.0,
+      "width": 270,
+      "height": 60,
+      "angle": 0,
+      "backgroundColor": "transparent",
+      "fillStyle": "solid",
+      "strokeWidth": 2,
+      "strokeStyle": "solid",
+      "roughness": 1,
+      "opacity": 100,
+      "groupIds": [],
+      "frameId": null,
+      "version": 2,
+      "isDeleted": false,
+      "updated": 1797265089710,
+      "link": null,
+      "locked": false,
+      "strokeColor": "#1e1e1e",
+      "roundness": null,
+      "seed": 809547330,
+      "versionNonce": 43472468,
+      "boundElements": [],
+      "text": "PostgreSQL\nSoulShard.counts_for_apex\nPost.apex_shards_count -> Apex",
+      "originalText": "PostgreSQL\nSoulShard.counts_for_apex\nPost.apex_shards_count -> Apex",
+      "fontSize": 16,
+      "fontFamily": 5,
+      "textAlign": "center",
+      "verticalAlign": "middle",
+      "containerId": "integ_gate_pg",
+      "autoResize": true,
+      "lineHeight": 1.25
+    },
+    {
+      "id": "integ_gate_a1",
+      "type": "arrow",
+      "x": 1324,
+      "y": 2470,
+      "width": 72,
+      "height": 0,
+      "angle": 0,
+      "backgroundColor": "transparent",
+      "fillStyle": "solid",
+      "strokeWidth": 2,
+      "strokeStyle": "solid",
+      "roughness": 1,
+      "opacity": 100,
+      "groupIds": [],
+      "frameId": null,
+      "version": 2,
+      "isDeleted": false,
+      "updated": 1797265089710,
+      "link": null,
+      "locked": false,
+      "strokeColor": "#1e1e1e",
+      "roundness": {
+        "type": 2
+      },
+      "seed": 1371687035,
+      "versionNonce": 537716339,
+      "boundElements": [],
+      "points": [
+        [
+          0,
+          0
+        ],
+        [
+          72,
+          0
+        ]
+      ],
+      "lastCommittedPoint": null,
+      "startBinding": {
+        "elementId": "integ_trust_pg",
+        "focus": 0,
+        "gap": 4
+      },
+      "endBinding": {
+        "elementId": "integ_gate_flush",
+        "focus": 0,
+        "gap": 4
+      },
+      "startArrowhead": null,
+      "endArrowhead": "arrow",
+      "elbowed": false
+    },
+    {
+      "id": "integ_gate_a2",
+      "type": "arrow",
+      "x": 1694,
+      "y": 2470,
+      "width": 82,
+      "height": 0,
+      "angle": 0,
+      "backgroundColor": "transparent",
+      "fillStyle": "solid",
+      "strokeWidth": 2,
+      "strokeStyle": "solid",
+      "roughness": 1,
+      "opacity": 100,
+      "groupIds": [],
+      "frameId": null,
+      "version": 2,
+      "isDeleted": false,
+      "updated": 1797265089710,
+      "link": null,
+      "locked": false,
+      "strokeColor": "#1e1e1e",
+      "roundness": {
+        "type": 2
+      },
+      "seed": 1826288437,
+      "versionNonce": 2078896675,
+      "boundElements": [],
+      "points": [
+        [
+          0,
+          0
+        ],
+        [
+          82,
+          0
+        ]
+      ],
+      "lastCommittedPoint": null,
+      "startBinding": {
+        "elementId": "integ_gate_flush",
+        "focus": 0,
+        "gap": 4
+      },
+      "endBinding": {
+        "elementId": "integ_gate_pg",
         "focus": 0,
         "gap": 4
       },

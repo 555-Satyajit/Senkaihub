@@ -9,6 +9,7 @@ from django.contrib.auth import get_user_model
 from django.core.cache import cache
 from django.core.management import call_command
 from django.core.management.base import CommandError
+from django.db.models import Q
 
 from apps.posts.apex_services import (
     build_hof_snapshot,
@@ -63,7 +64,8 @@ def _make_user(
 def _add_shards(post: Post, users: list, at: datetime = MID_PERIOD) -> None:
     created_ids = []
     for u in users:
-        shard = SoulShard.objects.create(post=post, user=u)
+        counts = u.pk != post.author_id
+        shard = SoulShard.objects.create(post=post, user=u, counts_for_apex=counts)
         created_ids.append(shard.pk)
     SoulShard.objects.filter(pk__in=created_ids).update(created_at=at)
 
@@ -489,3 +491,20 @@ def test_query_budget_max_4_queries(django_assert_max_num_queries, voters):
     assert len(ranked["all"]) == 4
     assert len(ranked["art"]) == 2
     assert len(ranked["cosplay"]) == 2
+
+
+def test_untrusted_shards_count_neither_for_score_nor_for_the_sharder_gate(voters):
+    author = _make_user("gated_author")
+    category = PostCategory.objects.create(name="Gated", slug="gated", is_gallery_eligible=True)
+    ranked = Post.objects.create(author=author, category=category, title="Five trusted")
+    short = Post.objects.create(author=author, category=category, title="Four trusted")
+    _add_shards(ranked, voters[:7])
+    _add_shards(short, voters[:7])
+    untrusted = Q(post=ranked, user__in=voters[5:7]) | Q(post=short, user__in=voters[4:7])
+    SoulShard.objects.filter(untrusted).update(counts_for_apex=False)
+
+    compute_hall_of_fame(PERIOD_TYPE, PERIOD_KEY, now=AFTER_CLOSE)
+
+    entry = HallOfFameEntry.objects.get(scope="all")
+    assert (entry.post, entry.shards, entry.score) == (ranked, 5, 15)
+    assert engagement_for_post(ranked, PERIOD_TYPE, PERIOD_KEY) == (5, 0)

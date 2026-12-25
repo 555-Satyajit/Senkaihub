@@ -307,9 +307,10 @@ class PostCommentAdmin(ModelAdmin):
 
 @admin.register(SoulShard)
 class SoulShardAdmin(ModelAdmin):
-    list_display = ("id", "post", "user", "created_at")
+    list_display = ("id", "post", "user", "counts_for_apex", "created_at")
+    list_filter = ("counts_for_apex",)
     search_fields = ("post__title", "user__username")
-    readonly_fields = ("created_at",)
+    readonly_fields = ("counts_for_apex", "created_at")
 
 
 @admin.register(CommentSoulShard)

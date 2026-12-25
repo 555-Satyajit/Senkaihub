@@ -14,6 +14,7 @@ from .apex_services import (
     pick_apex_spotlight,
     rebuild_gallery_sets,
 )
+from .apex_status import shard_counts_for_apex
 from .models import CommentSoulShard, Post, PostComment, SoulShard
 from .periods import PeriodType
 
@@ -44,9 +45,12 @@ def _sync_shards(
     shard_model,
     fk,
     count_field,
-    non_self_count_field: str | None = None,
+    gates_apex: bool = False,
 ) -> tuple[bool, int | None]:
     """Make the DB shard rows and counter for one post/comment match its Valkey set.
+
+    With gates_apex, each new row also stores whether it counts for The Apex, judged by the
+    sharder's trust level now; rows that already exist keep the answer they were stored with.
 
     Runs in its own transaction, so one failing id cannot roll back or drop the rest of the batch.
     Returns (False, None) if the sync failed and the id must be re-queued, or (True, author_id).
@@ -61,24 +65,32 @@ def _sync_shards(
                 return True, None
             user_ids = shard_store.members(r, users_key)
             # Users who deleted their account since sharding would fail the foreign key.
-            user_ids = set(
-                get_user_model().objects.filter(id__in=user_ids).values_list("id", flat=True)
+            trust_levels = dict(
+                get_user_model().objects.filter(id__in=user_ids).values_list("id", "trust_level")
             )
+            user_ids = set(trust_levels)
             existing_ids = set(
                 shard_model.objects.filter(**{fk: obj_id}).values_list("user_id", flat=True)
             )
             to_add = user_ids - existing_ids
             to_remove = existing_ids - user_ids
             if to_add:
-                shard_model.objects.bulk_create(
-                    [shard_model(**{fk: obj_id, "user_id": uid}) for uid in to_add],
-                    ignore_conflicts=True,
-                )
+                rows = [shard_model(**{fk: obj_id, "user_id": uid}) for uid in to_add]
+                if gates_apex:
+                    for row in rows:
+                        row.counts_for_apex = shard_counts_for_apex(
+                            user_id=row.user_id,
+                            trust_level=trust_levels[row.user_id],
+                            author_id=author_id,
+                        )
+                shard_model.objects.bulk_create(rows, ignore_conflicts=True)
             if to_remove:
                 shard_model.objects.filter(**{fk: obj_id, "user_id__in": to_remove}).delete()
             updates = {count_field: len(user_ids)}
-            if non_self_count_field is not None:
-                updates[non_self_count_field] = len(user_ids - {author_id})
+            if gates_apex:
+                updates["apex_shards_count"] = shard_model.objects.filter(
+                    **{fk: obj_id}, counts_for_apex=True
+                ).count()
             parent_model.objects.filter(pk=obj_id).update(**updates)
         return True, author_id
     except Exception:
@@ -123,7 +135,7 @@ def flush_soul_shards_task() -> int:
         shard_model=SoulShard,
         fk="post_id",
         count_field="likes_count",
-        non_self_count_field="apex_shards_count",
+        gates_apex=True,
     )
 
 

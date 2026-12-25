@@ -28,6 +28,7 @@ from common.ip_hash import hash_ip
 
 from . import shard_store
 from .apex_keys import GALLERY_LANES, gallery_zset_key
+from .apex_status import shard_counts_for_apex
 from .models import (
     CommentSoulShard,
     PollOption,
@@ -292,11 +293,15 @@ def toggle_soul_shard(user, public_id: UUID, ip_hash: str = "") -> dict:
     r = shard_store.get_client()
     if r is None:
         with transaction.atomic():
-            shard, created = SoulShard.objects.get_or_create(post=post, user=user)
-            is_non_self = user.id != post.author_id
+            counts = shard_counts_for_apex(
+                user_id=user.id, trust_level=user.trust_level, author_id=post.author_id
+            )
+            shard, created = SoulShard.objects.get_or_create(
+                post=post, user=user, defaults={"counts_for_apex": counts}
+            )
             if created:
                 updates = {"likes_count": F("likes_count") + 1}
-                if is_non_self:
+                if shard.counts_for_apex:
                     updates["apex_shards_count"] = F("apex_shards_count") + 1
                 Post.objects.filter(pk=post.pk).update(**updates)
                 sharded = True
@@ -304,7 +309,7 @@ def toggle_soul_shard(user, public_id: UUID, ip_hash: str = "") -> dict:
                 deleted, _ = shard.delete()
                 if deleted:
                     updates = {"likes_count": Greatest(F("likes_count") - 1, 0)}
-                    if is_non_self:
+                    if shard.counts_for_apex:
                         updates["apex_shards_count"] = Greatest(F("apex_shards_count") - 1, 0)
                     Post.objects.filter(pk=post.pk).update(**updates)
                 sharded = False

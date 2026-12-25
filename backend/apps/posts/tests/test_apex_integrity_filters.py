@@ -115,7 +115,9 @@ def test_feed_boost_skips_disallowed_posts_from_a_stale_set(fake_valkey, posts, 
 def test_hall_of_fame_ranks_only_competing_posts(posts):
     voters = [UserFactory() for _ in range(3)]
     for post in posts.values():
-        SoulShard.objects.bulk_create([SoulShard(post=post, user=u) for u in voters])
+        SoulShard.objects.bulk_create(
+            [SoulShard(post=post, user=u, counts_for_apex=True) for u in voters]
+        )
     SoulShard.objects.update(created_at=START + timedelta(days=1))
 
     compute_hall_of_fame("weekly", KEY, now=END + timedelta(hours=1))

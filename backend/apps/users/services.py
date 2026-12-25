@@ -177,7 +177,11 @@ def _invalidate_profile_cache(cache_key: str) -> None:
 
 
 def recompute_shards_earned(user_id: int) -> int:
-    """Recompute and persist non-self Soul Shards earned by a user, invalidating profile cache."""
+    """Recompute and persist the Soul Shards a user earned, invalidating their profile cache.
+
+    Post shards are the ones that count for The Apex (Post.apex_shards_count: trusted, non-self).
+    Comment shards count from everyone but the user.
+    """
     from apps.posts.models import CommentSoulShard, Post
 
     with transaction.atomic():

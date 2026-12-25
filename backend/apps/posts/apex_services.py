@@ -85,12 +85,14 @@ def build_hof_snapshot(post: Post) -> dict:
 
 
 def period_engagement(period_type: PeriodType, period_key: str) -> dict[int, tuple[int, int]]:
-    """Return {post_id: (S_period, C_period)} for non-author engagement inside [start, end)."""
+    """Return {post_id: (S_period, C_period)} for engagement inside [start, end).
+
+    S_period counts shards with counts_for_apex=True, C_period non-author comments.
+    """
     start, end = period_bounds(period_type, period_key)
 
     shard_rows = (
-        SoulShard.objects.filter(created_at__gte=start, created_at__lt=end)
-        .exclude(user_id=F("post__author_id"))
+        SoulShard.objects.filter(counts_for_apex=True, created_at__gte=start, created_at__lt=end)
         .values("post_id")
         .annotate(shards=Count("user_id", distinct=True))
     )
@@ -115,8 +117,9 @@ def engagement_for_post(post: Post, period_type: PeriodType, period_key: str) ->
     """Return (S_period, C_period) for a single post inside [start, end)."""
     start, end = period_bounds(period_type, period_key)
     shards = (
-        SoulShard.objects.filter(post_id=post.pk, created_at__gte=start, created_at__lt=end)
-        .exclude(user_id=post.author_id)
+        SoulShard.objects.filter(
+            post_id=post.pk, counts_for_apex=True, created_at__gte=start, created_at__lt=end
+        )
         .values("user_id")
         .distinct()
         .count()
