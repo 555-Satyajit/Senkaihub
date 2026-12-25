@@ -77,33 +77,12 @@ export interface HofPeriodPage {
   nextCursor: string | null;
 }
 
-// --- Shapes of the sample data the current screens still render. ---
+// --- Shapes of the sample data the Hall of Fame tab still renders. ---
 
 /** @deprecated Sample data only; removed in #35. */
 export type ApexTimeframe = "daily" | "weekly" | "monthly";
-/** @deprecated Sample data only; removed in #32. */
-export type ArtCategory = "all" | "fan-art" | "manga" | "cosplay" | "edits";
 /** @deprecated Sample data only; removed in #35. */
 export type HallOfFameDiscipline = "all" | "fan-art" | "manga" | "anime-edits";
-
-/** @deprecated Sample data only; removed in #32. */
-export interface GalleryArtItem {
-  id: string;
-  title: string;
-  aspectRatio: string;
-  imageUrl: string;
-  category: "fan-art" | "manga" | "cosplay" | "edits";
-  animeSeries: string;
-  author: {
-    name: string;
-    username: string;
-    avatar: string;
-    clan: string;
-    clanColor: string;
-  };
-  shardsCount: number;
-  commentsCount: number;
-}
 
 /** @deprecated Sample data only; removed in #35. */
 export interface LegacyHallOfFameEntry {

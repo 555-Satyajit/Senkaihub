@@ -23,7 +23,8 @@ import { Badge } from "@/components/ui/badge";
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import { FeedRightSidebar } from "@/features/feed/components/FeedRightSidebar";
 import { CommentThreadContainer } from "@/features/comments";
-import { ApexChampionBadge, ApexGalleryBadge } from "@/features/hall-of-fame";
+import { ApexChampionBadge, ApexGalleryBadge, useRecordGalleryShard } from "@/features/hall-of-fame";
+import { PostMoreMenuContainer } from "./PostMoreMenuContainer";
 import { SoulShardIcon } from "@/components/icons/soul-shard-icon";
 
 interface PostDetailContainerProps {
@@ -40,6 +41,7 @@ const sparks = [
 
 export function PostDetailContainer({ post }: PostDetailContainerProps) {
   const router = useRouter();
+  const recordGalleryShard = useRecordGalleryShard();
   const viewRef = usePostView(post.id);
   const {
     sharded,
@@ -53,7 +55,7 @@ export function PostDetailContainer({ post }: PostDetailContainerProps) {
     toggleShard,
     toggleBookmark,
     votePoll,
-  } = usePostActions(post);
+  } = usePostActions(post, { onSharded: recordGalleryShard });
   const [isImagePreviewOpen, setIsImagePreviewOpen] = useState(false);
   // One handler for mouse and touch: tap opens the preview, double-tap shards (never both).
   const handleImageTap = useDoubleTap(
@@ -115,6 +117,7 @@ export function PostDetailContainer({ post }: PostDetailContainerProps) {
           >
             <Bookmark className={`w-4 h-4 ${isBookmarked ? "fill-primary" : ""}`} />
           </Button>
+          <PostMoreMenuContainer postId={post.id} authorUsername={post.author.username} />
         </div>
       </div>
 

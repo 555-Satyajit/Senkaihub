@@ -1,0 +1,11 @@
+import { apiClient } from "@/lib/api/client";
+import { ApiRequestError } from "@/lib/api/errors";
+import type { components } from "@/lib/api/schema";
+
+export type ReportReason = components["schemas"]["Reason"];
+export type ReportPayload = components["schemas"]["ReportIn"];
+
+export async function createReport(payload: ReportPayload): Promise<void> {
+  const { error, response } = await apiClient.POST("/api/moderation/reports", { body: payload });
+  if (error) throw new ApiRequestError(response.status, error);
+}

@@ -6,10 +6,13 @@ import { dedupePosts } from "@/features/feed";
 import { fetchApexGallery } from "../api/apex-api";
 import type { ApexLane } from "../model/apex-types";
 import { apexKeys } from "./apex-keys";
+import { useRecordGalleryShard } from "./useRecordGalleryShard";
 
 interface UseApexGalleryOptions {
   category?: string;
   lane?: ApexLane;
+  /** False while the gallery isn't on screen, so nothing is requested. */
+  enabled?: boolean;
 }
 
 /**
@@ -17,7 +20,11 @@ interface UseApexGalleryOptions {
  * Each category and lane is its own query, so switching starts over and a late response for the
  * previous one never shows up.
  */
-export function useApexGallery({ category = "all", lane = "trending" }: UseApexGalleryOptions = {}) {
+export function useApexGallery({
+  category = "all",
+  lane = "trending",
+  enabled = true,
+}: UseApexGalleryOptions = {}) {
   // State, not a ref object: the sentinel may mount after the first page has loaded.
   const [sentinel, sentinelRef] = useState<HTMLElement | null>(null);
 
@@ -36,6 +43,7 @@ export function useApexGallery({ category = "all", lane = "trending" }: UseApexG
     queryFn: ({ pageParam }) => fetchApexGallery({ category, lane, cursor: pageParam }),
     initialPageParam: null as string | null,
     getNextPageParam: (lastPage) => lastPage.nextCursor,
+    enabled,
     staleTime: 60_000, // the server caches the first page for as long
   });
 
@@ -56,6 +64,8 @@ export function useApexGallery({ category = "all", lane = "trending" }: UseApexG
     return () => observer.disconnect();
   }, [sentinel, canLoadMore, fetchNextPage]);
 
+  const recordShard = useRecordGalleryShard();
+
   return {
     items,
     spotlight: data?.pages[0]?.spotlight ?? null,
@@ -68,5 +78,6 @@ export function useApexGallery({ category = "all", lane = "trending" }: UseApexG
     loadMoreError: isFetchNextPageError ? (error?.message ?? null) : null,
     retry: () => void (isFetchNextPageError ? fetchNextPage() : refetch()),
     sentinelRef,
+    recordShard,
   };
 }

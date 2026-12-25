@@ -16,10 +16,17 @@ export interface PostActionCallbacks {
   onUpdated?: (post: PostItem) => void;
   /** Called after a successful delete, so lists can drop the post. */
   onRemoved?: (postId: string) => void;
+  /** Called with the server's answer after a shard toggle, so cached lists can keep it. */
+  onSharded?: (postId: string, result: PostShardResult) => void;
+}
+
+export interface PostShardResult {
+  isSharded: boolean;
+  likesCount: number;
 }
 
 export function usePostActions(post: PostItem, callbacks: PostActionCallbacks = {}) {
-  const { onUpdated, onRemoved } = callbacks;
+  const { onUpdated, onRemoved, onSharded } = callbacks;
 
   const [sharded, setSharded] = useState(Boolean(post.isSharded));
   const [shardsCount, setShardsCount] = useState(post.likesCount);
@@ -88,13 +95,14 @@ export function usePostActions(post: PostItem, callbacks: PostActionCallbacks = 
       const res = await togglePostShard(post.id);
       setSharded(res.sharded);
       setShardsCount(res.likes_count);
+      onSharded?.(post.id, { isSharded: res.sharded, likesCount: res.likes_count });
     } catch {
       setSharded(prevSharded);
       setShardsCount(prevCount);
     } finally {
       shardInFlight.current = false;
     }
-  }, [post.id, sharded, shardsCount]);
+  }, [post.id, sharded, shardsCount, onSharded]);
 
   /** Optimistic (low-stakes) with rollback if the server rejects it. */
   const toggleBookmark = useCallback(async () => {

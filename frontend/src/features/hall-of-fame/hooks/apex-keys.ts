@@ -1,6 +1,8 @@
 import type { ApexLane, ApexPeriodType } from "../model/apex-types";
 
 export const apexKeys = {
+  /** Prefix of every gallery query. */
+  galleries: ["apex", "gallery"] as const,
   gallery: (category: string, lane: ApexLane) => ["apex", "gallery", category, lane] as const,
   galleryCategories: ["apex", "gallery-categories"] as const,
   hallOfFame: (periodType: ApexPeriodType, periodKey: string | undefined, scope: string) =>

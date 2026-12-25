@@ -1,169 +1,106 @@
 "use client";
 
-import { useState } from "react";
 import Image from "next/image";
 import Link from "next/link";
-import { MoreHorizontal, Share2 } from "lucide-react";
+import { MessageCircle, ShieldAlert } from "lucide-react";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
 import { SoulShardIcon } from "@/components/icons/soul-shard-icon";
-import { GalleryArtItem } from "../model/apex-types";
+import { usePostActions, type PostItem, type PostShardResult } from "@/features/feed";
 
 interface PinterestArtCardProps {
-  item: GalleryArtItem;
+  post: PostItem;
+  onSharded?: (postId: string, result: PostShardResult) => void;
 }
 
-const sparks = [
-  { id: 1, tx: "-14px", ty: "-22px", size: "w-1.5 h-1.5" },
-  { id: 2, tx: "14px", ty: "-20px", size: "w-2 h-2" },
-  { id: 3, tx: "-20px", ty: "-4px", size: "w-1 h-1" },
-  { id: 4, tx: "20px", ty: "-2px", size: "w-1.5 h-1.5" },
-  { id: 5, tx: "0px", ty: "-26px", size: "w-2 h-2" },
-];
-
-export function PinterestArtCard({ item }: PinterestArtCardProps) {
-  const [sharded, setSharded] = useState(false);
-  const [shardsCount, setShardsCount] = useState<number>(item.shardsCount);
-  const [isAnimating, setIsAnimating] = useState<boolean>(false);
-
-  // Exact toggle function from FeedPostCard that works on every device
-  const toggleShard = () => {
-    if (sharded) {
-      setSharded(false);
-      setShardsCount((prev) => prev - 1);
-    } else {
-      setSharded(true);
-      setShardsCount((prev) => prev + 1);
-      setIsAnimating(true);
-      setTimeout(() => setIsAnimating(false), 600);
-    }
-  };
+/**
+ * One gallery pin. The title's link is stretched over the whole card; the author link and the
+ * shard button sit above it, so no interactive element is nested in another.
+ */
+export function PinterestArtCard({ post, onSharded }: PinterestArtCardProps) {
+  const { sharded, shardsCount, isAnimating, toggleShard } = usePostActions(post, { onSharded });
+  const title = post.title || "Untitled artwork";
 
   return (
-    <div className="break-inside-avoid mb-4 group/pin flex flex-col gap-2 cursor-pointer select-none">
-      {/* 1. Pinterest Visual Pin Container with exact double-click as Feed */}
-      <div 
-        onDoubleClick={toggleShard}
-        className={`relative w-full ${item.aspectRatio} rounded-[20px] overflow-hidden bg-secondary transition-all duration-300 select-none cursor-pointer`}
-      >
+    <article className="group/pin relative mb-4 flex break-inside-avoid flex-col gap-2">
+      <div className="relative overflow-hidden rounded-lg bg-secondary">
+        {/* The API has no dimensions, so width and height only reserve space until it loads. */}
         <Image
-          src={item.imageUrl}
-          alt={item.title}
-          fill
-          className="object-cover group-hover/pin:brightness-90 transition-all duration-300 pointer-events-none"
-          sizes="(max-width: 640px) 50vw, (max-width: 1024px) 33vw, 20vw"
+          src={post.thumbnailUrl || post.imageUrl}
+          alt={title}
+          width={480}
+          height={600}
+          placeholder={post.blurDataUrl ? "blur" : "empty"}
+          blurDataURL={post.blurDataUrl || undefined}
+          unoptimized
+          className={`h-auto max-h-[75vh] w-full object-cover transition duration-300 group-hover/pin:brightness-90 ${
+            post.spoilerSafeFor ? "scale-110 blur-xl" : ""
+          }`}
         />
-
-        {/* Double-tap large centered flame animation */}
-        {isAnimating && (
-          <div className="absolute inset-0 flex items-center justify-center pointer-events-none z-30" aria-hidden="true">
-            <div className="animate-shard-pop drop-shadow-[0_0_25px_rgba(255,42,54,0.8)]">
-              <SoulShardIcon filled className="w-20 h-20 text-primary" />
-            </div>
-          </div>
+        {post.spoilerSafeFor && (
+          <Badge
+            variant="outline"
+            className="absolute top-2 left-2 max-w-[calc(100%-1rem)] gap-1 border-accent/40 bg-background/80 text-accent"
+          >
+            <ShieldAlert aria-hidden="true" />
+            <span className="truncate">Spoiler: {post.spoilerSafeFor}</span>
+          </Badge>
         )}
+        {isAnimating && (
+          <span
+            className="pointer-events-none absolute inset-0 flex items-center justify-center"
+            aria-hidden="true"
+          >
+            <SoulShardIcon filled className="size-20 animate-shard-pop text-primary" />
+          </span>
+        )}
+      </div>
 
-        {/* Top-Left Category Tag */}
-        <div className="absolute top-3 left-3 opacity-0 group-hover/pin:opacity-100 transition-opacity duration-200 z-10 pointer-events-none">
-          <span className="text-[10px] font-bold uppercase tracking-wider bg-black/60 backdrop-blur-md text-white px-2 py-1 rounded-md">
-            {item.animeSeries}
+      <h3 className="line-clamp-2 px-1 font-heading text-xs leading-snug font-bold text-foreground sm:text-sm">
+        <Link
+          href={`/post/${post.id}`}
+          className="after:absolute after:inset-0 after:rounded-lg group-hover/pin:underline focus-visible:outline-none focus-visible:after:ring-2 focus-visible:after:ring-ring"
+        >
+          {title}
+        </Link>
+      </h3>
+
+      <div className="flex flex-wrap items-center justify-between gap-x-2 px-1">
+        <Link
+          href={`/profile/${post.author.username}`}
+          className="relative z-10 flex min-w-0 items-center gap-1.5 rounded-sm py-1 text-xs text-muted-foreground hover:text-foreground hover:underline focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+        >
+          <Avatar className="size-5">
+            <AvatarImage src={post.author.avatar || undefined} alt="" />
+            <AvatarFallback className="text-xs">{post.author.name.charAt(0)}</AvatarFallback>
+          </Avatar>
+          <span className="truncate">{post.author.name}</span>
+        </Link>
+
+        <div className="flex shrink-0 items-center gap-1 text-xs font-semibold text-muted-foreground">
+          <Button
+            type="button"
+            variant="ghost"
+            size="sm"
+            aria-label={`${sharded ? "Remove Soul Shard" : "Ignite Soul Shard"}, ${shardsCount}`}
+            aria-pressed={sharded}
+            onClick={(event) => {
+              event.stopPropagation();
+              void toggleShard();
+            }}
+            className={`relative z-10 px-1.5 ${sharded ? "text-primary" : "hover:text-primary"}`}
+          >
+            <SoulShardIcon filled={sharded} className={isAnimating ? "animate-shard-pop" : ""} />
+            {shardsCount.toLocaleString()}
+          </Button>
+          <span className="flex items-center gap-1 pr-1">
+            <MessageCircle aria-hidden="true" className="size-3.5" />
+            {post.commentsCount.toLocaleString()}
+            <span className="sr-only">comments</span>
           </span>
         </div>
       </div>
-
-      {/* 2. Beneath-Pin Row: Title + Creator Profile + Direct Action Bar (Always visible on mobile & desktop) */}
-      <div className="px-1 flex flex-col gap-1">
-        <h4 className="font-heading font-bold text-xs sm:text-sm text-foreground line-clamp-2 leading-snug group-hover/pin:underline">
-          {item.title}
-        </h4>
-
-        <div className="flex items-center justify-between gap-2 mt-0.5">
-          {/* Creator Profile Link */}
-          <Link
-            href={`/profile/${item.author.username}`}
-            onClick={(e) => e.stopPropagation()}
-            className="flex items-center gap-1.5 min-w-0 group/creator hover:opacity-90 transition-opacity shrink"
-          >
-            <Avatar className="w-5 h-5 rounded-full ring-1 ring-border/50 shrink-0">
-              <AvatarImage src={item.author.avatar} alt={item.author.name} />
-              <AvatarFallback>{item.author.name[0]}</AvatarFallback>
-            </Avatar>
-            <span className="text-xs text-muted-foreground truncate group-hover/creator:text-foreground group-hover/creator:underline">
-              {item.author.name}
-            </span>
-          </Link>
-
-          {/* Clean Quick Actions: Flame Count Button + Share + More */}
-          <div className="flex items-center gap-1 shrink-0">
-            {/* Shard Ignition Button (Zero background box) */}
-            <div className="relative">
-              <button
-                type="button"
-                onClick={(e) => {
-                  e.stopPropagation();
-                  toggleShard();
-                }}
-                aria-label={sharded ? "Remove Soul Shard" : "Ignite Soul Shard"}
-                className={`h-7 px-1 text-xs font-bold transition-all flex items-center gap-1 cursor-pointer relative overflow-visible ${
-                  sharded
-                    ? "text-primary drop-shadow-[0_0_10px_rgba(255,42,54,0.4)]"
-                    : "text-muted-foreground hover:text-primary"
-                }`}
-              >
-                <div className={isAnimating ? "animate-shard-pop" : "group-hover/pin:scale-110 transition-transform"}>
-                  <SoulShardIcon 
-                    filled={sharded} 
-                    className={`w-4 h-4 ${
-                      sharded ? "text-primary filter drop-shadow-[0_0_8px_rgba(255,42,54,0.6)]" : "text-muted-foreground"
-                    }`} 
-                  />
-                </div>
-
-                <span className={`text-xs font-semibold ${sharded ? "text-primary font-bold" : "text-foreground"}`}>
-                  {shardsCount.toLocaleString()}
-                </span>
-
-                {/* Spark particle burst explosion */}
-                {isAnimating && (
-                  <div className="absolute inset-0 flex items-center justify-center pointer-events-none" aria-hidden="true">
-                    {sparks.map((s) => (
-                      <span
-                        key={s.id}
-                        className={`absolute rounded-full bg-primary animate-spark shadow-[0_0_6px_var(--primary)] ${s.size}`}
-                        style={
-                          {
-                            "--tx": s.tx,
-                            "--ty": s.ty,
-                          } as React.CSSProperties
-                        }
-                      />
-                    ))}
-                  </div>
-                )}
-              </button>
-            </div>
-
-            {/* Share */}
-            <button
-              type="button"
-              aria-label="Share pin"
-              onClick={(e) => e.stopPropagation()}
-              className="w-7 h-7 rounded-lg text-muted-foreground hover:text-foreground hover:bg-secondary/60 flex items-center justify-center transition-colors"
-            >
-              <Share2 className="w-3.5 h-3.5" />
-            </button>
-
-            {/* More */}
-            <button
-              type="button"
-              aria-label="More options"
-              onClick={(e) => e.stopPropagation()}
-              className="w-7 h-7 rounded-lg text-muted-foreground hover:text-foreground hover:bg-secondary/60 flex items-center justify-center transition-colors"
-            >
-              <MoreHorizontal className="w-3.5 h-3.5" />
-            </button>
-          </div>
-        </div>
-      </div>
-    </div>
+    </article>
   );
 }
