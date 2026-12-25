@@ -19,6 +19,19 @@ export function submissionFor(
   return previous && previous.uploadId === uploadId ? previous : { key: newKey(), uploadId };
 }
 
+interface PostText {
+  title: string;
+  caption: string;
+}
+
+/**
+ * A retry returns the post the first attempt created. If the text was edited in between, those edits
+ * aren't in it, and the user has to be told.
+ */
+export function isEarlierVersion(created: PostText, sent: PostText): boolean {
+  return created.title !== sent.title || created.caption !== sent.caption;
+}
+
 /** The upload expired or was already used, so only choosing the image again can help. */
 export function needsImageAgain(error: unknown): boolean {
   return error instanceof ApiRequestError && error.body?.code === "invalid_image_upload";

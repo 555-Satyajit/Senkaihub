@@ -133,7 +133,7 @@ export function ReportPostForm({ onSubmit }: ReportPostFormProps) {
       </div>
 
       <DialogFooter>
-        <DialogClose render={<Button type="button" variant="outline" />}>Cancel</DialogClose>
+        <DialogClose disabled={isSubmitting} render={<Button type="button" variant="outline" />}>Cancel</DialogClose>
         <Button type="submit" disabled={isSubmitting}>
           {isSubmitting ? "Sending…" : "Send report"}
         </Button>

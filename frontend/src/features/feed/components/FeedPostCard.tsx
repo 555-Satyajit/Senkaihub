@@ -40,7 +40,7 @@ import { pollOptionViews } from "../model/poll";
 import { usePostView } from "../hooks/usePostView";
 import { usePostActions } from "../hooks/usePostActions";
 import { useCurrentUser } from "@/features/auth";
-import { ApexChampionBadge, ApexGalleryBadge } from "@/features/hall-of-fame";
+import { ApexChampionBadge, ApexGalleryBadge, useRecordGalleryShard } from "@/features/hall-of-fame";
 import { ReportPostDialogContainer, canReportPost } from "@/features/report";
 
 interface FeedPostCardProps {
@@ -74,6 +74,7 @@ export function FeedPostCard({
 }: FeedPostCardProps) {
   const viewRef = usePostView(readOnly ? null : post.id);
   const { user } = useCurrentUser();
+  const recordGalleryShard = useRecordGalleryShard();
   const {
     sharded,
     shardsCount,
@@ -91,7 +92,11 @@ export function FeedPostCard({
     votePoll,
     editPost,
     removePost,
-  } = usePostActions(post, { onUpdated: onPostUpdated, onRemoved: onPostRemoved });
+  } = usePostActions(post, {
+    onUpdated: onPostUpdated,
+    onRemoved: onPostRemoved,
+    onSharded: recordGalleryShard,
+  });
   const isOwner = !readOnly && Boolean(user?.username && user.username === post.author.username);
   const canReport = !readOnly && canReportPost(user?.username, post.author.username);
   const menuTriggerRef = useRef<HTMLButtonElement>(null);

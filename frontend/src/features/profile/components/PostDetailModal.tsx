@@ -24,6 +24,7 @@ import { SoulShardIcon } from "@/components/icons/soul-shard-icon";
 import { CommentThreadContainer } from "@/features/comments";
 import { PostItem } from "@/features/feed/model/feed-types";
 import { usePostActions } from "@/features/feed/hooks/usePostActions";
+import { useRecordGalleryShard } from "@/features/hall-of-fame";
 
 interface PostDetailModalProps {
   post: PostItem | null;
@@ -32,8 +33,10 @@ interface PostDetailModalProps {
 }
 
 export function PostDetailModal({ post, open, onOpenChange }: PostDetailModalProps) {
+  const recordGalleryShard = useRecordGalleryShard();
   const { sharded, shardsCount, isBookmarked, toggleShard, toggleBookmark } = usePostActions(
     post ?? ({ id: "", likesCount: 0 } as PostItem),
+    { onSharded: recordGalleryShard },
   );
   const [copiedLink, setCopiedLink] = useState(false);
 

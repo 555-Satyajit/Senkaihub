@@ -5,10 +5,11 @@ import { fetchGalleryCategories } from "../api/apex-api";
 import { apexKeys } from "./apex-keys";
 
 /** The categories whose posts can enter the Art Gallery. */
-export function useGalleryCategories() {
+export function useGalleryCategories({ enabled = true }: { enabled?: boolean } = {}) {
   const { data, error, isPending, refetch } = useQuery({
     queryKey: apexKeys.galleryCategories,
     queryFn: fetchGalleryCategories,
+    enabled,
     staleTime: 5 * 60_000, // the server caches categories for as long
   });
   return {

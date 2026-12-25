@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { ApiRequestError } from "@/lib/api/errors";
-import { canSubmitPost, needsImageAgain, submissionFor } from "./post-submission";
+import { canSubmitPost, isEarlierVersion, needsImageAgain, submissionFor } from "./post-submission";
 
 describe("submissionFor", () => {
   let n = 0;
@@ -17,6 +17,15 @@ describe("submissionFor", () => {
     const first = submissionFor(null, "u1", newKey);
     expect(submissionFor(first, "u2", newKey).key).not.toBe(first.key);
     expect(submissionFor(first, null, newKey).key).not.toBe(first.key);
+  });
+});
+
+describe("isEarlierVersion", () => {
+  it("is true when the returned post doesn't have the text that was sent", () => {
+    const sent = { title: "Dragon", caption: "ink, edited" };
+    expect(isEarlierVersion({ ...sent }, sent)).toBe(false);
+    expect(isEarlierVersion({ ...sent, caption: "ink" }, sent)).toBe(true);
+    expect(isEarlierVersion({ ...sent, title: "Drgon" }, sent)).toBe(true);
   });
 });
 

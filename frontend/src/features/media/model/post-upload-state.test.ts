@@ -25,6 +25,8 @@ describe("stateFromPostStatus", () => {
       phase: "ready", uploadId: "u1", imageUrl: "https://cdn/a.webp",
       thumbnailUrl: "https://cdn/a_thumb.webp", blurDataUrl: "data:image/webp;base64,x",
     });
+    // A later check that fails doesn't undo it.
+    expect(stateFromPostStatus(ready, true)).toMatchObject({ phase: "ready", uploadId: "u1" });
   });
 
   it("shows the server's message, and offers a retry only when one could work", () => {
@@ -41,6 +43,7 @@ describe("stateFromPostStatus", () => {
 
   it("fails with a retry when the status can't be read or the upload was discarded", () => {
     expect(stateFromPostStatus(undefined, true)).toMatchObject({ phase: "failed", canRetry: true });
+    expect(stateFromPostStatus(status({}), true)).toMatchObject({ phase: "failed", canRetry: true });
     expect(stateFromPostStatus(status({ status: "discarded" }), false)).toMatchObject({
       phase: "failed", canRetry: true,
     });

@@ -36,7 +36,8 @@ export function ReportPostDialogContainer({
   return (
     <ReportPostDialog
       open={open}
-      onOpenChange={onOpenChange}
+      // Stays open while sending: a failure has to be seen, and it is shown in the form.
+      onOpenChange={(next) => (next || !report.isPending) && onOpenChange(next)}
       onSubmit={submit}
       returnFocusRef={returnFocusRef}
     />

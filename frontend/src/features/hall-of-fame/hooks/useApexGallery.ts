@@ -1,16 +1,18 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
-import { useInfiniteQuery, useQueryClient, type InfiniteData } from "@tanstack/react-query";
-import { dedupePosts, type PostShardResult } from "@/features/feed";
+import { useEffect, useMemo, useState } from "react";
+import { useInfiniteQuery } from "@tanstack/react-query";
+import { dedupePosts } from "@/features/feed";
 import { fetchApexGallery } from "../api/apex-api";
-import type { ApexGalleryPage, ApexLane } from "../model/apex-types";
-import { withShardResult } from "../model/gallery-cache";
+import type { ApexLane } from "../model/apex-types";
 import { apexKeys } from "./apex-keys";
+import { useRecordGalleryShard } from "./useRecordGalleryShard";
 
 interface UseApexGalleryOptions {
   category?: string;
   lane?: ApexLane;
+  /** False while the gallery isn't on screen, so nothing is requested. */
+  enabled?: boolean;
 }
 
 /**
@@ -18,8 +20,11 @@ interface UseApexGalleryOptions {
  * Each category and lane is its own query, so switching starts over and a late response for the
  * previous one never shows up.
  */
-export function useApexGallery({ category = "all", lane = "trending" }: UseApexGalleryOptions = {}) {
-  const queryClient = useQueryClient();
+export function useApexGallery({
+  category = "all",
+  lane = "trending",
+  enabled = true,
+}: UseApexGalleryOptions = {}) {
   // State, not a ref object: the sentinel may mount after the first page has loaded.
   const [sentinel, sentinelRef] = useState<HTMLElement | null>(null);
 
@@ -38,6 +43,7 @@ export function useApexGallery({ category = "all", lane = "trending" }: UseApexG
     queryFn: ({ pageParam }) => fetchApexGallery({ category, lane, cursor: pageParam }),
     initialPageParam: null as string | null,
     getNextPageParam: (lastPage) => lastPage.nextCursor,
+    enabled,
     staleTime: 60_000, // the server caches the first page for as long
   });
 
@@ -58,20 +64,7 @@ export function useApexGallery({ category = "all", lane = "trending" }: UseApexG
     return () => observer.disconnect();
   }, [sentinel, canLoadMore, fetchNextPage]);
 
-  // A post can be cached under several categories and lanes. Without this, switching away and back
-  // would show the count from before the shard.
-  const recordShard = useCallback(
-    (postId: string, result: PostShardResult) => {
-      for (const query of queryClient.getQueryCache().findAll({ queryKey: apexKeys.galleries })) {
-        queryClient.setQueryData<InfiniteData<ApexGalleryPage, string | null>>(
-          query.queryKey,
-          (cached) => cached && withShardResult(cached, postId, result),
-          { updatedAt: query.state.dataUpdatedAt }, // the rest of the page is no fresher
-        );
-      }
-    },
-    [queryClient],
-  );
+  const recordShard = useRecordGalleryShard();
 
   return {
     items,

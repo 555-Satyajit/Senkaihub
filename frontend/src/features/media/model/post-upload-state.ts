@@ -19,12 +19,14 @@ const FINAL_ERRORS = new Set([
   "file_too_large",
 ]);
 
-/** While processing, the server's status decides what the user sees next. */
+/**
+ * While processing, the server's status decides what the user sees next. A final status stays, even
+ * if a later check fails.
+ */
 export function stateFromPostStatus(
   status: PostUploadStatus | undefined,
   checkFailed: boolean,
 ): PostUploadState {
-  if (checkFailed) return { phase: "failed", message: STATUS_CHECK_FAILED, canRetry: true };
   if (status?.status === "ready" && status.image_url) {
     return {
       phase: "ready",
@@ -41,6 +43,7 @@ export function stateFromPostStatus(
       canRetry: !FINAL_ERRORS.has(status.error_code ?? ""),
     };
   }
+  if (checkFailed) return { phase: "failed", message: STATUS_CHECK_FAILED, canRetry: true };
   return { phase: "processing" };
 }
 

@@ -26,8 +26,9 @@ export function ApexContainer() {
   const [lane, setLane] = useState<ApexLane>("trending");
   const [timeframe, setTimeframe] = useState<ApexTimeframe>("weekly");
 
-  const gallery = useApexGallery({ category, lane });
-  const galleryCategories = useGalleryCategories();
+  const galleryOpen = mainTab === "gallery";
+  const gallery = useApexGallery({ category, lane, enabled: galleryOpen });
+  const galleryCategories = useGalleryCategories({ enabled: galleryOpen });
 
   return (
     <Tabs

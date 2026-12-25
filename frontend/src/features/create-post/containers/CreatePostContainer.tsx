@@ -14,6 +14,7 @@ import {
 } from "lucide-react";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
+import { toast } from "@/components/ui/toast";
 import {
   Select,
   SelectContent,
@@ -58,6 +59,7 @@ import { canEnterApexGallery } from "../model/apex-gallery";
 import {
   IMAGE_AGAIN_MESSAGE,
   canSubmitPost,
+  isEarlierVersion,
   needsImageAgain,
   submissionFor,
   type PostSubmission,
@@ -207,11 +209,12 @@ export function CreatePostContainer() {
     const categorySlug = selectedCategory?.slug || "";
     const clanName = selectedClan.startsWith("Public Feed") ? null : selectedClan;
 
+    const text = { title: title.trim(), caption: rawText.trim() };
+
     try {
-      await createPost(
+      const created = await createPost(
         {
-          title: title.trim(),
-          caption: rawText.trim(),
+          ...text,
           category_slug: categorySlug,
           clan_name: clanName,
           image_upload_id: submission.uploadId,
@@ -223,6 +226,13 @@ export function CreatePostContainer() {
         },
         submission.key
       );
+      if (isEarlierVersion(created, text)) {
+        toast.add({
+          type: "info",
+          title: "This post was already published",
+          description: "Your latest changes weren’t saved. Edit the post to add them.",
+        });
+      }
     } catch (err) {
       setIsSubmitting(false);
       if (needsImageAgain(err)) {
@@ -354,7 +364,7 @@ export function CreatePostContainer() {
             onOpenPreview={() => setIsImagePreviewOpen(true)}
             onReplace={() => fileInputRef.current?.click()}
             onRemove={handleRemoveImage}
-            onRetry={() => imageUpload.start(image.file)}
+            onRetry={imageUpload.retry}
           />
         )}
 
