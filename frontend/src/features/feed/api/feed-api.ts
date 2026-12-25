@@ -68,7 +68,7 @@ export function mapApiPostToPostItem(p: ApiFeedPost): PostItem {
     },
     title: p.title,
     animeTitle: p.category.name,
-    spoilerSafeFor: p.is_spoiler ? p.spoiler_threshold : undefined,
+    spoilerSafeFor: p.is_spoiler ? p.spoiler_threshold || "Spoiler" : undefined,
     category: p.category.name as PostCategory,
     caption: p.caption,
     hashtags: [],

@@ -494,6 +494,10 @@ def get_hall_of_fame(
         # The live author wins over the one recorded when the entry was written.
         author_id = post.author_id if post is not None else row["author_id"]
         is_private = author_id in private_ids
+        # Without a post or a recorded flag nobody knows, so the image counts as a spoiler.
+        is_spoiler = (
+            post.is_spoiler if post is not None else row["snapshot"].get("is_spoiler", True)
+        )
         entries.append(
             {
                 "rank": row["rank"],
@@ -502,7 +506,11 @@ def get_hall_of_fame(
                 "comments": row["comments"],
                 "awarded_at": row["awarded_at"],
                 "post": live_items.get(row["post_id"]),
-                "snapshot": {**row["snapshot"], **(PRIVATE_CREATOR if is_private else {})},
+                "snapshot": {
+                    **row["snapshot"],
+                    "is_spoiler": is_spoiler,
+                    **(PRIVATE_CREATOR if is_private else {}),
+                },
                 "post_removed": post is None,
                 "private_creator": is_private,
             }

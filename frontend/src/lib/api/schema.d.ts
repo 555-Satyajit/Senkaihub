@@ -1372,6 +1372,8 @@ export interface components {
              * @default
              */
             blur_data_url: string;
+            /** Is Spoiler */
+            is_spoiler: boolean;
             /**
              * Category Slug
              * @default

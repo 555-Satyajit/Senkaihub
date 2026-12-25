@@ -154,6 +154,7 @@ class HofSnapshotOut(Schema):
     thumbnail_url: str = ""
     image_url: str = ""
     blur_data_url: str = ""
+    is_spoiler: bool
     category_slug: str = ""
     category_name: str = ""
     author_username: str = ""

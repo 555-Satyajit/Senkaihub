@@ -24,6 +24,7 @@ const entry = (rank: number, overrides: Partial<HallOfFameEntry> = {}): HallOfFa
     thumbnailUrl: "",
     imageUrl: "old.webp",
     blurDataUrl: "",
+    isSpoiler: false,
     categorySlug: "art",
     categoryName: "Art",
     authorUsername: "aki",
@@ -54,6 +55,16 @@ describe("hofCard", () => {
       postHref: null,
       authorHref: null,
     });
+  });
+
+  it("keeps a spoiler blurred with and without its post", () => {
+    const base = entry(1);
+    const spoiler = { ...base.snapshot, isSpoiler: true };
+    expect(hofCard(entry(1, { post: { ...post, spoilerSafeFor: "Episode 6" } })).spoiler).toBe("Spoiler: Episode 6");
+    expect(hofCard(entry(1, { post })).spoiler).toBeNull();
+    expect(hofCard(entry(1, { postRemoved: true, snapshot: spoiler })).spoiler).toBe("Spoiler");
+    expect(hofCard(entry(1, { privateCreator: true, snapshot: spoiler })).spoiler).toBe("Spoiler");
+    expect(hofCard(base).spoiler).toBeNull();
   });
 
   it("never names a private creator", () => {

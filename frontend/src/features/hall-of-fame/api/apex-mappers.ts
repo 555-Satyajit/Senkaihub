@@ -47,6 +47,7 @@ function mapSnapshot(raw: ApiHofSnapshot): HofSnapshot {
     thumbnailUrl: raw.thumbnail_url,
     imageUrl: raw.image_url,
     blurDataUrl: raw.blur_data_url,
+    isSpoiler: raw.is_spoiler,
     categorySlug: raw.category_slug,
     categoryName: raw.category_name,
     authorUsername: raw.author_username,

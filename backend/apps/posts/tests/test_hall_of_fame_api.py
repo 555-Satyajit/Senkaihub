@@ -131,6 +131,58 @@ def test_private_author_is_hidden_on_the_next_request(client, category, post_del
     assert _get(client, period_key=KEY)["entries"][0]["snapshot"]["author_display_name"] == "Aki"
 
 
+def _snapshot_spoiler(client) -> bool:
+    [out] = _get(client, period_key=KEY)["entries"]
+    return out["snapshot"]["is_spoiler"]
+
+
+@pytest.mark.parametrize("is_spoiler", [True, False])
+@pytest.mark.parametrize("recorded", [True, False, None])
+def test_a_deleted_post_leaves_its_final_spoiler_flag(
+    client, category, is_spoiler, recorded, django_capture_on_commit_callbacks
+):
+    entry = _entry(category)
+    # Edited after it won, or (None) written before snapshots had the flag.
+    if recorded is None:
+        del entry.snapshot["is_spoiler"]
+    else:
+        entry.snapshot["is_spoiler"] = recorded
+    entry.save(update_fields=["snapshot"])
+    Post.objects.filter(pk=entry.post_id).update(is_spoiler=is_spoiler)
+    assert _snapshot_spoiler(client) is is_spoiler  # the live flag; this also warms the cache
+
+    with django_capture_on_commit_callbacks(execute=True):
+        Post.objects.get(pk=entry.post_id).delete()
+    for _ in range(2):  # from the database, then from the cached rows
+        assert _snapshot_spoiler(client) is is_spoiler
+
+
+def test_a_deleted_account_leaves_the_spoiler_flag_of_its_posts(client, category):
+    entry = _entry(category)
+    Post.objects.filter(pk=entry.post_id).update(is_spoiler=True)
+    entry.author.delete()
+    entry.refresh_from_db()
+    assert (entry.post_id, entry.author_id, entry.snapshot["is_spoiler"]) == (None, None, True)
+    assert _snapshot_spoiler(client) is True
+
+
+def test_a_private_authors_post_keeps_its_spoiler_flag(client, category):
+    entry = _entry(category)
+    Post.objects.filter(pk=entry.post_id).update(is_spoiler=True)
+    entry.author.is_private = True
+    entry.author.save(update_fields=["is_private"])
+    [out] = _get(client, period_key=KEY)["entries"]
+    assert (out["post"], out["snapshot"]["is_spoiler"]) == (None, True)
+
+
+def test_a_snapshot_without_post_or_flag_counts_as_a_spoiler(client, category):
+    entry = _entry(category)
+    del entry.snapshot["is_spoiler"]
+    entry.post = None
+    entry.save(update_fields=["snapshot", "post"])
+    assert _snapshot_spoiler(client) is True
+
+
 @pytest.mark.parametrize(
     ("period_type", "key"),
     [("weekly", "2026-12"), ("weekly", "2026-W54"), ("monthly", "2026"), ("yearly", "nope")],
