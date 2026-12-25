@@ -7,6 +7,7 @@ from uuid import UUID
 from django.conf import settings
 from django.contrib.auth import get_user_model
 from django.db import transaction
+from django.db.models import Q
 from django.utils import timezone
 from PIL import Image
 
@@ -26,6 +27,9 @@ PENDING_TIMEOUT = timedelta(minutes=10)
 PROCESSING_TIMEOUT = timedelta(minutes=2)
 # How long a processed post image or proof waits to be used before it is deleted.
 UNUSED_POST_UPLOAD_TTL = timedelta(hours=24)
+# When the hourly job gives up on an unfinished upload nobody asks about any more. Longer than the
+# timeouts above, so it never ends one that a slow queue would still finish.
+ABANDONED_AFTER = timedelta(hours=1)
 IMMUTABLE_CACHE_CONTROL = "public, max-age=31536000, immutable"
 PRIVATE_CACHE_CONTROL = "private, no-store"
 
@@ -287,9 +291,9 @@ def fail_upload(upload_id, code: str, message: str = "") -> None:
     )
     if not failed:
         return  # it moved on meanwhile, so its files may be in use
-    _delete_quietly(upload.source_key, private=upload.is_private)
     # Read again: a worker may have recorded result files since the first read.
     upload.refresh_from_db()
+    _delete_source(upload)
     _delete_results(upload)
 
 
@@ -329,7 +333,7 @@ def process_banner_upload(upload_id) -> None:
         bytes=len(webp),
         updated_at=timezone.now(),
     )
-    _delete_quietly(upload.source_key)
+    _delete_source(upload)
     # Lost the race: it timed out, or another delivery of this task already finished it. The
     # key is the same for every delivery, so keep the file if a row still points at it.
     if not updated and not MediaUpload.objects.filter(result_key=result_key).exists():
@@ -401,7 +405,7 @@ def _process_image(upload_id, *, folder: str, max_bytes: int, scan: Scanner) -> 
         bytes=len(result.full),
         updated_at=timezone.now(),
     )
-    _delete_quietly(upload.source_key, private=upload.is_private)
+    _delete_source(upload)
     if not updated and not row.filter(status=MediaUpload.Status.READY).exists():
         # It failed meanwhile, and that cleanup may have run before these files were written.
         row.update(result_key=result_key, thumb_key=thumb_key)
@@ -412,8 +416,8 @@ def _process_image(upload_id, *, folder: str, max_bytes: int, scan: Scanner) -> 
 def _discard(uploads: list[MediaUpload]) -> None:
     """Mark uploads discarded now and delete their files once that commits.
 
-    A discarded row keeps its result_key until the file is really gone, so a failed delete is
-    retried by purge_discarded_banners instead of leaking the file.
+    A discarded row keeps its keys until the files are really gone, so a failed delete is retried
+    by purge_leftover_files instead of leaking the file.
     """
     if not uploads:
         return
@@ -423,7 +427,7 @@ def _discard(uploads: list[MediaUpload]) -> None:
 
     def delete_files():
         for upload in uploads:
-            _delete_quietly(upload.source_key, private=upload.is_private)
+            _delete_source(upload)
             _delete_results(upload)
 
     transaction.on_commit(delete_files)
@@ -431,6 +435,12 @@ def _discard(uploads: list[MediaUpload]) -> None:
 
 # Uploads that will never be used again, so their result files can go.
 DEAD_STATUSES = (MediaUpload.Status.DISCARDED, MediaUpload.Status.FAILED)
+
+
+def _delete_source(upload: MediaUpload) -> None:
+    """Delete the original of an upload that is done. Its key stays until the file is gone."""
+    if upload.source_key and _delete_quietly(upload.source_key, private=upload.is_private):
+        MediaUpload.objects.filter(pk=upload.pk).update(source_key="")
 
 
 def _delete_results(upload: MediaUpload) -> None:
@@ -442,13 +452,43 @@ def _delete_results(upload: MediaUpload) -> None:
         row.update(thumb_key="")
 
 
-def purge_discarded_banners() -> None:
-    """Retry deleting files of discarded or failed uploads (any kind) that are still there."""
-    leftovers = MediaUpload.objects.filter(status__in=DEAD_STATUSES).exclude(
-        result_key="", thumb_key=""
+def purge_leftover_files() -> None:
+    """Retry failed deletes: originals of finished uploads, and every file of dead ones."""
+    dead = Q(status__in=DEAD_STATUSES)
+    finished = dead | Q(status=MediaUpload.Status.READY)
+    leftovers = MediaUpload.objects.filter(
+        (finished & ~Q(source_key="")) | (dead & ~Q(result_key="", thumb_key=""))
     )
-    for upload in leftovers.only("pk", "kind", "result_key", "thumb_key"):
-        _delete_results(upload)
+    fields = ("pk", "kind", "status", "source_key", "result_key", "thumb_key")
+    for upload in leftovers.only(*fields).iterator():
+        _delete_source(upload)
+        if upload.status in DEAD_STATUSES:
+            _delete_results(upload)
+
+
+def fail_abandoned_uploads() -> None:
+    """Time out uploads that were never confirmed, or whose worker died, and delete their files.
+
+    A status request does the same, but nobody sends one once the tab is closed.
+    """
+    before = timezone.now() - ABANDONED_AFTER
+    abandoned = MediaUpload.objects.filter(
+        Q(status=MediaUpload.Status.PENDING, created_at__lt=before)
+        | Q(status=MediaUpload.Status.PROCESSING, updated_at__lt=before)
+    )
+    for upload_id in list(abandoned.values_list("pk", flat=True)):
+        fail_upload(upload_id, "timed_out")
+
+
+def delete_files_of_deleted_proof_upload(sender, instance: MediaUpload, **kwargs) -> None:
+    """The row is going, most likely with its owner's account, so its private files go too.
+
+    There is no row left to retry from: this is tried once.
+    """
+    if instance.kind != MediaUpload.Kind.PROOF:
+        return
+    keys = (instance.source_key, instance.result_key, instance.thumb_key)
+    transaction.on_commit(lambda: [_delete_quietly(key, private=True) for key in keys])
 
 
 def discard_unused_post_uploads() -> None:

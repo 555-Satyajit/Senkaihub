@@ -1,4 +1,5 @@
 from celery import shared_task
+from django.db import DatabaseError
 
 from apps.media import duplicates, services, storage
 from apps.media.models import MediaUpload
@@ -45,10 +46,18 @@ PROCESS_TASKS = {
 }
 
 
-@shared_task(ignore_result=True)
+@shared_task(
+    ignore_result=True, autoretry_for=(DatabaseError,), retry_backoff=True, max_retries=MAX_RETRIES
+)
 def check_duplicate_image_task(post_id: int) -> None:
     """Look for other people's posts with the same image as this new post."""
     duplicates.check_duplicate_image(post_id)
+
+
+@shared_task(ignore_result=True)
+def check_missed_duplicates_task() -> None:
+    """Hourly: make up for checks that were lost, for example while the broker was down."""
+    duplicates.check_missed_duplicates()
 
 
 @shared_task
@@ -57,5 +66,6 @@ def purge_discarded_banners_task() -> None:
 
     Keeps its original name: the database scheduler would go on running a renamed task's old row.
     """
-    services.purge_discarded_banners()
+    services.fail_abandoned_uploads()
     services.discard_unused_post_uploads()
+    services.purge_leftover_files()

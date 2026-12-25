@@ -299,6 +299,30 @@ def test_unused_proof_uploads_are_purged(upload, artist, r2, django_capture_on_c
     assert r2.private == {}
 
 
+@pytest.mark.parametrize("processed", [True, False])
+def test_deleting_the_account_deletes_unsubmitted_proofs(
+    upload, artist, r2, processed, django_capture_on_commit_callbacks
+):
+    if processed:
+        upload(artist)
+    else:  # uploaded, but the tab was closed before confirming
+        slot = send(client_for(artist), UPLOADS, content_type="image/png", size=9).json()
+        r2.private[MediaUpload.objects.get(pk=slot["id"]).source_key] = b"original"
+    assert r2.private
+    with django_capture_on_commit_callbacks(execute=True):
+        artist.delete()
+    assert r2.private == {}
+
+
+def test_after_an_exclusion_the_answer_does_not_mention_it(submit, post, artist):
+    submit()
+    review_proof(OriginalProof.objects.get().pk, approve=True, by=UserFactory())
+    before = submit().json()
+    exclude_post(post, "admin")
+    assert submit().json() == before
+    assert before["code"] == "proof_approved" and "verified" not in before["message"]
+
+
 def test_exclusion_takes_the_badge_for_good_but_a_hold_does_not(submit, post):
     submit()
     admin = UserFactory()

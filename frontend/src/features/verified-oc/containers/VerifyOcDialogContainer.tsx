@@ -80,7 +80,12 @@ function ProofState({ postId, isSending, onSend }: ProofStateProps) {
     return <p className="text-sm">Your proof is being reviewed. The badge appears if it’s approved.</p>;
   }
   if (proof?.status === "approved") {
-    return <p className="text-sm">This post is verified. The badge shows after a refresh.</p>;
+    // Neutral on purpose: an exclusion can take the badge away, and the author isn't told.
+    return (
+      <p className="text-sm">
+        Your proof for this post was already reviewed, so there’s nothing more to send.
+      </p>
+    );
   }
   return (
     <ProofFormContainer

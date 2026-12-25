@@ -233,7 +233,7 @@ def test_failed_banner_delete_is_retried(user_client, fake_r2, monkeypatch):
     assert upload.status == MediaUpload.Status.DISCARDED
     assert upload.result_key in fake_r2.objects  # still owed a delete
 
-    services.purge_discarded_banners()
+    services.purge_leftover_files()
     assert f"banners/{user_client.user.id}/unsaved.webp" not in fake_r2.objects
     upload.refresh_from_db()
     assert upload.result_key == ""

@@ -36,7 +36,10 @@ def submit_proof(
     # An excluded post is accepted like any other: refusing it here would tell the author.
     statuses = set(post.proofs.values_list("status", flat=True))
     if OriginalProof.Status.APPROVED in statuses:
-        raise RuleViolation("proof_approved", "This post was already verified.", status=409)
+        # Neutral on purpose: an exclusion took the badge away and the author isn't told.
+        raise RuleViolation(
+            "proof_approved", "Your proof for this post was already reviewed.", status=409
+        )
     if OriginalProof.Status.PENDING in statuses:
         raise RuleViolation("proof_pending", "Your proof is already being reviewed.", status=409)
     if not 1 <= len(set(upload_ids)) <= MAX_PROOF_IMAGES:

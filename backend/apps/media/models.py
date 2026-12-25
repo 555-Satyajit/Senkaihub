@@ -26,7 +26,8 @@ class MediaUpload(models.Model):
     kind = models.CharField(max_length=20, choices=Kind.choices)
     status = models.CharField(max_length=20, choices=Status.choices, default=Status.PENDING)
     content_type = models.CharField(max_length=50)
-    source_key = models.CharField(max_length=300)
+    # The original, until its file is deleted. It still has its metadata, which can include GPS.
+    source_key = models.CharField(max_length=300, blank=True)
     result_key = models.CharField(max_length=300, blank=True)
     # Post images only: the 480px thumbnail and the inline blur placeholder.
     thumb_key = models.CharField(max_length=300, blank=True)
@@ -43,6 +44,8 @@ class MediaUpload(models.Model):
     # 64-bit numbers; null when the image is too plain to compare.
     phash = models.BigIntegerField(null=True, blank=True)
     phash_mirror = models.BigIntegerField(null=True, blank=True)
+    # When the post using this image was compared with everyone else's (media.duplicates).
+    duplicates_checked_at = models.DateTimeField(null=True, blank=True)
     # When a post or a proof took this upload, which makes it single-use. It stays set if the post
     # is deleted, so a post image outlives its post (Hall of Fame snapshots show it).
     claimed_at = models.DateTimeField(null=True, blank=True)

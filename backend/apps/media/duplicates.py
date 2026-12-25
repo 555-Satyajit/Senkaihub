@@ -1,15 +1,25 @@
 """Finds posts of other people that show the same image, and tells the admins about both."""
 
+import logging
+from datetime import timedelta
+
 from django.conf import settings
 from django.db import transaction
+from django.utils import timezone
 
 from apps.media import selectors
+from apps.media.models import MediaUpload
 from apps.moderation.models import IntegritySignal
 from apps.moderation.services import record_signal
 from apps.posts.models import Post
 
 # A popular image can have many copies; the closest ones are evidence enough.
 MAX_MATCHES = 5
+# A new post's own task needs a moment; after this it counts as lost.
+CHECK_OVERDUE_AFTER = timedelta(minutes=10)
+MISSED_CHECKS_PER_RUN = 500
+
+logger = logging.getLogger(__name__)
 
 
 def _flag(post: Post, other: Post, distance: int) -> None:
@@ -55,4 +65,20 @@ def check_duplicate_image(post_id: int) -> int:
         if other := others.get(other_id):
             _flag(post, other, distance)
             _flag(other, post, distance)
+    # Last, so a check that breaks off is made up for by check_missed_duplicates.
+    MediaUpload.objects.filter(pk=post.image_upload_id).update(duplicates_checked_at=timezone.now())
     return len(matches)
+
+
+def check_missed_duplicates() -> None:
+    """Check posts whose own check never finished, oldest first."""
+    missed = Post.objects.filter(
+        image_upload__phash__isnull=False,
+        image_upload__duplicates_checked_at__isnull=True,
+        created_at__lt=timezone.now() - CHECK_OVERDUE_AFTER,
+    ).order_by("pk")
+    for post_id in list(missed.values_list("pk", flat=True)[:MISSED_CHECKS_PER_RUN]):
+        try:
+            check_duplicate_image(post_id)
+        except Exception:
+            logger.exception("Could not check post %s for copies", post_id)

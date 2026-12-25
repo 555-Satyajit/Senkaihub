@@ -48,6 +48,7 @@ def test_celery_beat_schedules_banner_purge_and_every_flush_task_once():
     assert sorted(tasks) == sorted(
         [
             "apps.media.tasks.purge_discarded_banners_task",
+            "apps.media.tasks.check_missed_duplicates_task",
             "apps.posts.tasks.flush_soul_shards_task",
             "apps.posts.tasks.flush_comment_soul_shards_task",
             "apps.posts.tasks.flush_post_views_task",

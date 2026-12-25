@@ -82,6 +82,8 @@ class Command(BaseCommand):
         if post.image_upload is None:
             _legacy_upload(post, key)
         MediaUpload.objects.filter(pk=post.image_upload_id).update(
-            phash=hashes[0], phash_mirror=hashes[1]
+            phash=hashes[0],
+            phash_mirror=hashes[1],
+            duplicates_checked_at=timezone.now(),  # or the hourly job would check every old post
         )
         return "hashed"

@@ -15,7 +15,7 @@ from apps.media.duplicates import MAX_MATCHES, check_duplicate_image
 from apps.media.models import MediaUpload
 from apps.media.scanners import scan_post_upload
 from apps.media.scanners.phash import distance, hash_pair, to_signed
-from apps.media.tasks import check_duplicate_image_task
+from apps.media.tasks import check_duplicate_image_task, check_missed_duplicates_task
 from apps.moderation.models import IntegritySignal
 from apps.moderation.queue_services import decide_signal
 from apps.posts.models import Post, PostCategory
@@ -36,6 +36,20 @@ def art(seed: int, size=(900, 1200)) -> Image.Image:
         w, h = rng.randrange(150, 500), rng.randrange(150, 500)
         color = tuple(rng.randrange(256) for _ in range(3))
         draw.ellipse((x - w // 2, y - h // 2, x + w // 2, y + h // 2), fill=color)
+    return image
+
+
+def sketch(seed: int, low=0.36, high=0.64) -> Image.Image:
+    """Thin black lines on white paper, by default small and in the middle of the page."""
+    rng = random.Random(seed)  # noqa: S311
+    image = Image.new("RGB", (1000, 1000), "white")
+    draw = ImageDraw.Draw(image)
+    for _ in range(rng.randint(5, 12)):
+        points = [
+            (rng.uniform(low, high) * 1000, rng.uniform(low, high) * 1000)
+            for _ in range(rng.randint(2, 5))
+        ]
+        draw.line(points, fill="black", width=5)
     return image
 
 
@@ -78,6 +92,26 @@ def test_unrelated_images_are_far_apart():
     for index, one in enumerate(pictures):
         for other in pictures[index + 1 :]:
             assert closest(one, other) > MAX_DISTANCE
+
+
+@pytest.mark.parametrize("area", [(0.36, 0.64), (0.1, 0.9)], ids=["small", "large"])
+def test_unrelated_line_art_on_white_paper_does_not_match(area):
+    hashes = [pair for seed in range(60) if (pair := hash_pair(sketch(seed, *area)))]
+    assert len(hashes) > 50  # not fixed by leaving line art out
+    for index, (normal, mirrored) in enumerate(hashes):
+        for other, _ in hashes[index + 1 :]:
+            assert min(distance(other, normal), distance(other, mirrored)) > MAX_DISTANCE
+
+
+@pytest.mark.parametrize("seed", range(5))
+def test_a_changed_copy_of_line_art_stays_close(seed):
+    original = sketch(seed)
+    small = original.resize((500, 500))
+    for copy in (saved(small, quality=60), ImageOps.mirror(small), cropped(original)):
+        assert closest(original, copy) <= MAX_DISTANCE
+    more_paper = Image.new("RGB", (1400, 1200), "white")
+    more_paper.paste(original, (300, 50))
+    assert closest(original, more_paper) <= MAX_DISTANCE
 
 
 @pytest.mark.parametrize(
@@ -247,4 +281,34 @@ def test_backfill_hashes_old_posts_once(make_post, fake_r2):
     for post in (gone, foreign):
         post.image_upload.refresh_from_db()
         assert post.image_upload.phash is None
+    assert not IntegritySignal.objects.exists()
+
+
+@pytest.mark.django_db
+def test_a_lost_check_is_made_up_for_once(make_post, monkeypatch):
+    first, copy = make_post(art(1)), make_post(art(1))
+    check_missed_duplicates_task()
+    assert not IntegritySignal.objects.exists()  # just posted: their own checks may still run
+
+    Post.objects.update(created_at=timezone.now() - timedelta(hours=1))
+    with monkeypatch.context() as broken:
+        broken.setattr(selectors, "find_similar_post_uploads", lambda *args, **kwargs: 1 / 0)
+        check_missed_duplicates_task()
+    assert not MediaUpload.objects.filter(duplicates_checked_at__isnull=False).exists()
+
+    check_missed_duplicates_task()
+    assert len(_signals(first)) == len(_signals(copy)) == 1
+    assert not MediaUpload.objects.filter(duplicates_checked_at__isnull=True).exists()
+
+
+@pytest.mark.django_db
+def test_backfilled_posts_are_not_checked(make_post, fake_r2):
+    out = BytesIO()
+    art(1).save(out, "WEBP")
+    fake_r2.objects["posts/1/old.webp"] = out.getvalue()
+    for _ in range(2):
+        make_post(image_url="https://media.test/posts/1/old.webp")
+    call_command("backfill_post_phashes")
+    Post.objects.update(created_at=timezone.now() - timedelta(hours=1))
+    check_missed_duplicates_task()
     assert not IntegritySignal.objects.exists()

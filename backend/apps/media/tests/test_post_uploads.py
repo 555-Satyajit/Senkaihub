@@ -370,7 +370,7 @@ def test_a_failing_delivery_keeps_files_another_is_about_to_publish(
     assert upload.status == MediaUpload.Status.READY
     assert set(fake_r2.objects) == {upload.result_key, upload.thumb_key}
     services.fail_upload(upload.pk, "processing_error")  # B's retries run out
-    services.purge_discarded_banners()
+    services.purge_leftover_files()
     assert set(fake_r2.objects) == {upload.result_key, upload.thumb_key}
 
 
@@ -396,7 +396,7 @@ def test_files_that_could_not_be_deleted_are_retried_by_the_purge(
     upload.refresh_from_db()
     assert upload.result_key in fake_r2.objects  # still owed a delete
 
-    services.purge_discarded_banners()
+    services.purge_leftover_files()
     assert not any(key.startswith("posts/") for key in fake_r2.objects)
     upload.refresh_from_db()
     assert (upload.result_key, upload.thumb_key) == ("", "")
@@ -530,3 +530,37 @@ def test_purge_retries_when_only_the_thumbnail_delete_failed(
     assert fake_r2.objects == {}
     upload.refresh_from_db()
     assert (upload.result_key, upload.thumb_key) == ("", "")
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize("status", ["pending", "processing"])
+def test_the_hourly_job_ends_abandoned_uploads_and_deletes_the_original(
+    user_client, fake_r2, status
+):
+    old, recent = (MediaUpload.objects.get(pk=_start(user_client).json()["id"]) for _ in "ab")
+    for upload in (old, recent):
+        fake_r2.objects[upload.source_key] = b"original"
+    MediaUpload.objects.update(status=status)
+    long_ago = timezone.now() - services.ABANDONED_AFTER - timedelta(seconds=1)
+    MediaUpload.objects.filter(pk=old.pk).update(created_at=long_ago, updated_at=long_ago)
+    purge_discarded_banners_task()
+    assert set(fake_r2.objects) == {recent.source_key}
+    states = dict(MediaUpload.objects.values_list("pk", "status"))
+    assert states == {old.pk: "failed", recent.pk: status}
+
+
+@pytest.mark.django_db
+def test_an_original_that_could_not_be_deleted_is_retried(user_client, fake_r2, monkeypatch):
+    def down(*args, **kwargs):
+        raise EndpointConnectionError(endpoint_url="https://r2.test")
+
+    upload = _processing(user_client, fake_r2)
+    with monkeypatch.context() as outage:
+        outage.setattr(storage, "delete", down)
+        services.process_post_upload(upload.pk)
+    upload.refresh_from_db()
+    assert upload.status == "ready" and upload.source_key in fake_r2.objects
+    purge_discarded_banners_task()
+    assert set(fake_r2.objects) == {upload.result_key, upload.thumb_key}  # still in use
+    upload.refresh_from_db()
+    assert upload.source_key == ""
