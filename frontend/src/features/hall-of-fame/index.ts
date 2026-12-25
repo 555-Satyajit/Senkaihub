@@ -1,6 +1,7 @@
 export * from "./containers/ApexContainer";
 export * from "./model/apex-types";
 export * from "./model/apex-format";
+export * from "./model/apex-tabs";
 export * from "./hooks/useApexGallery";
 export * from "./hooks/useHallOfFame";
 export * from "./hooks/useHofPeriods";
@@ -9,4 +10,5 @@ export * from "./components/PinterestArtCard";
 export * from "./components/ApexChampionBadge";
 export * from "./components/ApexGalleryBadge";
 export * from "./components/ArtGallerySection";
+export * from "./components/ApexGallerySkeleton";
 export * from "./components/HallOfFameSection";

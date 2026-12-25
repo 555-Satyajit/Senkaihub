@@ -285,9 +285,10 @@ cd frontend; pnpm test -- --run
 
 ## Step 14: The Apex — Hall of Fame & Art Gallery
 
-**Frontend:** `frontend/src/features/hall-of-fame/` has the data layer for every endpoint in this step. No screen uses it yet: `/apex` renders sample data until #32 (gallery) and #35 (Hall of Fame).
+**Frontend:** `frontend/src/features/hall-of-fame/` has the data layer for every endpoint in this step. The Art Gallery tab of `/apex` uses it; the Hall of Fame tab renders sample data until #35.
+- `containers/ApexContainer.tsx` owns the category and lane, calls the hooks, and keeps the open tab in the URL (`?tab=gallery|hall-of-fame`). `components/ArtGallerySection.tsx` is presentational: `GalleryFilters` (lane and category toggle groups), the Category of the Week card, the grid, and the loading, empty and error states. `components/PinterestArtCard.tsx` renders one feed `PostItem`, blurs spoiler posts, and shards through the feed's `usePostActions`.
 - `api/apex-api.ts`: `fetchApexGallery`, `fetchHallOfFame`, `fetchHofPeriods` and `fetchGalleryCategories` (`GET /api/posts/categories`, gallery-eligible ones only). They use the typed `apiClient` and throw `ApiRequestError` with the API's `code` and `message`. `api/apex-mappers.ts` turns the generated snake_case types into `model/apex-types.ts`; posts go through the feed's `mapApiPostToPostItem`, so shard and bookmark actions work on them.
-- `hooks/`: `useApexGallery` (infinite scroll through `sentinelRef`, duplicates dropped), `useHallOfFame`, `useHofPeriods` and `useGalleryCategories`. They use React Query with one key per category/lane or period/scope, so a late response for an earlier selection is never shown.
+- `hooks/`: `useApexGallery` (infinite scroll through `sentinelRef`, duplicates dropped), `useHallOfFame`, `useHofPeriods` and `useGalleryCategories`. They use React Query with one key per category/lane or period/scope, so a late response for an earlier selection is never shown. After a shard, `useApexGallery().recordShard` writes the server's count into every cached gallery page (`model/gallery-cache.ts`), so switching lanes doesn't bring the old count back.
 
 ### Hall of Fame
 - **Overview:** At each UTC period boundary (`weekly`, `monthly`, `yearly`), SenkaiHub snapshots the top 10 qualifying posts into permanent `HallOfFameEntry` rows — one set overall (`scope="all"`) and one set per active, gallery-eligible `PostCategory` (`scope=<slug>`). Two public endpoints read them.

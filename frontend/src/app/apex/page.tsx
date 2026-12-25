@@ -1,8 +1,9 @@
+import { Suspense } from "react";
 import { SidebarNav } from "@/components/layout/sidebar-nav";
 import { AccountActionContainer } from "@/features/auth";
 import { TopHeader } from "@/components/layout/top-header";
 import { MobileBottomNav } from "@/components/layout/mobile-bottom-nav";
-import { ApexContainer } from "@/features/hall-of-fame";
+import { ApexContainer, ApexGallerySkeleton } from "@/features/hall-of-fame";
 
 export default function ApexPage() {
   return (
@@ -17,7 +18,10 @@ export default function ApexPage() {
 
         {/* 3. Apex Canvas - Full width seamless with zero artificial container box */}
         <main className="flex-1 w-full px-4 sm:px-6 lg:px-8 xl:px-10 py-5">
-          <ApexContainer />
+          {/* The container reads ?tab=, which needs a boundary in a static page. */}
+          <Suspense fallback={<ApexGallerySkeleton />}>
+            <ApexContainer />
+          </Suspense>
         </main>
       </div>
 

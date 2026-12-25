@@ -1,10 +1,11 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
-import { useInfiniteQuery } from "@tanstack/react-query";
-import { dedupePosts } from "@/features/feed";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { useInfiniteQuery, useQueryClient, type InfiniteData } from "@tanstack/react-query";
+import { dedupePosts, type PostShardResult } from "@/features/feed";
 import { fetchApexGallery } from "../api/apex-api";
-import type { ApexLane } from "../model/apex-types";
+import type { ApexGalleryPage, ApexLane } from "../model/apex-types";
+import { withShardResult } from "../model/gallery-cache";
 import { apexKeys } from "./apex-keys";
 
 interface UseApexGalleryOptions {
@@ -18,6 +19,7 @@ interface UseApexGalleryOptions {
  * previous one never shows up.
  */
 export function useApexGallery({ category = "all", lane = "trending" }: UseApexGalleryOptions = {}) {
+  const queryClient = useQueryClient();
   // State, not a ref object: the sentinel may mount after the first page has loaded.
   const [sentinel, sentinelRef] = useState<HTMLElement | null>(null);
 
@@ -56,6 +58,21 @@ export function useApexGallery({ category = "all", lane = "trending" }: UseApexG
     return () => observer.disconnect();
   }, [sentinel, canLoadMore, fetchNextPage]);
 
+  // A post can be cached under several categories and lanes. Without this, switching away and back
+  // would show the count from before the shard.
+  const recordShard = useCallback(
+    (postId: string, result: PostShardResult) => {
+      for (const query of queryClient.getQueryCache().findAll({ queryKey: apexKeys.galleries })) {
+        queryClient.setQueryData<InfiniteData<ApexGalleryPage, string | null>>(
+          query.queryKey,
+          (cached) => cached && withShardResult(cached, postId, result),
+          { updatedAt: query.state.dataUpdatedAt }, // the rest of the page is no fresher
+        );
+      }
+    },
+    [queryClient],
+  );
+
   return {
     items,
     spotlight: data?.pages[0]?.spotlight ?? null,
@@ -68,5 +85,6 @@ export function useApexGallery({ category = "all", lane = "trending" }: UseApexG
     loadMoreError: isFetchNextPageError ? (error?.message ?? null) : null,
     retry: () => void (isFetchNextPageError ? fetchNextPage() : refetch()),
     sentinelRef,
+    recordShard,
   };
 }
