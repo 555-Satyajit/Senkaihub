@@ -2,16 +2,12 @@ import base64
 import binascii
 import hashlib
 import logging
-import unicodedata
 from datetime import timedelta
 from functools import partial
-from urllib.parse import urlsplit
 from uuid import UUID
 
 from django.conf import settings
 from django.core.cache import cache
-from django.core.exceptions import ValidationError
-from django.core.validators import URLValidator
 from django.db import IntegrityError, transaction
 from django.db.models import F
 from django.db.models.functions import Greatest
@@ -24,6 +20,7 @@ from apps.media.services import claim_post_upload, post_image_urls
 from apps.moderation.services import attach_upload_signals
 from apps.users.services import recompute_shards_earned
 from common.errors import RuleViolation
+from common.external_url import validate_external_url
 from common.ip_hash import hash_ip
 
 from . import shard_store
@@ -50,9 +47,7 @@ BLUR_DATA_URL_PREFIX = "data:image/webp;base64,"
 MAX_BLUR_DATA_URL_LENGTH = 4096
 POST_IDEMPOTENCY_TTL = 24 * 60 * 60  # seconds a replayed Idempotency-Key returns the same post
 POST_IDEMPOTENCY_LOCK_TTL = 30
-MAX_SOURCE_URL_LENGTH = 500
 MAX_APEX_REASON = 200
-_source_url_validator = URLValidator(schemes=["http", "https"])
 
 
 def _is_webp_data_url(value: str) -> bool:
@@ -74,12 +69,6 @@ def _is_own_post_media(url: str, author) -> bool:
     return key is not None and key.startswith(f"posts/{author.id}/")
 
 
-def _host(url: str) -> str:
-    # NFKC folds lookalikes browsers resolve to ASCII (e.g. fullwidth letters) before comparing.
-    host = unicodedata.normalize("NFKC", urlsplit(url).hostname or "")
-    return host.rstrip(".").lower()
-
-
 def _clean_source_url(raw: str, provenance: str) -> str:
     """Validate a post's source link: a public http(s) URL that isn't on our own hosts."""
     url = raw.strip()
@@ -89,31 +78,7 @@ def _clean_source_url(raw: str, provenance: str) -> str:
                 "source_url_required", "Reposts need a link to the original.", status=422
             )
         return ""
-    invalid = RuleViolation(
-        "invalid_source_url", "Source link must be a public http(s) URL.", status=422
-    )
-    if len(url) > MAX_SOURCE_URL_LENGTH:
-        raise RuleViolation(
-            "invalid_source_url",
-            f"Source link must be {MAX_SOURCE_URL_LENGTH} characters or fewer.",
-            status=422,
-        )
-    try:
-        _source_url_validator(url)
-    except ValidationError as exc:
-        raise invalid from exc
-    parts = urlsplit(url)
-    # "https://pixiv.net@evil.example" would show one host and link to another.
-    if parts.username is not None or parts.password is not None:
-        raise invalid
-    host = _host(url)
-    own_hosts = {h for h in (_host(settings.FRONTEND_URL), _host(settings.R2_PUBLIC_BASE_URL)) if h}
-    if any(host == own or host.endswith(f".{own}") for own in own_hosts):
-        raise RuleViolation(
-            "invalid_source_url",
-            "Source link must point to the original, not to SenkaiHub.",
-            status=422,
-        )
+    validate_external_url(url, status=422)
     return url
 
 
