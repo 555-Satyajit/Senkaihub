@@ -1,0 +1,228 @@
+"""The SauceNAO check on Hall of Fame finalists (#64). No test reaches the network."""
+
+import logging
+
+import httpx
+import pytest
+from celery.exceptions import Retry
+from django.core.cache import cache
+
+from apps.moderation import saucenao
+from apps.moderation.models import IntegritySignal
+from apps.moderation.queue_services import decide_signal
+from apps.moderation.tasks import check_hof_finalists_task, check_reverse_image_task
+from apps.posts.models import HallOfFameEntry, Post, PostCategory
+from apps.users.models import ArtistLink
+from apps.users.tests.factories import UserFactory
+
+pytestmark = pytest.mark.django_db
+
+KEY = "sauce-secret-key"
+IMAGE = "https://media.test/posts/1/a.webp"
+
+
+def result(similarity=92, **data):
+    return {"header": {"similarity": str(similarity)}, "data": data}
+
+
+def pixiv(member_id, similarity=92):
+    return result(
+        similarity, ext_urls=["https://www.pixiv.net/artworks/9"], member_id=member_id, title="x"
+    )
+
+
+def danbooru(source="", creator="someone", similarity=92):
+    urls = ["https://danbooru.donmai.us/post/show/1"]
+    return result(similarity, ext_urls=urls, creator=creator, source=source)
+
+
+@pytest.fixture
+def api(monkeypatch, settings):
+    """Answers searches with `api.results`; `api.requests` holds what was sent."""
+    settings.SAUCENAO_API_KEY = KEY
+
+    class Api:
+        results, header, status, requests = [], {"status": 0, "long_remaining": 50}, 200, []
+
+        def handle(self, request):
+            self.requests.append(request)
+            return httpx.Response(
+                self.status, json={"header": self.header, "results": self.results}
+            )
+
+    fake = Api()
+    fake.requests = []
+    transport = httpx.MockTransport(fake.handle)
+    monkeypatch.setattr(saucenao, "_client", lambda: httpx.Client(transport=transport))
+    return fake
+
+
+@pytest.fixture
+def make_post():
+    category = PostCategory.objects.create(name="Art", slug="art")
+
+    def make_post(rank=1, scope="all", **author):
+        post = Post.objects.create(
+            author=UserFactory(**author), category=category, title="Art", image_url=IMAGE
+        )
+        enter(post, rank, scope)
+        return post
+
+    return make_post
+
+
+def enter(post, rank=1, scope="all", period=("weekly", "2026-W20")):
+    HallOfFameEntry.objects.create(
+        period_type=period[0],
+        period_key=period[1],
+        scope=scope,
+        rank=rank,
+        post=post,
+        author=post.author,
+        score=1,
+        status=HallOfFameEntry.Status.PROVISIONAL,
+    )
+
+
+def verify(post, platform, handle, status="verified"):
+    ArtistLink.objects.create(
+        user=post.author, platform=platform, handle=handle, profile_url="x", status=status
+    )
+
+
+def outcome(post):
+    """(signal severity or None, apex status)"""
+    post.refresh_from_db()
+    signal = IntegritySignal.objects.filter(post=post).first()
+    return signal and signal.severity, post.apex_status
+
+
+def test_another_artists_pixiv_is_signalled_and_held(api, make_post):
+    post = make_post()
+    api.results = [pixiv(555)]
+    check_hof_finalists_task()
+    assert outcome(post) == ("high", "held")
+    details = IntegritySignal.objects.get().details
+    assert (details["account"], details["similarity"]) == ("pixiv:555", 92)
+    assert KEY not in str(details)
+    sent = api.requests[0].url.params
+    assert (sent["url"], sent["output_type"], sent["api_key"]) == (IMAGE, "2", KEY)
+
+
+@pytest.mark.parametrize(
+    ("results", "expected"),
+    [
+        ([pixiv(777)], (None, "eligible")),  # the author's own Pixiv
+        ([danbooru(source="https://twitter.com/Mika_Art/status/1")], (None, "eligible")),
+        ([danbooru(creator="mika_art")], (None, "eligible")),
+        ([danbooru(), pixiv(777)], (None, "eligible")),  # a repost of the author's work
+        ([pixiv(555, similarity=70)], (None, "eligible")),
+        ([danbooru()], ("medium", "eligible")),  # nobody knows whose it is
+        ([danbooru(source="https://x.com/other/status/1")], ("high", "held")),
+        ([pixiv(555), pixiv(777)], ("medium", "eligible")),  # both the author's and another's
+    ],
+)
+def test_who_the_match_belongs_to(api, make_post, results, expected):
+    post = make_post()
+    verify(post, "pixiv", "777")
+    verify(post, "x", "mika_art")
+    api.results = results
+    check_hof_finalists_task()
+    assert outcome(post) == expected
+
+
+def test_only_verified_links_count(api, make_post):
+    post = make_post()
+    verify(post, "pixiv", "777", status="pending")
+    api.results = [pixiv(777)]
+    check_hof_finalists_task()
+    assert outcome(post) == ("high", "held")
+
+
+def test_a_post_is_searched_once_for_all_scopes_periods_and_runs(api, make_post):
+    post = make_post()
+    enter(post, scope="art")
+    enter(post, period=("monthly", "2026-05"))
+    check_hof_finalists_task()
+    check_hof_finalists_task()
+    assert len(api.requests) == 1
+
+
+def test_dismissed_evidence_does_not_hold_again(api, make_post):
+    post = make_post()
+    api.results = [pixiv(555)]
+    check_hof_finalists_task()
+    decide_signal(IntegritySignal.objects.get(), by=UserFactory(), confirmed=False)
+    assert outcome(post) == ("high", "eligible")
+    cache.clear()  # the 30 days are over
+    check_hof_finalists_task()
+    assert len(api.requests) == 2
+    assert outcome(post) == ("high", "eligible")
+    assert IntegritySignal.objects.get().status == "dismissed"
+
+
+def test_no_key_or_no_budget_means_no_search(api, make_post, settings):
+    first, second = make_post(), make_post(rank=2)
+    settings.SAUCENAO_API_KEY = ""
+    check_hof_finalists_task()
+    saucenao.check_reverse_image(first.id)
+    assert api.requests == []
+    settings.SAUCENAO_API_KEY = KEY
+    settings.SAUCENAO_DAILY_LIMIT = 1
+    check_hof_finalists_task()
+    assert len(api.requests) == 1
+    assert not saucenao.was_checked(second.id)  # its turn comes with the next budget
+
+
+def test_their_own_counter_ends_the_budget(api, make_post):
+    make_post(), make_post(rank=2)
+    api.header = {"status": 0, "long_remaining": 0}
+    check_hof_finalists_task()
+    assert len(api.requests) == 1
+
+
+def test_private_authors_and_published_winners_are_not_sent(api, make_post):
+    make_post(is_private=True)
+    published = make_post(rank=2)
+    HallOfFameEntry.objects.filter(post=published).update(status="published")
+    check_hof_finalists_task()
+    saucenao.check_reverse_image(published.id)
+    assert api.requests == []
+
+
+def test_rate_limits_are_retried(api, make_post, monkeypatch):
+    post = make_post()
+    api.status = 429
+    monkeypatch.setattr(check_reverse_image_task, "retry", lambda **kwargs: Retry(str(kwargs)))
+    with pytest.raises(Retry, match="60"):
+        check_reverse_image_task(post.id)
+    assert not saucenao.was_checked(post.id)
+    assert outcome(post) == (None, "eligible")
+
+
+@pytest.mark.parametrize("failure", ["http", "network", "status", "shape"])
+def test_failures_hold_nothing_and_never_log_the_key(api, make_post, monkeypatch, caplog, failure):
+    post = make_post()
+    if failure == "http":
+        api.status = 500
+    elif failure == "status":
+        api.header = {"status": -2}
+    elif failure == "shape":
+        api.results = [{"header": {}, "data": {}}]
+    else:
+
+        def broken(request):
+            raise httpx.ConnectError(f"cannot reach {request.url}", request=request)
+
+        client = httpx.Client(transport=httpx.MockTransport(broken))
+        monkeypatch.setattr(saucenao, "_client", lambda: client)
+    with caplog.at_level(logging.WARNING):
+        check_hof_finalists_task()
+    assert outcome(post) == (None, "eligible")
+    assert "SauceNAO search" in caplog.text
+    assert KEY not in caplog.text
+
+
+def test_httpx_request_log_is_off(settings):
+    # At INFO it prints the whole URL, API key included.
+    assert settings.LOGGING["loggers"]["httpx"]["level"] == "WARNING"

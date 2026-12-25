@@ -300,6 +300,12 @@ ANOMALY_RING_MIN = env.int("ANOMALY_RING_MIN", default=3)
 ANOMALY_RING_SHARE = env.float("ANOMALY_RING_SHARE", default=0.5)
 ANOMALY_RING_DAYS = env.int("ANOMALY_RING_DAYS", default=30)
 
+# SauceNAO lookup of Hall of Fame finalists (apps.moderation.saucenao). An empty key turns it off.
+SAUCENAO_API_KEY = env("SAUCENAO_API_KEY", default="")
+SAUCENAO_MIN_SIMILARITY = env.float("SAUCENAO_MIN_SIMILARITY", default=85)
+SAUCENAO_DAILY_LIMIT = env.int("SAUCENAO_DAILY_LIMIT", default=90)
+SAUCENAO_MIN_INTERVAL_SECONDS = env.int("SAUCENAO_MIN_INTERVAL_SECONDS", default=8)
+
 # Strikes (apps.moderation.strike_services). Theft and undisclosed AI also ban from The Apex.
 STRIKE_DURATION_DAYS = env.int("STRIKE_DURATION_DAYS", default=90)
 STRIKE_REVIEW_THRESHOLD = env.int("STRIKE_REVIEW_THRESHOLD", default=3)
@@ -310,6 +316,8 @@ LOGGING = {
     "disable_existing_loggers": False,
     "handlers": {"console": {"class": "logging.StreamHandler"}},
     "root": {"handlers": ["console"], "level": env("DJANGO_LOG_LEVEL", default="INFO")},
+    # They log full request URLs, and SauceNAO takes its API key in the query string.
+    "loggers": {"httpx": {"level": "WARNING"}, "httpcore": {"level": "WARNING"}},
 }
 
 UNFOLD = {

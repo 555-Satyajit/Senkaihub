@@ -1,10 +1,11 @@
 import logging
 
 from celery import shared_task
+from django.conf import settings
 
 from apps.posts.periods import PeriodType
 
-from . import finalist_checks
+from . import finalist_checks, saucenao
 
 logger = logging.getLogger(__name__)
 
@@ -17,6 +18,11 @@ def check_hof_finalists_task() -> None:
     """
     for period_type, period_key in finalist_checks.periods_in_review():
         check_shard_anomalies_task.delay(period_type, period_key)
+    for index, post_id in enumerate(finalist_checks.posts_to_search()):
+        # Spaced out, because SauceNAO also limits searches per 30 seconds.
+        check_reverse_image_task.apply_async(
+            (post_id,), countdown=index * settings.SAUCENAO_MIN_INTERVAL_SECONDS
+        )
 
 
 @shared_task(ignore_result=True)
@@ -25,3 +31,18 @@ def check_shard_anomalies_task(period_type: PeriodType, period_key: str) -> int:
     added = finalist_checks.check_period_anomalies(period_type, period_key)
     logger.info("Shard anomalies %s %s: %d new signals", period_type, period_key, added)
     return added
+
+
+RATE_LIMIT_RETRIES = 3
+
+
+@shared_task(bind=True, ignore_result=True, max_retries=RATE_LIMIT_RETRIES)
+def check_reverse_image_task(self, post_id: int) -> None:
+    """Search one finalist's image on SauceNAO."""
+    try:
+        saucenao.check_reverse_image(post_id)
+    except saucenao.RateLimited:
+        if self.request.retries >= RATE_LIMIT_RETRIES:
+            logger.warning("SauceNAO is rate limiting us; post %s waits for the next run", post_id)
+            return
+        raise self.retry(countdown=60 * 2**self.request.retries) from None

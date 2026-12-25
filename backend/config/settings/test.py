@@ -14,3 +14,4 @@ CELERY_TASK_EAGER_PROPAGATES = True
 # Never call OpenAI from tests, whatever the developer's .env says.
 MEDIA_NSFW_SCAN_ENABLED = False
 OPENAI_API_KEY = ""
+SAUCENAO_API_KEY = ""

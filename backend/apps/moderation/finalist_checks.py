@@ -7,12 +7,14 @@ waits for them: a check that fails only leaves less evidence.
 
 import logging
 
+from django.conf import settings
 from django.core.cache import cache
 from django.utils import timezone
 
 from apps.posts.models import HallOfFameEntry
 from apps.posts.periods import PeriodType, period_bounds
 
+from .saucenao import was_checked
 from .shard_anomalies import check_shard_anomalies
 
 logger = logging.getLogger(__name__)
@@ -48,3 +50,14 @@ def check_period_anomalies(period_type: PeriodType, period_key: str) -> int:
         except Exception:
             logger.exception("Shard anomaly check failed for post %s", post_id)
     return added
+
+
+def posts_to_search() -> list[int]:
+    """Finalists whose image wasn't looked up yet, best ranks first; none without an API key."""
+    if not settings.SAUCENAO_API_KEY:
+        return []
+    post_ids: dict[int, None] = {}  # an ordered set: a post can be in several scopes and periods
+    for period_type, period_key in periods_in_review():
+        entries = _finalists().filter(period_type=period_type, period_key=period_key)
+        post_ids |= dict.fromkeys(entries.order_by("rank").values_list("post_id", flat=True))
+    return [post_id for post_id in post_ids if not was_checked(post_id)]

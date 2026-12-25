@@ -353,6 +353,13 @@ cd frontend; pnpm test -- --run
     - `young_accounts`: `ANOMALY_YOUNG_SHARE` (`0.5`) of the sharders were onboarded less than `ANOMALY_YOUNG_ACCOUNT_DAYS` (`30`) before the period ended.
     - `ring`: at least `ANOMALY_RING_MIN` (`3`) sharders who got shards from the author and gave the author `ANOMALY_RING_SHARE` (`0.5`) of all their own, in the last `ANOMALY_RING_DAYS` (`30`) of the period.
     - Everything found goes into one MEDIUM `shard_anomaly` signal per post and period (`dedupe_key="anomaly:<period_key>"`). Two or more checks also hold the post. A re-run never adds to or reopens a signal, and checks an admin already dismissed on a post don't hold it again in another period.
+  - **Reverse image search (`saucenao.py`, `check_reverse_image_task(post_id)`)** sends the post's public image URL to SauceNAO (`GET https://saucenao.com/search.php`), only for finalists whose author is public. Results at or above `SAUCENAO_MIN_SIMILARITY` (`85`) are compared with the author's **verified** artist links (Step 18):
+    - Only the author's own accounts, or repost sites next to one of them: nothing is recorded.
+    - Someone else's account (Pixiv member, X handle, or the `source` link of a repost site): HIGH `reverse_image_match` signal, and the post is held.
+    - Someone else's account and the author's too, or only a repost site that names no known account: MEDIUM signal, no hold.
+    - A post is searched once, whatever scopes and periods it is in, and remembered for 30 days. There is one signal per post, so a later search never reopens a dismissed one.
+    - Budget: `SAUCENAO_DAILY_LIMIT` (`90`) searches per 24 hours, counted in Valkey, and used up early if SauceNAO reports none left. Searches are queued `SAUCENAO_MIN_INTERVAL_SECONDS` (`8`) apart. A `429` is retried after 1, 2 and 4 minutes. Other errors are logged and tried again after 6 hours.
+    - `SAUCENAO_API_KEY` is empty by default, which turns the search off. The key is part of the request URL, so `httpx` request logging is off and errors are logged by type only.
 - **Idempotency & `force`:**
   - Computing an open period (`end > now`) raises `ValueError` unless `allow_open=True`.
   - Per scope (inside `transaction.atomic()` with `select_for_update()`), running with `force=False` skips scopes that already have rows, unless the period has closed since they were computed; then they are rebuilt as with `force=True`.

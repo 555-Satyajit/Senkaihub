@@ -13702,6 +13702,10 @@
         {
           "type": "arrow",
           "id": "integ_anomaly_a2"
+        },
+        {
+          "type": "arrow",
+          "id": "integ_saucenao_a1"
         }
       ]
     },
@@ -13914,6 +13918,141 @@
       },
       "endBinding": {
         "elementId": "integ_finalists",
+        "focus": 0,
+        "gap": 4
+      },
+      "startArrowhead": null,
+      "endArrowhead": "arrow",
+      "elbowed": false
+    },
+    {
+      "id": "integ_saucenao",
+      "type": "rectangle",
+      "x": 2160,
+      "y": 2600,
+      "width": 290,
+      "height": 100,
+      "angle": 0,
+      "backgroundColor": "transparent",
+      "fillStyle": "solid",
+      "strokeWidth": 2,
+      "strokeStyle": "solid",
+      "roughness": 1,
+      "opacity": 100,
+      "groupIds": [],
+      "frameId": null,
+      "version": 2,
+      "isDeleted": false,
+      "updated": 1797265089710,
+      "link": null,
+      "locked": false,
+      "strokeColor": "#1971c2",
+      "roundness": {
+        "type": 3
+      },
+      "seed": 1924744527,
+      "versionNonce": 1845678746,
+      "boundElements": [
+        {
+          "type": "text",
+          "id": "integ_saucenao_t"
+        },
+        {
+          "type": "arrow",
+          "id": "integ_saucenao_a1"
+        }
+      ]
+    },
+    {
+      "id": "integ_saucenao_t",
+      "type": "text",
+      "x": 2170,
+      "y": 2620.0,
+      "width": 270,
+      "height": 60,
+      "angle": 0,
+      "backgroundColor": "transparent",
+      "fillStyle": "solid",
+      "strokeWidth": 2,
+      "strokeStyle": "solid",
+      "roughness": 1,
+      "opacity": 100,
+      "groupIds": [],
+      "frameId": null,
+      "version": 2,
+      "isDeleted": false,
+      "updated": 1797265089710,
+      "link": null,
+      "locked": false,
+      "strokeColor": "#1e1e1e",
+      "roundness": null,
+      "seed": 773713686,
+      "versionNonce": 127597688,
+      "boundElements": [],
+      "text": "SauceNAO (external)\n1 search per finalist, 90/day\nother artist -> signal + hold",
+      "originalText": "SauceNAO (external)\n1 search per finalist, 90/day\nother artist -> signal + hold",
+      "fontSize": 16,
+      "fontFamily": 5,
+      "textAlign": "center",
+      "verticalAlign": "middle",
+      "containerId": "integ_saucenao",
+      "autoResize": true,
+      "lineHeight": 1.25
+    },
+    {
+      "id": "integ_saucenao_a1",
+      "type": "arrow",
+      "x": 1545,
+      "y": 2708,
+      "width": 760,
+      "height": 32,
+      "angle": 0,
+      "backgroundColor": "transparent",
+      "fillStyle": "solid",
+      "strokeWidth": 2,
+      "strokeStyle": "solid",
+      "roughness": 1,
+      "opacity": 100,
+      "groupIds": [],
+      "frameId": null,
+      "version": 2,
+      "isDeleted": false,
+      "updated": 1797265089710,
+      "link": null,
+      "locked": false,
+      "strokeColor": "#1e1e1e",
+      "roundness": {
+        "type": 2
+      },
+      "seed": 1826288437,
+      "versionNonce": 2078896675,
+      "boundElements": [],
+      "points": [
+        [
+          0,
+          0
+        ],
+        [
+          0,
+          32
+        ],
+        [
+          760,
+          32
+        ],
+        [
+          760,
+          0
+        ]
+      ],
+      "lastCommittedPoint": null,
+      "startBinding": {
+        "elementId": "integ_finalists",
+        "focus": 0,
+        "gap": 4
+      },
+      "endBinding": {
+        "elementId": "integ_saucenao",
         "focus": 0,
         "gap": 4
       },

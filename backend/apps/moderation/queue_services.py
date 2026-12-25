@@ -21,12 +21,15 @@ from common.errors import RuleViolation
 
 from .models import IntegritySignal, Report, Strike
 from .report_services import reports_settled
+from .saucenao import REVERSE_IMAGE_HOLD_REASON
 from .services import lock_reporters, resolve_signal, update_resolution_note
 from .shard_anomalies import ANOMALY_HOLD_REASON
 from .strike_services import issue_strike
 
 # Holds that end when an admin dismisses the last open signal. Reports have their own rule.
-DETECTOR_HOLD_REASONS = frozenset({AI_CONFLICT_HOLD_REASON, ANOMALY_HOLD_REASON})
+DETECTOR_HOLD_REASONS = frozenset(
+    {AI_CONFLICT_HOLD_REASON, ANOMALY_HOLD_REASON, REVERSE_IMAGE_HOLD_REASON}
+)
 
 
 class QueueAction(models.TextChoices):
