@@ -228,12 +228,12 @@ def recompute_shards_earned(user_id: int) -> int:
 TRUST_BATCH_SIZE = 1000
 
 
-def _count_by_author(model, **filters):
-    """Per-user COUNT(model) as an independent subquery (0 when the user has none)."""
+def _count_per_user(rows, user_field: str = "author"):
+    """Per-user count of `rows` as an independent subquery (0 when the user has none)."""
     counts = (
-        model.objects.filter(author=OuterRef("pk"), **filters)
+        rows.filter(**{user_field: OuterRef("pk")})
         .order_by()
-        .values("author")
+        .values(user_field)
         .annotate(n=Count("pk"))
         .values("n")
     )
@@ -243,18 +243,22 @@ def _count_by_author(model, **filters):
 def recompute_trust_levels(users=None, *, now=None, batch_size: int = TRUST_BATCH_SIZE) -> int:
     """Recompute trust levels for `users` (default: everyone). Returns how many changed.
 
-    Activity is annotated in SQL and rows are walked in primary-key batches, so each batch costs
-    one SELECT plus at most one bulk UPDATE, and only users whose level changed are written.
+    Activity and strikes are annotated in SQL and rows are walked in primary-key batches, so each
+    batch costs one SELECT plus at most one bulk UPDATE, and only users whose level changed are
+    written.
     Each batch locks its rows while it reads and writes, so an admin's verification change can't
     be overwritten by a level computed from the old value. The lock is `no_key`, as in
     artist_link_services, which calls this while holding the user's row.
     """
+    from apps.moderation.models import Strike
     from apps.posts.models import Post, PostComment
 
     now = now or timezone.now()
     base = (users if users is not None else User.objects.all()).order_by("pk")
     base = base.annotate(
-        activity=_count_by_author(Post) + _count_by_author(PostComment, is_deleted=False)
+        activity=_count_per_user(Post.objects)
+        + _count_per_user(PostComment.objects.filter(is_deleted=False)),
+        active_strikes=_count_per_user(Strike.objects.active(now), "user"),
     ).only(
         "pk",
         "onboarded_at",
@@ -281,6 +285,7 @@ def recompute_trust_levels(users=None, *, now=None, batch_size: int = TRUST_BATC
                     is_verified_artist=user.is_verified_artist,
                     reports_upheld=user.reports_upheld,
                     reports_rejected=user.reports_rejected,
+                    active_strikes=user.active_strikes,
                     now=now,
                 )
                 if level != user.trust_level:

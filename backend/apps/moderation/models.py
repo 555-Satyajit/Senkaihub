@@ -1,5 +1,8 @@
+from datetime import datetime
+
 from django.conf import settings
 from django.db import models
+from django.utils import timezone
 
 
 class IntegritySignal(models.Model):
@@ -13,6 +16,7 @@ class IntegritySignal(models.Model):
         REPORT = "report"
         REVERSE_IMAGE_MATCH = "reverse_image_match"
         SHARD_ANOMALY = "shard_anomaly"
+        STRIKE_LIMIT = "strike_limit"  # about a user, not a post
 
     class Severity(models.TextChoices):
         LOW = "low"
@@ -134,3 +138,51 @@ class Report(models.Model):
 
     def __str__(self) -> str:
         return f"{self.reason} report #{self.pk} on post {self.post_id}"
+
+
+class StrikeQuerySet(models.QuerySet):
+    def active(self, now: datetime | None = None) -> "StrikeQuerySet":
+        return self.filter(revoked_at__isnull=True, expires_at__gt=now or timezone.now())
+
+
+class Strike(models.Model):
+    """A confirmed offence. Written by strike_services, which also bans and lowers trust."""
+
+    class Reason(models.TextChoices):
+        STOLEN_ART = "stolen_art"
+        UNDISCLOSED_AI = "undisclosed_ai"
+        NSFW = "nsfw"
+        OTHER = "other"
+
+    user = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="strikes"
+    )
+    reason = models.CharField(max_length=20, choices=Reason.choices)
+    signal = models.ForeignKey(
+        IntegritySignal, null=True, blank=True, on_delete=models.SET_NULL, related_name="strikes"
+    )
+    issued_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, null=True, on_delete=models.SET_NULL, related_name="+"
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+    expires_at = models.DateTimeField()
+    revoked_at = models.DateTimeField(null=True, blank=True)
+    revoked_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        null=True,
+        blank=True,
+        on_delete=models.SET_NULL,
+        related_name="+",
+    )
+
+    objects = StrikeQuerySet.as_manager()
+
+    class Meta:
+        ordering = ["-created_at"]
+        constraints = [
+            models.UniqueConstraint(fields=["signal"], name="uq_strike_signal"),
+        ]
+        indexes = [models.Index(fields=["user", "expires_at"], name="idx_strike_active")]
+
+    def __str__(self) -> str:
+        return f"{self.reason} strike #{self.pk} for user {self.user_id}"

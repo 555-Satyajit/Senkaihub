@@ -5889,7 +5889,7 @@
       "type": "rectangle",
       "x": 280,
       "y": 1300,
-      "width": 2040,
+      "width": 2400,
       "height": 580,
       "angle": 0,
       "strokeColor": "#868e96",
@@ -6189,8 +6189,8 @@
       "link": null,
       "locked": false,
       "index": "c07",
-      "text": "PostgreSQL\nHallOfFameEntry\n(top 10 per period & scope)",
-      "originalText": "PostgreSQL\nHallOfFameEntry\n(top 10 per period & scope)",
+      "text": "PostgreSQL\nHallOfFameEntry: provisional\n-> published / revoked",
+      "originalText": "PostgreSQL\nHallOfFameEntry: provisional\n-> published / revoked",
       "fontSize": 16,
       "fontFamily": 5,
       "textAlign": "center",
@@ -6273,8 +6273,8 @@
       "link": null,
       "locked": false,
       "index": "c09",
-      "text": "Django Admin (Unfold)\nHallOfFameEntryAdmin\n(manual curate + recompute)",
-      "originalText": "Django Admin (Unfold)\nHallOfFameEntryAdmin\n(manual curate + recompute)",
+      "text": "Django Admin (Unfold)\nHallOfFameEntryAdmin\n(curate, recompute, revoke)",
+      "originalText": "Django Admin (Unfold)\nHallOfFameEntryAdmin\n(curate, recompute, revoke)",
       "fontSize": 16,
       "fontFamily": 5,
       "textAlign": "center",
@@ -7178,7 +7178,7 @@
       "type": "rectangle",
       "x": 280,
       "y": 1980,
-      "width": 1830,
+      "width": 2190,
       "height": 920,
       "angle": 0,
       "backgroundColor": "transparent",
@@ -7228,8 +7228,8 @@
       "versionNonce": 620005,
       "boundElements": [],
       "index": "c0J",
-      "text": "SenkaiHub Integrity (Signals, Reports, Apex Status, Trust Levels, Shard Gate + Log)",
-      "originalText": "SenkaiHub Integrity (Signals, Reports, Apex Status, Trust Levels, Shard Gate + Log)",
+      "text": "SenkaiHub Integrity (Signals, Reports, Strikes, Apex Status, Trust Levels, Shard Gate + Log)",
+      "originalText": "SenkaiHub Integrity (Signals, Reports, Strikes, Apex Status, Trust Levels, Shard Gate + Log)",
       "fontSize": 24,
       "fontFamily": 5,
       "textAlign": "left",
@@ -8134,8 +8134,8 @@
       "versionNonce": 620047,
       "boundElements": [],
       "index": "c0e",
-      "text": "recompute_trust_levels_task\ncompute_trust_level (pure)\nbatches of 1000, bulk_update",
-      "originalText": "recompute_trust_levels_task\ncompute_trust_level (pure)\nbatches of 1000, bulk_update",
+      "text": "recompute_trust_levels_task\ncompute_trust_level (pure)\nminus active strikes",
+      "originalText": "recompute_trust_levels_task\ncompute_trust_level (pure)\nminus active strikes",
       "fontSize": 16,
       "fontFamily": 5,
       "textAlign": "center",
@@ -9574,6 +9574,10 @@
         {
           "type": "arrow",
           "id": "apex_hof_a8"
+        },
+        {
+          "type": "arrow",
+          "id": "apex_hof_a_publish"
         }
       ],
       "updated": 1797265089710,
@@ -9586,7 +9590,7 @@
       "x": 2030,
       "y": 1400.0,
       "width": 260,
-      "height": 60,
+      "height": 60.0,
       "angle": 0,
       "strokeColor": "#1e1e1e",
       "backgroundColor": "transparent",
@@ -9606,8 +9610,8 @@
       "updated": 1797265089710,
       "link": null,
       "locked": false,
-      "text": "GET /api/posts/apex/hall-of-fame\n+ /periods (apex_selectors)\n(live posts + privacy per request)",
-      "originalText": "GET /api/posts/apex/hall-of-fame\n+ /periods (apex_selectors)\n(live posts + privacy per request)",
+      "text": "GET /api/posts/apex/hall-of-fame\n+ /periods: published only\n(live posts + privacy per request)",
+      "originalText": "GET /api/posts/apex/hall-of-fame\n+ /periods: published only\n(live posts + privacy per request)",
       "fontSize": 16,
       "fontFamily": 5,
       "textAlign": "center",
@@ -10052,7 +10056,7 @@
       "x": 2150,
       "y": -500.0,
       "width": 240,
-      "height": 60,
+      "height": 60.0,
       "angle": 0,
       "strokeColor": "#1e1e1e",
       "backgroundColor": "transparent",
@@ -10072,8 +10076,8 @@
       "updated": 1797265089710,
       "link": null,
       "locked": false,
-      "text": "PostgreSQL\nMediaUpload (kind=post)\nkeys, blur, error_message",
-      "originalText": "PostgreSQL\nMediaUpload (kind=post)\nkeys, blur, error_message",
+      "text": "PostgreSQL\nMediaUpload (kind=post)\nkeys, blur, ai_metadata",
+      "originalText": "PostgreSQL\nMediaUpload (kind=post)\nkeys, blur, ai_metadata",
       "fontSize": 16,
       "fontFamily": 5,
       "textAlign": "center",
@@ -10220,7 +10224,7 @@
       "x": 1770,
       "y": -280.0,
       "width": 260,
-      "height": 60,
+      "height": 60.0,
       "angle": 0,
       "strokeColor": "#1e1e1e",
       "backgroundColor": "transparent",
@@ -10240,8 +10244,8 @@
       "updated": 1797265089710,
       "link": null,
       "locked": false,
-      "text": "Celery process_post_upload_task\n1. scanners on original (NSFW)\n2. encode WebP + thumb + blur",
-      "originalText": "Celery process_post_upload_task\n1. scanners on original (NSFW)\n2. encode WebP + thumb + blur",
+      "text": "Celery process_post_upload_task\n1. scan original: NSFW, AI tags\n2. encode WebP + thumb + blur",
+      "originalText": "Celery process_post_upload_task\n1. scan original: NSFW, AI tags\n2. encode WebP + thumb + blur",
       "fontSize": 16,
       "fontFamily": 5,
       "textAlign": "center",
@@ -10855,7 +10859,7 @@
       "x": 1410,
       "y": 2260.0,
       "width": 270,
-      "height": 60,
+      "height": 60.0,
       "angle": 0,
       "backgroundColor": "transparent",
       "fillStyle": "solid",
@@ -10875,8 +10879,8 @@
       "seed": 2008911722,
       "versionNonce": 11644034,
       "boundElements": [],
-      "text": "Admin integrity queue\n/admin/moderation/queue/\nDismiss / Confirm / Hold",
-      "originalText": "Admin integrity queue\n/admin/moderation/queue/\nDismiss / Confirm / Hold",
+      "text": "Admin integrity queue\n/admin/moderation/queue/\nDismiss / Confirm / Hold / Strike",
+      "originalText": "Admin integrity queue\n/admin/moderation/queue/\nDismiss / Confirm / Hold / Strike",
       "fontSize": 16,
       "fontFamily": 5,
       "textAlign": "center",
@@ -10928,6 +10932,10 @@
         {
           "type": "arrow",
           "id": "integ_rep_a4"
+        },
+        {
+          "type": "arrow",
+          "id": "integ_strike_a1"
         }
       ]
     },
@@ -11178,7 +11186,7 @@
       "x": 2540,
       "y": -280.0,
       "width": 260,
-      "height": 60,
+      "height": 60.0,
       "angle": 0,
       "backgroundColor": "transparent",
       "fillStyle": "solid",
@@ -11198,8 +11206,8 @@
       "seed": 678348347,
       "versionNonce": 508086206,
       "boundElements": [],
-      "text": "POST /api/posts/\nimage_upload_id (ready, own, once)\ncreate_post + claimed_at",
-      "originalText": "POST /api/posts/\nimage_upload_id (ready, own, once)\ncreate_post + claimed_at",
+      "text": "POST /api/posts/ image_upload_id\ncreate_post + claimed_at\noriginal + AI tags -> held",
+      "originalText": "POST /api/posts/ image_upload_id\ncreate_post + claimed_at\noriginal + AI tags -> held",
       "fontSize": 16,
       "fontFamily": 5,
       "textAlign": "center",
@@ -13134,6 +13142,522 @@
       },
       "startArrowhead": null,
       "endArrowhead": "arrow"
+    },
+    {
+      "id": "apex_hof_publish",
+      "type": "rectangle",
+      "x": 2380,
+      "y": 1380,
+      "width": 280,
+      "height": 100,
+      "angle": 0,
+      "strokeColor": "#1971c2",
+      "backgroundColor": "transparent",
+      "fillStyle": "solid",
+      "strokeWidth": 2,
+      "strokeStyle": "solid",
+      "roughness": 1,
+      "opacity": 100,
+      "groupIds": [],
+      "frameId": null,
+      "roundness": {
+        "type": 3
+      },
+      "seed": 326996551,
+      "version": 2,
+      "versionNonce": 1094570788,
+      "isDeleted": false,
+      "boundElements": [
+        {
+          "type": "text",
+          "id": "apex_hof_publish_t"
+        },
+        {
+          "type": "arrow",
+          "id": "apex_hof_a_publish"
+        }
+      ],
+      "updated": 1797265089710,
+      "link": null,
+      "locked": false
+    },
+    {
+      "id": "apex_hof_publish_t",
+      "type": "text",
+      "x": 2390,
+      "y": 1400.0,
+      "width": 260,
+      "height": 60.0,
+      "angle": 0,
+      "strokeColor": "#1e1e1e",
+      "backgroundColor": "transparent",
+      "fillStyle": "solid",
+      "strokeWidth": 2,
+      "strokeStyle": "solid",
+      "roughness": 1,
+      "opacity": 100,
+      "groupIds": [],
+      "frameId": null,
+      "roundness": null,
+      "seed": 1594894237,
+      "version": 2,
+      "versionNonce": 1958377253,
+      "isDeleted": false,
+      "boundElements": [],
+      "updated": 1797265089710,
+      "link": null,
+      "locked": false,
+      "text": "Celery Beat apex-hof-publish\n(hourly): 24h review over -> publish\nexcluded -> revoke + refill",
+      "originalText": "Celery Beat apex-hof-publish\n(hourly): 24h review over -> publish\nexcluded -> revoke + refill",
+      "fontSize": 16,
+      "fontFamily": 5,
+      "textAlign": "center",
+      "verticalAlign": "middle",
+      "containerId": "apex_hof_publish",
+      "autoResize": true,
+      "lineHeight": 1.25
+    },
+    {
+      "id": "apex_hof_a_publish",
+      "type": "arrow",
+      "x": 2372,
+      "y": 1430.0,
+      "width": 64,
+      "height": 0.0,
+      "angle": 0,
+      "strokeColor": "#1e1e1e",
+      "backgroundColor": "transparent",
+      "fillStyle": "solid",
+      "strokeWidth": 2,
+      "strokeStyle": "solid",
+      "roughness": 1,
+      "opacity": 100,
+      "groupIds": [],
+      "frameId": null,
+      "roundness": {
+        "type": 2
+      },
+      "seed": 378208690,
+      "version": 2,
+      "versionNonce": 386422294,
+      "isDeleted": false,
+      "boundElements": null,
+      "updated": 1797265089710,
+      "link": null,
+      "locked": false,
+      "points": [
+        [
+          0,
+          0
+        ],
+        [
+          -64,
+          0.0
+        ]
+      ],
+      "lastCommittedPoint": null,
+      "startBinding": {
+        "elementId": "apex_hof_publish",
+        "focus": 0,
+        "gap": 4
+      },
+      "endBinding": {
+        "elementId": "apex_hof_api",
+        "focus": 0,
+        "gap": 4
+      },
+      "startArrowhead": null,
+      "endArrowhead": "arrow",
+      "elbowed": false
+    },
+    {
+      "id": "integ_strike_svc",
+      "type": "rectangle",
+      "x": 1780,
+      "y": 2060,
+      "width": 290,
+      "height": 100,
+      "angle": 0,
+      "backgroundColor": "transparent",
+      "fillStyle": "solid",
+      "strokeWidth": 2,
+      "strokeStyle": "solid",
+      "roughness": 1,
+      "opacity": 100,
+      "groupIds": [],
+      "frameId": null,
+      "version": 2,
+      "isDeleted": false,
+      "updated": 1797265089710,
+      "link": null,
+      "locked": false,
+      "strokeColor": "#2f9e44",
+      "roundness": {
+        "type": 3
+      },
+      "seed": 75717807,
+      "versionNonce": 352682573,
+      "boundElements": [
+        {
+          "type": "text",
+          "id": "integ_strike_svc_t"
+        },
+        {
+          "type": "arrow",
+          "id": "integ_strike_a1"
+        },
+        {
+          "type": "arrow",
+          "id": "integ_strike_a2"
+        }
+      ]
+    },
+    {
+      "id": "integ_strike_svc_t",
+      "type": "text",
+      "x": 1790,
+      "y": 2080.0,
+      "width": 270,
+      "height": 60.0,
+      "angle": 0,
+      "backgroundColor": "transparent",
+      "fillStyle": "solid",
+      "strokeWidth": 2,
+      "strokeStyle": "solid",
+      "roughness": 1,
+      "opacity": 100,
+      "groupIds": [],
+      "frameId": null,
+      "version": 2,
+      "isDeleted": false,
+      "updated": 1797265089710,
+      "link": null,
+      "locked": false,
+      "strokeColor": "#1e1e1e",
+      "roundness": null,
+      "seed": 224044265,
+      "versionNonce": 52639744,
+      "boundElements": [],
+      "text": "strike_services.issue_strike\n(user row lock) 90-day strike\n3 active -> strike_limit signal",
+      "originalText": "strike_services.issue_strike\n(user row lock) 90-day strike\n3 active -> strike_limit signal",
+      "fontSize": 16,
+      "fontFamily": 5,
+      "textAlign": "center",
+      "verticalAlign": "middle",
+      "containerId": "integ_strike_svc",
+      "autoResize": true,
+      "lineHeight": 1.25
+    },
+    {
+      "id": "integ_strike_pg",
+      "type": "rectangle",
+      "x": 2160,
+      "y": 2060,
+      "width": 290,
+      "height": 100,
+      "angle": 0,
+      "backgroundColor": "transparent",
+      "fillStyle": "solid",
+      "strokeWidth": 2,
+      "strokeStyle": "solid",
+      "roughness": 1,
+      "opacity": 100,
+      "groupIds": [],
+      "frameId": null,
+      "version": 2,
+      "isDeleted": false,
+      "updated": 1797265089710,
+      "link": null,
+      "locked": false,
+      "strokeColor": "#2f9e44",
+      "roundness": {
+        "type": 3
+      },
+      "seed": 75717807,
+      "versionNonce": 352682573,
+      "boundElements": [
+        {
+          "type": "text",
+          "id": "integ_strike_pg_t"
+        },
+        {
+          "type": "arrow",
+          "id": "integ_strike_a2"
+        },
+        {
+          "type": "arrow",
+          "id": "integ_strike_a3"
+        }
+      ]
+    },
+    {
+      "id": "integ_strike_pg_t",
+      "type": "text",
+      "x": 2170,
+      "y": 2080.0,
+      "width": 270,
+      "height": 60.0,
+      "angle": 0,
+      "backgroundColor": "transparent",
+      "fillStyle": "solid",
+      "strokeWidth": 2,
+      "strokeStyle": "solid",
+      "roughness": 1,
+      "opacity": 100,
+      "groupIds": [],
+      "frameId": null,
+      "version": 2,
+      "isDeleted": false,
+      "updated": 1797265089710,
+      "link": null,
+      "locked": false,
+      "strokeColor": "#1e1e1e",
+      "roundness": null,
+      "seed": 224044265,
+      "versionNonce": 52639744,
+      "boundElements": [],
+      "text": "PostgreSQL\nStrike (1 per signal)\nUser.apex_banned_until (30d)",
+      "originalText": "PostgreSQL\nStrike (1 per signal)\nUser.apex_banned_until (30d)",
+      "fontSize": 16,
+      "fontFamily": 5,
+      "textAlign": "center",
+      "verticalAlign": "middle",
+      "containerId": "integ_strike_pg",
+      "autoResize": true,
+      "lineHeight": 1.25
+    },
+    {
+      "id": "integ_strike_apex",
+      "type": "rectangle",
+      "x": 2160,
+      "y": 2240,
+      "width": 290,
+      "height": 100,
+      "angle": 0,
+      "backgroundColor": "transparent",
+      "fillStyle": "solid",
+      "strokeWidth": 2,
+      "strokeStyle": "solid",
+      "roughness": 1,
+      "opacity": 100,
+      "groupIds": [],
+      "frameId": null,
+      "version": 2,
+      "isDeleted": false,
+      "updated": 1797265089710,
+      "link": null,
+      "locked": false,
+      "strokeColor": "#2f9e44",
+      "roundness": {
+        "type": 3
+      },
+      "seed": 75717807,
+      "versionNonce": 352682573,
+      "boundElements": [
+        {
+          "type": "text",
+          "id": "integ_strike_apex_t"
+        },
+        {
+          "type": "arrow",
+          "id": "integ_strike_a3"
+        }
+      ]
+    },
+    {
+      "id": "integ_strike_apex_t",
+      "type": "text",
+      "x": 2170,
+      "y": 2260.0,
+      "width": 270,
+      "height": 60.0,
+      "angle": 0,
+      "backgroundColor": "transparent",
+      "fillStyle": "solid",
+      "strokeWidth": 2,
+      "strokeStyle": "solid",
+      "roughness": 1,
+      "opacity": 100,
+      "groupIds": [],
+      "frameId": null,
+      "version": 2,
+      "isDeleted": false,
+      "updated": 1797265089710,
+      "link": null,
+      "locked": false,
+      "strokeColor": "#1e1e1e",
+      "roundness": null,
+      "seed": 224044265,
+      "versionNonce": 52639744,
+      "boundElements": [],
+      "text": "The Apex while banned:\nno opt-in (403 apex_banned),\nout of Gallery + Hall of Fame",
+      "originalText": "The Apex while banned:\nno opt-in (403 apex_banned),\nout of Gallery + Hall of Fame",
+      "fontSize": 16,
+      "fontFamily": 5,
+      "textAlign": "center",
+      "verticalAlign": "middle",
+      "containerId": "integ_strike_apex",
+      "autoResize": true,
+      "lineHeight": 1.25
+    },
+    {
+      "id": "integ_strike_a1",
+      "type": "arrow",
+      "x": 1698,
+      "y": 2110.0,
+      "width": 74,
+      "height": 0.0,
+      "angle": 0,
+      "strokeColor": "#1e1e1e",
+      "backgroundColor": "transparent",
+      "fillStyle": "solid",
+      "strokeWidth": 2,
+      "strokeStyle": "solid",
+      "roughness": 1,
+      "opacity": 100,
+      "groupIds": [],
+      "frameId": null,
+      "roundness": {
+        "type": 2
+      },
+      "seed": 378208690,
+      "version": 2,
+      "versionNonce": 386422294,
+      "isDeleted": false,
+      "boundElements": null,
+      "updated": 1797265089710,
+      "link": null,
+      "locked": false,
+      "points": [
+        [
+          0,
+          0
+        ],
+        [
+          74,
+          0.0
+        ]
+      ],
+      "lastCommittedPoint": null,
+      "startBinding": {
+        "elementId": "integ_queue_svc",
+        "focus": 0,
+        "gap": 4
+      },
+      "endBinding": {
+        "elementId": "integ_strike_svc",
+        "focus": 0,
+        "gap": 4
+      },
+      "startArrowhead": null,
+      "endArrowhead": "arrow",
+      "elbowed": false
+    },
+    {
+      "id": "integ_strike_a2",
+      "type": "arrow",
+      "x": 2078,
+      "y": 2110.0,
+      "width": 74,
+      "height": 0.0,
+      "angle": 0,
+      "strokeColor": "#1e1e1e",
+      "backgroundColor": "transparent",
+      "fillStyle": "solid",
+      "strokeWidth": 2,
+      "strokeStyle": "solid",
+      "roughness": 1,
+      "opacity": 100,
+      "groupIds": [],
+      "frameId": null,
+      "roundness": {
+        "type": 2
+      },
+      "seed": 378208690,
+      "version": 2,
+      "versionNonce": 386422294,
+      "isDeleted": false,
+      "boundElements": null,
+      "updated": 1797265089710,
+      "link": null,
+      "locked": false,
+      "points": [
+        [
+          0,
+          0
+        ],
+        [
+          74,
+          0.0
+        ]
+      ],
+      "lastCommittedPoint": null,
+      "startBinding": {
+        "elementId": "integ_strike_svc",
+        "focus": 0,
+        "gap": 4
+      },
+      "endBinding": {
+        "elementId": "integ_strike_pg",
+        "focus": 0,
+        "gap": 4
+      },
+      "startArrowhead": null,
+      "endArrowhead": "arrow",
+      "elbowed": false
+    },
+    {
+      "id": "integ_strike_a3",
+      "type": "arrow",
+      "x": 2305.0,
+      "y": 2168,
+      "width": 0.0,
+      "height": 64,
+      "angle": 0,
+      "strokeColor": "#1e1e1e",
+      "backgroundColor": "transparent",
+      "fillStyle": "solid",
+      "strokeWidth": 2,
+      "strokeStyle": "solid",
+      "roughness": 1,
+      "opacity": 100,
+      "groupIds": [],
+      "frameId": null,
+      "roundness": {
+        "type": 2
+      },
+      "seed": 378208690,
+      "version": 2,
+      "versionNonce": 386422294,
+      "isDeleted": false,
+      "boundElements": null,
+      "updated": 1797265089710,
+      "link": null,
+      "locked": false,
+      "points": [
+        [
+          0,
+          0
+        ],
+        [
+          0.0,
+          64
+        ]
+      ],
+      "lastCommittedPoint": null,
+      "startBinding": {
+        "elementId": "integ_strike_pg",
+        "focus": 0,
+        "gap": 4
+      },
+      "endBinding": {
+        "elementId": "integ_strike_apex",
+        "focus": 0,
+        "gap": 4
+      },
+      "startArrowhead": null,
+      "endArrowhead": "arrow",
+      "elbowed": false
     }
   ],
   "appState": {

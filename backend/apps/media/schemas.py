@@ -31,6 +31,8 @@ class PostUploadStatusOut(Schema):
     image_url: str | None = None
     thumbnail_url: str | None = None
     blur_data_url: str | None = None
+    # The original carries an AI generator's tags; known once the upload is ready.
+    ai_metadata_detected: bool = False
     error_code: str | None = None
     error_message: str | None = None
 

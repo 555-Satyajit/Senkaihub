@@ -15,7 +15,7 @@ from . import shard_store
 from .admin import CATEGORIES_CACHE_KEY
 from .apex_champions import champion_summaries_for_posts
 from .apex_keys import gallery_zset_key
-from .apex_status import apex_allowed_q, provenance_apex_q
+from .apex_status import apex_allowed_q, not_banned_q, provenance_apex_q
 from .models import (
     CommentSoulShard,
     PollVote,
@@ -245,7 +245,7 @@ def _select_boosted_post(viewer, page_ids: set[int]) -> Post | None:
             category__is_gallery_eligible=True,
         )
         .exclude(image_url="")
-        .filter(_visibility_q(viewer), apex_allowed_q(), provenance_apex_q())
+        .filter(_visibility_q(viewer), not_banned_q(), apex_allowed_q(), provenance_apex_q())
         .select_related("author", "category")
         .prefetch_related("poll_options")
     )

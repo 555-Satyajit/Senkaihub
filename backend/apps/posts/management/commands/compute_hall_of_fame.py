@@ -23,7 +23,7 @@ class Command(BaseCommand):
         parser.add_argument(
             "--force",
             action="store_true",
-            help="Recompute non-manual entries while preserving manual rows.",
+            help="Rebuild provisional entries; published, manual and revoked rows stay.",
         )
         parser.add_argument(
             "--allow-open",

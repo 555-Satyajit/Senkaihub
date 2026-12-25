@@ -1,4 +1,4 @@
-"""Batched Apex Champion summary selectors derived from HallOfFameEntry rows."""
+"""Batched Apex Champion summary selectors derived from published HallOfFameEntry rows."""
 
 from collections.abc import Iterable
 
@@ -52,9 +52,9 @@ def champion_summaries_for_posts(post_ids: list[int]) -> dict[int, dict]:
     """Return Apex Champion summaries keyed by post_id in a single query."""
     if not post_ids:
         return {}
-    rows = HallOfFameEntry.objects.filter(post_id__in=post_ids).values(
-        "id", "post_id", "rank", "period_type", "period_key", "awarded_at"
-    )
+    rows = HallOfFameEntry.objects.filter(
+        post_id__in=post_ids, status=HallOfFameEntry.Status.PUBLISHED
+    ).values("id", "post_id", "rank", "period_type", "period_key", "awarded_at")
     return _reduce_champion_rows(rows, "post_id")
 
 
@@ -62,7 +62,7 @@ def champion_summaries_for_users(user_ids: list[int]) -> dict[int, dict]:
     """Return Apex Champion summaries keyed by author_id in a single query."""
     if not user_ids:
         return {}
-    rows = HallOfFameEntry.objects.filter(author_id__in=user_ids).values(
-        "id", "author_id", "rank", "period_type", "period_key", "awarded_at"
-    )
+    rows = HallOfFameEntry.objects.filter(
+        author_id__in=user_ids, status=HallOfFameEntry.Status.PUBLISHED
+    ).values("id", "author_id", "rank", "period_type", "period_key", "awarded_at")
     return _reduce_champion_rows(rows, "author_id")

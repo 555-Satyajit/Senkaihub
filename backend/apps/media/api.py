@@ -30,7 +30,10 @@ def _start_out(upload: MediaUpload, url: str) -> dict:
 
 def _status_out(upload: MediaUpload) -> dict:
     if upload.kind == MediaUpload.Kind.POST:
-        urls = services.post_image_urls(upload)
+        urls = {
+            **services.post_image_urls(upload),
+            "ai_metadata_detected": upload.ai_metadata is not None,
+        }
     else:
         urls = {"banner_url": services.banner_url(upload)}
     return {
