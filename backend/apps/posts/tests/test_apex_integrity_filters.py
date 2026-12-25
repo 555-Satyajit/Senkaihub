@@ -7,6 +7,7 @@ import pytest
 from django.test import Client
 from django.utils import timezone
 
+from apps.media.models import MediaUpload
 from apps.posts import apex_services, shard_store
 from apps.posts.apex_keys import gallery_zset_key
 from apps.posts.apex_services import compute_hall_of_fame, rebuild_gallery_sets
@@ -180,12 +181,15 @@ def test_hold_survives_a_missing_or_failing_valkey(
 def test_reposts_cannot_opt_in_on_create_or_edit(categories, posts, client):
     author = posts["repost"].author
     client.force_login(author)
+    upload = MediaUpload.objects.create(
+        owner=author, kind="post", status="ready", content_type="image/png", result_key="posts/1/a"
+    )
     created = client.post(
         "/api/posts/",
         {
             "title": "Found this",
             "category_slug": "fan-art",
-            "image_url": "https://media.test/posts/1/a.webp",
+            "image_upload_id": str(upload.id),
             "provenance": "repost",
             "source_url": "https://www.pixiv.net/artworks/1",
             "include_in_gallery": True,

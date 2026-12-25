@@ -250,26 +250,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/media/post-image": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * Upload Post Image
-         * @description Compress a post image to WebP with a 480px thumbnail and LQIP blur, and store in R2.
-         */
-        post: operations["apps_media_api_upload_post_image"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/api/media/banner-uploads/{upload_id}": {
         parameters: {
             query?: never;
@@ -336,6 +316,63 @@ export interface paths {
         };
         /** Post Upload Status */
         get: operations["apps_media_api_post_upload_status"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/media/proof-uploads": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Start Proof Upload
+         * @description Get a presigned URL to PUT a work-in-progress image into the private bucket.
+         */
+        post: operations["apps_media_api_start_proof_upload"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/media/proof-uploads/{upload_id}/confirm": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Confirm Proof Upload
+         * @description Queue processing once the browser's PUT has finished.
+         */
+        post: operations["apps_media_api_confirm_proof_upload"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/media/proof-uploads/{upload_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Proof Upload Status */
+        get: operations["apps_media_api_proof_upload_status"];
         put?: never;
         post?: never;
         delete?: never;
@@ -624,6 +661,30 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/posts/{public_id}/proof": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Post Proof
+         * @description The state of the newest proof of the author's own post.
+         */
+        get: operations["apps_posts_api_get_post_proof"];
+        put?: never;
+        /**
+         * Submit Post Proof
+         * @description Send private process images that show the post is the author's own work.
+         */
+        post: operations["apps_posts_api_submit_post_proof"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/moderation/reports": {
         parameters: {
             query?: never;
@@ -872,15 +933,6 @@ export interface components {
             /** Error Message */
             error_message?: string | null;
         };
-        /** PostImageOut */
-        PostImageOut: {
-            /** Url */
-            url: string;
-            /** Thumbnail Url */
-            thumbnail_url: string;
-            /** Blur Data Url */
-            blur_data_url: string;
-        };
         /**
          * PostUploadStartOut
          * @description Same answer as a banner: where and how to PUT the file.
@@ -933,6 +985,55 @@ export interface components {
              * @default false
              */
             ai_metadata_detected: boolean;
+            /** Error Code */
+            error_code?: string | null;
+            /** Error Message */
+            error_message?: string | null;
+        };
+        /**
+         * ProofUploadStartOut
+         * @description Same answer as a banner: where and how to PUT the file.
+         */
+        ProofUploadStartOut: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Upload Url */
+            upload_url: string;
+            /** Headers */
+            headers: {
+                [key: string]: string;
+            };
+            /** Expires In */
+            expires_in: number;
+        };
+        /**
+         * ProofUploadIn
+         * @description Same request as a banner: the file's type and exact size.
+         */
+        ProofUploadIn: {
+            /** Content Type */
+            content_type: string;
+            /** Size */
+            size: number;
+        };
+        /**
+         * ProofUploadStatusOut
+         * @description Proofs are private, so there is no URL here, not even for the uploader.
+         */
+        ProofUploadStatusOut: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "pending" | "processing" | "ready" | "failed" | "discarded";
             /** Error Code */
             error_code?: string | null;
             /** Error Message */
@@ -1008,6 +1109,11 @@ export interface components {
              * @default
              */
             source_url: string;
+            /**
+             * Is Verified Oc
+             * @default false
+             */
+            is_verified_oc: boolean;
             /** Spoiler Threshold */
             spoiler_threshold: string;
             /** Poll Duration */
@@ -1142,15 +1248,6 @@ export interface components {
             clan_name?: string | null;
             /** Image Upload Id */
             image_upload_id?: string | null;
-            /** Image Url */
-            image_url?: string | null;
-            /** Thumbnail Url */
-            thumbnail_url?: string | null;
-            /**
-             * Blur Data Url
-             * @default
-             */
-            blur_data_url: string;
             /**
              * Is Spoiler
              * @default false
@@ -1402,6 +1499,11 @@ export interface components {
              * @default
              */
             source_url: string;
+            /**
+             * Is Verified Oc
+             * @default false
+             */
+            is_verified_oc: boolean;
             /** Spoiler Threshold */
             spoiler_threshold: string;
             /** Poll Duration */
@@ -1503,6 +1605,38 @@ export interface components {
         CommentUpdateIn: {
             /** Content */
             content: string;
+        };
+        /**
+         * ProofOut
+         * @description What the author may see of their proof. The images stay between them and the admins.
+         */
+        ProofOut: {
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "pending" | "approved" | "rejected";
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Reviewed At */
+            reviewed_at?: string | null;
+        };
+        /** ProofIn */
+        ProofIn: {
+            /** Upload Ids */
+            upload_ids: string[];
+            /**
+             * Note
+             * @default
+             */
+            note: string;
+        };
+        /** ProofStateOut */
+        ProofStateOut: {
+            proof?: components["schemas"]["ProofOut"] | null;
         };
         /** ReportOut */
         ReportOut: {
@@ -2177,63 +2311,6 @@ export interface operations {
             };
         };
     };
-    apps_media_api_upload_post_image: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "multipart/form-data": {
-                    /**
-                     * File
-                     * Format: binary
-                     */
-                    file: string;
-                };
-            };
-        };
-        responses: {
-            /** @description Created */
-            201: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["PostImageOut"];
-                };
-            };
-            /** @description Bad Request */
-            400: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorOut"];
-                };
-            };
-            /** @description Unauthorized */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorOut"];
-                };
-            };
-            /** @description Too Many Requests */
-            429: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorOut"];
-                };
-            };
-        };
-    };
     apps_media_api_banner_upload_status: {
         parameters: {
             query?: never;
@@ -2383,6 +2460,146 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["PostUploadStatusOut"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+        };
+    };
+    apps_media_api_start_proof_upload: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ProofUploadIn"];
+            };
+        };
+        responses: {
+            /** @description Created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProofUploadStartOut"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+            /** @description Too Many Requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+        };
+    };
+    apps_media_api_confirm_proof_upload: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                upload_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Accepted */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProofUploadStatusOut"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+        };
+    };
+    apps_media_api_proof_upload_status: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                upload_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProofUploadStatusOut"];
                 };
             };
             /** @description Unauthorized */
@@ -2823,6 +3040,117 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+        };
+    };
+    apps_posts_api_get_post_proof: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                public_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProofStateOut"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+        };
+    };
+    apps_posts_api_submit_post_proof: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                public_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ProofIn"];
+            };
+        };
+        responses: {
+            /** @description Created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProofOut"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
             };
         };
     };

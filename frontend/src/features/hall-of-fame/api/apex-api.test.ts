@@ -29,6 +29,7 @@ const post: ApiApexGallery["items"][number] = {
   apex_champion: { count: 2, best_rank: 1, latest_period_type: "weekly", latest_period_key: "2026-W50" },
   provenance: "original",
   source_url: "",
+  is_verified_oc: false,
   spoiler_threshold: "",
   poll_duration: "",
   poll_options: [],

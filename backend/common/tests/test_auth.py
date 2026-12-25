@@ -21,7 +21,6 @@ WRITE_ENDPOINTS = [
     ("delete", f"/api/posts/{POST_ID}"),
     ("post", "/api/media/banner-uploads"),
     ("post", f"/api/media/banner-uploads/{UPLOAD_ID}/confirm"),
-    ("post", "/api/media/post-image"),
     ("post", "/api/media/proof-uploads"),
     ("post", f"/api/media/proof-uploads/{UPLOAD_ID}/confirm"),
     ("post", f"/api/posts/{POST_ID}/proof"),

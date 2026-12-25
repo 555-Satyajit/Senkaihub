@@ -1,13 +1,9 @@
-import base64
-import binascii
 import hashlib
 import logging
-import re
 from datetime import timedelta
 from functools import partial
 from uuid import UUID, uuid4
 
-from django.conf import settings
 from django.core.cache import cache
 from django.db import IntegrityError, transaction
 from django.db.models import F
@@ -15,8 +11,6 @@ from django.db.models.functions import Greatest
 from django.utils import timezone
 from ninja.errors import HttpError
 
-from apps.media import storage
-from apps.media.selectors import mentions_post_upload
 from apps.media.services import claim_post_upload, post_image_urls
 from apps.moderation.models import IntegritySignal
 from apps.moderation.services import attach_upload_signals, record_signal
@@ -44,36 +38,10 @@ logger = logging.getLogger(__name__)
 
 ALLOWED_POLL_DURATIONS = {"1 day", "3 days", "7 days"}
 POLL_DURATION_DAYS = {"1 day": 1, "3 days": 3, "7 days": 7}
-# Only the 16px WebP placeholder /media/post-image returns (~200 bytes) is accepted.
-BLUR_DATA_URL_PREFIX = "data:image/webp;base64,"
-MAX_BLUR_DATA_URL_LENGTH = 4096
 POST_IDEMPOTENCY_TTL = 24 * 60 * 60  # seconds a replayed Idempotency-Key returns the same post
 POST_IDEMPOTENCY_LOCK_TTL = 30
 MAX_APEX_REASON = 200
 AI_CONFLICT_HOLD_REASON = "ai_metadata_conflict"
-
-
-def _is_webp_data_url(value: str) -> bool:
-    """True if value is a short data URL whose base64 payload decodes to a WebP file."""
-    if not value.startswith(BLUR_DATA_URL_PREFIX) or len(value) > MAX_BLUR_DATA_URL_LENGTH:
-        return False
-    try:
-        payload = base64.b64decode(value.removeprefix(BLUR_DATA_URL_PREFIX), validate=True)
-    except binascii.Error:
-        return False
-    return payload[:4] == b"RIFF" and payload[8:12] == b"WEBP"
-
-
-def _is_own_post_media(url: str, author) -> bool:
-    """True if url is a public R2 URL for an image this author uploaded via /media/post-image.
-
-    The whole key must look like one we issue: a query, escape or backslash could reach another
-    file's address in a browser while hiding it from mentions_post_upload.
-    """
-    if not settings.R2_PUBLIC_BASE_URL:
-        return True  # storage not configured (local dev / tests without R2)
-    key = storage.key_from_public_url(url)
-    return re.fullmatch(rf"posts/{author.id}/[A-Za-z0-9_-]+\.webp", key or "") is not None
 
 
 def _clean_source_url(raw: str, provenance: str) -> str:
@@ -112,28 +80,6 @@ def _validate_gallery_post(category: PostCategory, image_url: str, provenance: s
         )
 
 
-def _legacy_image(author, data: PostCreateIn) -> dict[str, str]:
-    """The deprecated image_url inputs, validated. Removed in #50."""
-    image_url = (data.image_url or "").strip()
-    thumbnail_url = (data.thumbnail_url or "").strip()
-    if image_url and not _is_own_post_media(image_url, author):
-        raise HttpError(400, "Image URL must be one of your uploads in the media bucket.")
-    if thumbnail_url and not _is_own_post_media(thumbnail_url, author):
-        raise HttpError(400, "Thumbnail URL must be one of your uploads in the media bucket.")
-    blur_data_url = (data.blur_data_url or "").strip()
-    if blur_data_url and not _is_webp_data_url(blur_data_url):
-        raise RuleViolation("invalid_blur_placeholder", "Invalid blur placeholder.")
-
-    if mentions_post_upload(image_url, thumbnail_url):
-        # Only image_upload_id carries the scan results over and keeps the files from the purge.
-        raise RuleViolation("invalid_image_upload", "Send image_upload_id for this image.")
-    return {
-        "image_url": image_url,
-        "thumbnail_url": thumbnail_url,
-        "blur_data_url": blur_data_url,
-    }
-
-
 @transaction.atomic
 def create_post(author, data: PostCreateIn) -> Post:
     """Validate and atomically create a Post (and optional PollOptions).
@@ -149,16 +95,10 @@ def create_post(author, data: PostCreateIn) -> Post:
         raise HttpError(422, "Caption must be 2000 characters or fewer.")
 
     upload = None
+    image = {"image_url": "", "thumbnail_url": "", "blur_data_url": ""}
     if data.image_upload_id is not None:
-        legacy = (data.image_url, data.thumbnail_url, data.blur_data_url)
-        if any((value or "").strip() for value in legacy):
-            raise RuleViolation(
-                "image_conflict", "Send image_upload_id or the image URLs, not both.", status=422
-            )
         upload = claim_post_upload(author, data.image_upload_id)
         image = post_image_urls(upload)
-    else:
-        image = _legacy_image(author, data)
     image_url = image["image_url"]
 
     cleaned_poll_options: list[str] = []

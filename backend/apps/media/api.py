@@ -1,6 +1,6 @@
 from uuid import UUID
 
-from ninja import File, Router, Schema, Status, UploadedFile
+from ninja import Router, Status
 from ninja.security import django_auth
 
 from apps.media import services
@@ -72,23 +72,6 @@ def start_banner_upload(request, payload: BannerUploadIn):
 def confirm_banner_upload(request, upload_id: UUID):
     upload = services.confirm_upload(request.auth, upload_id, MediaUpload.Kind.BANNER)
     return Status(202, _status_out(upload))
-
-
-class PostImageOut(Schema):
-    url: str
-    thumbnail_url: str
-    blur_data_url: str
-
-
-@router.post(
-    "/post-image",
-    response={201: PostImageOut, 400: ErrorOut, 401: ErrorOut, 429: ErrorOut},
-)
-def upload_post_image(request, file: File[UploadedFile]):
-    """Compress a post image to WebP with a 480px thumbnail and LQIP blur, and store in R2."""
-    # Read one byte past the limit so oversized files are rejected without loading them whole.
-    data = file.read(services.MAX_POST_IMAGE_BYTES + 1)
-    return Status(201, services.store_post_image(request.auth, data))
 
 
 # Read-only, so it keeps plain session auth; every write route needs onboarding.

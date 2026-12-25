@@ -193,11 +193,8 @@ class PostCreateIn(Schema):
     caption: str = ""
     category_slug: str
     clan_name: str | None = None
-    # A ready upload from /api/media/post-uploads. The three URL fields below are deprecated (#50).
+    # A ready upload from /api/media/post-uploads: the only way to give a post an image.
     image_upload_id: UUID | None = None
-    image_url: str | None = None
-    thumbnail_url: str | None = None
-    blur_data_url: str = ""
     is_spoiler: bool = False
     include_in_gallery: bool = False
     provenance: Provenance = "original"

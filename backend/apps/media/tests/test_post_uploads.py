@@ -416,7 +416,11 @@ def test_a_broker_outage_puts_the_upload_back_to_pending(
     assert MediaUpload.objects.get(pk=upload_id).status == MediaUpload.Status.PENDING
 
 
-# --- images.to_post_webp ---
+# --- images.encode_post ---
+
+
+def _encode(data: bytes) -> images.PostImages:
+    return images.encode_post(images.open_image(data))
 
 
 def _open(data: bytes) -> Image.Image:
@@ -430,14 +434,14 @@ def _png(image: Image.Image, **kwargs) -> bytes:
 
 
 def test_small_images_are_not_enlarged():
-    result = images.to_post_webp(image_bytes((300, 200)))
+    result = _encode(image_bytes((300, 200)))
     assert (result.width, result.height) == (300, 200)
     assert _open(result.full).size == _open(result.thumb).size == (300, 200)
 
 
 def test_transparency_is_kept_including_palette_pngs():
-    rgba = images.to_post_webp(_png(Image.new("RGBA", (50, 50), (255, 0, 0, 0))))
-    palette = images.to_post_webp(_png(Image.new("P", (50, 50), 0), transparency=0))
+    rgba = _encode(_png(Image.new("RGBA", (50, 50), (255, 0, 0, 0))))
+    palette = _encode(_png(Image.new("P", (50, 50), 0), transparency=0))
     for result in (rgba, palette):
         assert _open(result.full).convert("RGBA").getpixel((5, 5))[3] == 0
 
@@ -450,14 +454,14 @@ def test_rgb_profile_is_kept_and_exif_and_xmp_are_dropped():
     Image.new("RGB", (600, 600), "red").save(
         out, "WEBP", icc_profile=icc, exif=exif.tobytes(), xmp=b"<x>SecretXmp</x>"
     )
-    result = images.to_post_webp(out.getvalue())
+    result = _encode(out.getvalue())
     for data in (result.full, result.thumb):
         assert _open(data).info["icc_profile"] == icc
         assert b"SecretCam" not in data and b"SecretXmp" not in data
 
 
 def test_very_tall_images_shrink_to_what_webp_can_store():
-    result = images.to_post_webp(_png(Image.new("RGB", (400, 20_000), "red")))
+    result = _encode(_png(Image.new("RGB", (400, 20_000), "red")))
     assert result.height == images.WEBP_MAX_SIDE
     assert _open(result.full).size == (result.width, result.height)
 

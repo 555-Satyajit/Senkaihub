@@ -7,17 +7,15 @@ from unittest import mock
 import pytest
 from django.conf import settings
 from django.contrib.auth import get_user_model
-from django.test import Client, override_settings
+from django.test import Client
 from ninja.errors import HttpError
 
 from apps.posts import services
 from apps.posts.models import PollOption, PollVote, Post, PostCategory, PostComment
 from apps.posts.schemas import PostCreateIn
 from apps.users.models import Follow
-from common.errors import RuleViolation
 
 User = get_user_model()
-MEDIA = "https://media.example.com"
 
 
 @pytest.fixture
@@ -63,49 +61,6 @@ def test_celery_beat_schedules_banner_purge_and_every_flush_task_once():
             "apps.users.tasks.recompute_trust_levels_task",
         ]
     )
-
-
-# --- B9 + blur placeholder: create_post URL validation --------------------------------
-
-
-@override_settings(R2_PUBLIC_BASE_URL=MEDIA)
-@pytest.mark.parametrize(
-    "url",
-    [
-        "https://media.example.com.evil.net/posts/{uid}/x.webp",  # lookalike host
-        "https://evil.net/posts/{uid}/x.webp",
-        "https://media.example.com/posts/999999/x.webp",  # someone else's upload
-        "https://media.example.com/banners/{uid}/x.webp",  # not a post image
-    ],
-)
-def test_create_post_rejects_foreign_image_urls(users, category, url):
-    with pytest.raises(HttpError) as exc:
-        services.create_post(users[0], _payload(category, image_url=url.format(uid=users[0].id)))
-    assert exc.value.status_code == 400
-
-
-@override_settings(R2_PUBLIC_BASE_URL=MEDIA)
-def test_create_post_accepts_own_upload(users, category):
-    url = f"{MEDIA}/posts/{users[0].id}/abc.webp"
-    thumb = f"{MEDIA}/posts/{users[0].id}/abc_thumb.webp"
-    post = services.create_post(users[0], _payload(category, image_url=url, thumbnail_url=thumb))
-    assert post.image_url == url
-
-
-@pytest.mark.parametrize(
-    "blur",
-    [
-        "javascript:alert(1)",
-        "data:image/png;base64,AAAA",  # only the WebP placeholder we generate is allowed
-        "data:image/webp;base64," + "A" * 5000,
-        "data:image/webp;base64,!!!!",  # not base64
-        "data:image/webp;base64,iVBORw0KGgo=",  # base64, but PNG bytes
-    ],
-)
-def test_create_post_rejects_bad_blur_placeholder(users, category, blur):
-    with pytest.raises(RuleViolation) as exc:
-        services.create_post(users[0], _payload(category, blur_data_url=blur))
-    assert (exc.value.status, exc.value.code) == (400, "invalid_blur_placeholder")
 
 
 # --- B11: idempotent post creation ----------------------------------------------------
