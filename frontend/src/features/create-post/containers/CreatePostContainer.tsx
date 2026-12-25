@@ -177,10 +177,10 @@ export function CreatePostContainer() {
     const file = e.target.files?.[0];
     e.target.value = ""; // so choosing the same file again still fires a change
     if (!file) return;
+    setSubmitError(null);
     const problem = imageUpload.start(file);
     setImageProblem(problem);
     if (problem) return; // keep the image that was already there
-    setSubmitError(null);
     setImage({ file, previewUrl: URL.createObjectURL(file) });
   };
 
