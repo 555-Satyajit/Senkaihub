@@ -249,3 +249,91 @@ def test_deleting_a_pending_link_keeps_a_flag_set_by_hand(trusted_artist):
     link = make_link(trusted_artist)
     _client(trusted_artist).delete(f"{URL}/{link.pk}")
     assert _state(trusted_artist) == (True, 3)
+
+
+@pytest.fixture
+def admin_client(db):
+    return _client(UserFactory(username="boss", is_staff=True, is_superuser=True))
+
+
+ADMIN_URL = "/admin/users/artistlink/"
+
+
+def _admin_action(client, action, *links, **extra):
+    data = {"action": action, "_selected_action": [link.pk for link in links], **extra}
+    res = client.post(ADMIN_URL, data, follow=True)
+    assert res.status_code == 200
+    return res.content.decode()
+
+
+def test_admin_approval_verifies_the_user_and_gives_tl3(admin_client, trusted_artist):
+    link = make_link(trusted_artist)
+    page = admin_client.get(f"{ADMIN_URL}?status__exact=pending").content.decode()
+    assert 'href="https://x.com/artist"' in page
+    assert link.verification_code in page
+    assert _state(trusted_artist) == (False, 1)
+
+    assert "Approved 1 link(s)." in _admin_action(admin_client, "approve_links", link)
+    link.refresh_from_db()
+    assert (link.status, link.verified_by.username) == ("verified", "boss")
+    assert link.verified_at is not None
+    assert _state(trusted_artist) == (True, 3)
+
+
+@pytest.mark.django_db
+def test_approval_does_not_skip_the_account_age_rule():
+    user = UserFactory()  # onboarded just now, no posts
+    artist_link_services.approve_link(make_link(user).pk, by=UserFactory())
+    assert _state(user) == (True, 0)
+
+
+def test_a_handle_verified_for_one_user_cannot_be_verified_for_another(admin_client):
+    first, second = make_link(UserFactory()), make_link(UserFactory())
+    page = _admin_action(admin_client, "approve_links", first, second)
+    assert "already verified for another user" in page
+    first.refresh_from_db()
+    second.refresh_from_db()
+    assert (first.status, second.status) == ("verified", "pending")
+    assert _state(first.user)[0] is True
+    assert _state(second.user)[0] is False
+
+
+def test_admin_reject_and_revoke(admin_client, trusted_artist):
+    link = make_link(trusted_artist)
+    _admin_action(admin_client, "approve_links", link)
+    assert "Rejected 1 link(s)." in _admin_action(admin_client, "reject_links", link)
+    link.refresh_from_db()
+    assert (link.status, link.verified_by, link.verified_at) == ("rejected", None, None)
+    assert _state(trusted_artist) == (False, 1)
+    assert "already rejected" in _admin_action(admin_client, "reject_links", link)
+    assert "Only pending links" in _admin_action(admin_client, "approve_links", link)
+
+
+@pytest.mark.parametrize("bulk", [True, False])
+def test_admin_delete_of_the_last_verified_link_clears_the_flag(admin_client, trusted_artist, bulk):
+    link = make_link(trusted_artist)
+    artist_link_services.approve_link(link.pk, by=trusted_artist)
+    if bulk:
+        _admin_action(admin_client, "delete_selected", link, post="yes")
+    else:
+        admin_client.post(f"{ADMIN_URL}{link.pk}/delete/", {"post": "yes"})
+    assert not ArtistLink.objects.exists()
+    assert _state(trusted_artist) == (False, 1)
+
+
+@pytest.mark.django_db
+def test_decisions_on_a_missing_link_are_not_found():
+    for decide in (
+        lambda: artist_link_services.approve_link(999, by=UserFactory()),
+        lambda: artist_link_services.reject_link(999),
+        lambda: artist_link_services.delete_link(999),
+    ):
+        with pytest.raises(RuleViolation) as exc:
+            decide()
+        assert exc.value.code == "not_found"
+
+
+@pytest.mark.django_db
+def test_staff_without_permission_cannot_review():
+    make_link(UserFactory())
+    assert _client(UserFactory(is_staff=True)).get(ADMIN_URL).status_code == 403

@@ -474,6 +474,10 @@ cd frontend; pnpm test -- --run
   * **Limit:** At most 5 links per user, rejected ones included. The count runs under a lock on the user's row, so parallel requests can't overrun it.
   * **Retry:** A rejected profile can be added again and gets a new code. A pending or verified one can't (`already_linked`).
   * **Losing verification:** Deleting the last verified link clears `User.is_verified_artist`, recomputes the trust level (Step 15) and drops the cached profile, all in one transaction.
+  * **Admin review:** Unfold "Users & Media → Artist links" opens the pending list. The admin opens the profile link, looks for the code in the bio, and runs an action:
+    * **Approve** (`approve_link`) works on pending links. It records who approved it and when, sets `User.is_verified_artist`, and recomputes the trust level straight away: TL3 if the user already meets the TL1 rules. If the handle is already verified for someone else, the approval is refused (`handle_already_verified`).
+    * **Reject** (`reject_link`) works on pending links, and on verified ones to take an approval back.
+    * Deleting a link in the admin follows the same rules as a user deleting it. Links can't be added or edited there.
   * **Private data:** Codes and unverified links are only returned by these endpoints, to their owner.
 * **Model (`users.ArtistLink`):** `user`, `platform` (`pixiv` | `x` | `bluesky` | `other`), `profile_url`, `handle`, `verification_code`, `status` (`pending` | `verified` | `rejected`), `verified_by`, `verified_at`, `created_at`. A partial unique constraint on `(platform, handle)` where `status = verified` means one handle can only be verified for one user.
 * **URL Parsing (`backend/apps/users/artist_links.py`):**

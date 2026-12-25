@@ -6,7 +6,8 @@ under parallel requests, and stops two removals from each believing the other li
 
 import secrets
 
-from django.db import transaction
+from django.db import IntegrityError, transaction
+from django.utils import timezone
 
 from apps.users.artist_links import parse_profile_url
 from apps.users.models import ArtistLink, User
@@ -60,6 +61,12 @@ def _after_verified_link_removed(user: User) -> None:
     _set_verified_artist(user, still_verified)
 
 
+def _delete(owner: User, link: ArtistLink) -> None:
+    link.delete()
+    if link.status == Status.VERIFIED:
+        _after_verified_link_removed(owner)
+
+
 def add_artist_link(user: User, profile_url: str) -> ArtistLink:
     parsed = parse_profile_url(profile_url)
     with transaction.atomic():
@@ -91,6 +98,62 @@ def delete_own_link(user: User, link_id: int) -> None:
         link = ArtistLink.objects.select_for_update().filter(pk=link_id, user=owner).first()
         if link is None:
             raise _not_found()
-        link.delete()
-        if link.status == Status.VERIFIED:
+        _delete(owner, link)
+
+
+def _lock_link(link_id: int) -> tuple[User, ArtistLink]:
+    """Lock a link's owner, then the link, for an admin decision."""
+    user_id = ArtistLink.objects.filter(pk=link_id).values_list("user_id", flat=True).first()
+    if user_id is None:
+        raise _not_found()
+    owner = User.objects.select_for_update().filter(pk=user_id).first()
+    link = ArtistLink.objects.select_for_update().filter(pk=link_id).first()
+    if owner is None or link is None:  # deleted while we waited for the lock
+        raise _not_found()
+    return owner, link
+
+
+def approve_link(link_id: int, *, by: User) -> ArtistLink:
+    """Verify a pending link and make its owner a verified artist."""
+    with transaction.atomic():
+        owner, link = _lock_link(link_id)
+        if link.status != Status.PENDING:
+            raise RuleViolation(
+                "link_not_pending", "Only pending links can be approved.", status=409
+            )
+        link.status = Status.VERIFIED
+        link.verified_by = by
+        link.verified_at = timezone.now()
+        try:
+            # The unique constraint decides when two users' claims are approved at once.
+            with transaction.atomic():
+                link.save(update_fields=["status", "verified_by", "verified_at"])
+        except IntegrityError:
+            raise _handle_taken() from None
+        _set_verified_artist(owner, True)
+    return link
+
+
+def reject_link(link_id: int) -> ArtistLink:
+    """Reject a pending link, or take back the approval of a verified one."""
+    with transaction.atomic():
+        owner, link = _lock_link(link_id)
+        if link.status == Status.REJECTED:
+            raise RuleViolation(
+                "link_already_rejected", "This link is already rejected.", status=409
+            )
+        was_verified = link.status == Status.VERIFIED
+        link.status = Status.REJECTED
+        link.verified_by = None
+        link.verified_at = None
+        link.save(update_fields=["status", "verified_by", "verified_at"])
+        if was_verified:
             _after_verified_link_removed(owner)
+    return link
+
+
+def delete_link(link_id: int) -> None:
+    """Delete any user's link (admin only)."""
+    with transaction.atomic():
+        owner, link = _lock_link(link_id)
+        _delete(owner, link)

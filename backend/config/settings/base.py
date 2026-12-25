@@ -338,6 +338,11 @@ UNFOLD = {
                 "items": [
                     {"title": "Users", "icon": "person", "link": "/admin/users/user/"},
                     {
+                        "title": "Artist links",
+                        "icon": "verified",
+                        "link": "/admin/users/artistlink/?status__exact=pending",
+                    },
+                    {
                         "title": "Media uploads",
                         "icon": "image",
                         "link": "/admin/media/mediaupload/",
