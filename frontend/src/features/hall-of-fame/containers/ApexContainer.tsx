@@ -5,17 +5,11 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { Palette, Trophy } from "lucide-react";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { ArtGallerySection } from "../components/ArtGallerySection";
-import { HallOfFameSection } from "../components/HallOfFameSection";
 import { useApexGallery } from "../hooks/useApexGallery";
 import { useGalleryCategories } from "../hooks/useGalleryCategories";
 import { apexTabHref, parseApexTab } from "../model/apex-tabs";
-import type { ApexLane, ApexTimeframe } from "../model/apex-types";
-
-const TIMEFRAMES: { value: ApexTimeframe; label: string }[] = [
-  { value: "daily", label: "Daily" },
-  { value: "weekly", label: "Weekly" },
-  { value: "monthly", label: "Monthly" },
-];
+import type { ApexLane } from "../model/apex-types";
+import { HallOfFameContainer } from "./HallOfFameContainer";
 
 export function ApexContainer() {
   const router = useRouter();
@@ -24,7 +18,6 @@ export function ApexContainer() {
 
   const [category, setCategory] = useState("all");
   const [lane, setLane] = useState<ApexLane>("trending");
-  const [timeframe, setTimeframe] = useState<ApexTimeframe>("weekly");
 
   const galleryOpen = mainTab === "gallery";
   const gallery = useApexGallery({ category, lane, enabled: galleryOpen });
@@ -82,18 +75,8 @@ export function ApexContainer() {
         />
       </TabsContent>
 
-      {/* Still on sample data until #35. */}
-      <TabsContent value="hall-of-fame" className="flex min-w-0 flex-col gap-6">
-        <Tabs value={timeframe} onValueChange={(value) => setTimeframe(value as ApexTimeframe)}>
-          <TabsList aria-label="Timeframe">
-            {TIMEFRAMES.map(({ value, label }) => (
-              <TabsTrigger key={value} value={value} className="px-3.5 text-xs font-bold">
-                {label}
-              </TabsTrigger>
-            ))}
-          </TabsList>
-        </Tabs>
-        <HallOfFameSection timeframe={timeframe} />
+      <TabsContent value="hall-of-fame" className="min-w-0">
+        <HallOfFameContainer />
       </TabsContent>
     </Tabs>
   );

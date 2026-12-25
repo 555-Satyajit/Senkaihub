@@ -1,6 +1,7 @@
 "use client";
 
 import { useQuery } from "@tanstack/react-query";
+import { ApiRequestError } from "@/lib/api/errors";
 import { fetchHallOfFame, type HallOfFameParams } from "../api/apex-api";
 import { apexKeys } from "./apex-keys";
 
@@ -19,6 +20,8 @@ export function useHallOfFame({
     data,
     isLoading: isPending,
     error: data ? null : (error?.message ?? null),
+    /** The API's error code, e.g. "period_not_closed". */
+    errorCode: !data && error instanceof ApiRequestError ? (error.body?.code ?? null) : null,
     retry: () => void refetch(),
   };
 }

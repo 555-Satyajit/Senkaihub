@@ -76,31 +76,3 @@ export interface HofPeriodPage {
   items: HofPeriod[];
   nextCursor: string | null;
 }
-
-// --- Shapes of the sample data the Hall of Fame tab still renders. ---
-
-/** @deprecated Sample data only; removed in #35. */
-export type ApexTimeframe = "daily" | "weekly" | "monthly";
-/** @deprecated Sample data only; removed in #35. */
-export type HallOfFameDiscipline = "all" | "fan-art" | "manga" | "anime-edits";
-
-/** @deprecated Sample data only; removed in #35. */
-export interface LegacyHallOfFameEntry {
-  id: string;
-  rank: number;
-  discipline: "fan-art" | "manga" | "anime-edits";
-  period: ApexTimeframe;
-  title: string;
-  animeSeries: string;
-  imageUrl: string;
-  creator: {
-    name: string;
-    username: string;
-    avatar: string;
-    clan: string;
-    clanColor: string;
-  };
-  shardsCount: number;
-  commentsCount: number;
-  rankChange?: "up" | "down" | "same" | "new";
-}
