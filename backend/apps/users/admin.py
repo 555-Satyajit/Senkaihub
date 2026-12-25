@@ -5,7 +5,7 @@ from unfold.admin import ModelAdmin
 
 from apps.users import artist_link_services
 from apps.users.models import ArtistLink, User
-from apps.users.services import recompute_trust_levels
+from apps.users.services import invalidate_profile_on_commit, recompute_trust_levels
 from common.admin_save import save_changed_fields
 from common.errors import RuleViolation
 
@@ -44,6 +44,7 @@ class UserAdmin(BaseUserAdmin, ModelAdmin):
         save_changed_fields(obj, form, change)
         if change and "is_verified_artist" in form.changed_data:
             recompute_trust_levels(User.objects.filter(pk=obj.pk))
+            invalidate_profile_on_commit(obj.username)
 
     @admin.action(description="Recompute trust level", permissions=["change"])
     def recompute_trust_level(self, request, queryset):

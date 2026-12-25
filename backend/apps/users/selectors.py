@@ -8,6 +8,8 @@ from apps.users.models import ArtistLink, Follow, User
 logger = logging.getLogger(__name__)
 
 PROFILE_CACHE_TTL = 300  # 5 minutes
+# Keys added to the cached profile over time. An entry missing one was cached by older code.
+PROFILE_CACHE_ADDED_KEYS = ("apex_champion", "is_verified_artist", "artist_links")
 
 
 def _cache_get(key: str, default=None):
@@ -44,11 +46,20 @@ def profile_cache_key(username: str) -> str:
     return f"profile:{username.lower()}"
 
 
+def _verified_artist_links(user: User) -> list[dict]:
+    """The public part of a user's verified links."""
+    return list(
+        ArtistLink.objects.filter(user=user, status=ArtistLink.Status.VERIFIED)
+        .order_by("verified_at", "pk")
+        .values("platform", "handle", "profile_url")
+    )
+
+
 def public_profile(username: str) -> dict | None:
     """The cacheable part of a profile (no viewer-specific fields), or None for unknown users."""
     key = profile_cache_key(username)
     profile = _cache_get(key)
-    if profile is None or "apex_champion" not in profile:
+    if profile is None or any(name not in profile for name in PROFILE_CACHE_ADDED_KEYS):
         user = user_by_username(username)
         if user is None:
             return None
@@ -62,6 +73,8 @@ def public_profile(username: str) -> dict | None:
             "is_private": user.is_private,
             "shards_earned": _compute_shards_earned(user),
             "apex_champion": champion_summaries_for_users([user.id]).get(user.id),
+            "is_verified_artist": user.is_verified_artist,
+            "artist_links": _verified_artist_links(user),
             "date_joined": user.date_joined,
         }
         _cache_set(key, profile, timeout=PROFILE_CACHE_TTL)

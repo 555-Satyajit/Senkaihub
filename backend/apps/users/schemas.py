@@ -26,6 +26,14 @@ class UsernameAvailabilityOut(Schema):
     reason: Literal["invalid", "not_allowed", "taken"] | None = None
 
 
+class PublicArtistLinkOut(Schema):
+    """A verified link as everyone sees it: never the code or the review status."""
+
+    platform: Literal["pixiv", "x", "bluesky", "other"]
+    handle: str
+    profile_url: str
+
+
 class ProfileOut(Schema):
     username: str
     display_name: str
@@ -38,6 +46,8 @@ class ProfileOut(Schema):
     following_count: int = 0
     is_following: bool = False
     apex_champion: ApexChampionOut | None = None
+    is_verified_artist: bool
+    artist_links: list[PublicArtistLinkOut]
     date_joined: datetime
 
 

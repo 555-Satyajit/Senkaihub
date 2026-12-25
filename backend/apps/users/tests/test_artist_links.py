@@ -5,6 +5,8 @@ from datetime import timedelta
 from unittest.mock import patch
 
 import pytest
+from django.contrib.admin.sites import AdminSite
+from django.core.cache import cache
 from django.db import IntegrityError, transaction
 from django.db.models import QuerySet
 from django.test import Client
@@ -12,8 +14,10 @@ from django.utils import timezone
 
 from apps.posts.models import Post, PostCategory
 from apps.users import artist_link_services
+from apps.users.admin import UserAdmin
 from apps.users.artist_links import MAX_URL_LENGTH, parse_profile_url
 from apps.users.models import ArtistLink, User
+from apps.users.selectors import profile_cache_key
 from apps.users.services import recompute_trust_levels
 from apps.users.tests.factories import UserFactory
 from common.errors import RuleViolation
@@ -337,3 +341,76 @@ def test_decisions_on_a_missing_link_are_not_found():
 def test_staff_without_permission_cannot_review():
     make_link(UserFactory())
     assert _client(UserFactory(is_staff=True)).get(ADMIN_URL).status_code == 403
+
+
+def _profile(user, client=None):
+    return (client or Client()).get(f"/api/users/{user.username}/profile")
+
+
+@pytest.mark.django_db
+def test_public_profile_shows_only_verified_links_without_codes():
+    user = UserFactory()
+    make_link(user, "good", status="verified", verified_at=timezone.now())
+    make_link(user, "waiting")
+    make_link(user, "refused", status="rejected")
+    for client in (Client(), _client(user)):
+        res = _profile(user, client)
+        assert res.json()["artist_links"] == [
+            {"platform": "x", "handle": "good", "profile_url": "https://x.com/good"}
+        ]
+        body = res.content.decode()
+        for secret in ("senkai-", "waiting", "refused", "verification_code"):
+            assert secret not in body
+
+
+@pytest.mark.django_db
+def test_private_profile_hides_links_from_others():
+    user = UserFactory(is_private=True)
+    make_link(user, status="verified")
+    assert _profile(user).status_code == 403
+    assert len(_profile(user, _client(user)).json()["artist_links"]) == 1
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize("missing", ["is_verified_artist", "artist_links"])
+def test_profiles_cached_before_these_fields_existed_are_rebuilt(missing):
+    user = UserFactory()
+    _profile(user)
+    key = profile_cache_key(user.username)
+    old = cache.get(key)
+    del old[missing]
+    cache.set(key, old)
+    assert missing in _profile(user).json()
+
+
+@pytest.mark.django_db
+def test_cached_profile_follows_every_verification_change(django_capture_on_commit_callbacks):
+    user, admin = UserFactory(), UserFactory()
+    link = make_link(user)
+    other = make_link(user, "other")
+
+    def shown_after(change):
+        with django_capture_on_commit_callbacks(execute=True):
+            change()
+        profile = _profile(user).json()
+        return profile["is_verified_artist"], len(profile["artist_links"])
+
+    assert shown_after(lambda: None) == (False, 0)
+    assert shown_after(lambda: artist_link_services.approve_link(link.pk, by=admin)) == (True, 1)
+    assert shown_after(lambda: artist_link_services.approve_link(other.pk, by=admin)) == (True, 2)
+    assert shown_after(lambda: artist_link_services.reject_link(other.pk)) == (True, 1)
+    assert shown_after(lambda: artist_link_services.delete_own_link(user, link.pk)) == (False, 0)
+
+
+@pytest.mark.django_db
+def test_user_admin_flag_edit_clears_the_cached_profile(django_capture_on_commit_callbacks):
+    user = UserFactory()
+    assert _profile(user).json()["is_verified_artist"] is False
+    user.is_verified_artist = True
+
+    class Form:
+        changed_data = ["is_verified_artist"]
+
+    with django_capture_on_commit_callbacks(execute=True):
+        UserAdmin(User, AdminSite()).save_model(None, user, Form(), change=True)
+    assert _profile(user).json()["is_verified_artist"] is True

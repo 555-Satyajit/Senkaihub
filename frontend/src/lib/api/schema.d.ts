@@ -738,11 +738,30 @@ export interface components {
              */
             is_following: boolean;
             apex_champion?: components["schemas"]["ApexChampionOut"] | null;
+            /** Is Verified Artist */
+            is_verified_artist: boolean;
+            /** Artist Links */
+            artist_links: components["schemas"]["PublicArtistLinkOut"][];
             /**
              * Date Joined
              * Format: date-time
              */
             date_joined: string;
+        };
+        /**
+         * PublicArtistLinkOut
+         * @description A verified link as everyone sees it: never the code or the review status.
+         */
+        PublicArtistLinkOut: {
+            /**
+             * Platform
+             * @enum {string}
+             */
+            platform: "pixiv" | "x" | "bluesky" | "other";
+            /** Handle */
+            handle: string;
+            /** Profile Url */
+            profile_url: string;
         };
         /** ProfileUpdateIn */
         ProfileUpdateIn: {

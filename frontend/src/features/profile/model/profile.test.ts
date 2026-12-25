@@ -17,6 +17,8 @@ const profile: Profile = {
   followers_count: 2500,
   following_count: 3,
   is_following: false,
+  is_verified_artist: false,
+  artist_links: [],
   date_joined: "2026-12-01T00:00:00Z",
 };
 
