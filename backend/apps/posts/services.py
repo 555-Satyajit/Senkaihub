@@ -215,6 +215,9 @@ def create_post(author, data: PostCreateIn) -> Post:
         attach_upload_signals(upload, post)
         if upload.ai_metadata and provenance == Post.Provenance.ORIGINAL:
             _hold_ai_conflict(post, upload)
+        if upload.phash is not None:
+            # Robust: the post stands even if the queue can't be reached.
+            transaction.on_commit(partial(_queue_duplicate_check, post.pk), robust=True)
     if cleaned_poll_options:
         PollOption.objects.bulk_create(
             [
@@ -224,6 +227,12 @@ def create_post(author, data: PostCreateIn) -> Post:
         )
 
     return post
+
+
+def _queue_duplicate_check(post_id: int) -> None:
+    from apps.media.tasks import check_duplicate_image_task  # it needs this app's models
+
+    check_duplicate_image_task.delay(post_id)
 
 
 def _hold_ai_conflict(post: Post, upload) -> None:

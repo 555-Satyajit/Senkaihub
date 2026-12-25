@@ -285,6 +285,9 @@ TRUST_REPORT_WEIGHTS = {0: 0, 1: 0.5, 2: 1, 3: 1}
 INTEGRITY_REPORT_HOLD_WEIGHT = env.float("INTEGRITY_REPORT_HOLD_WEIGHT", default=2.0)
 REPORTS_PER_DAY = 20
 
+# Copies of an image (apps.media.duplicates): how many of the 64 hash bits may differ.
+INTEGRITY_PHASH_MAX_DISTANCE = env.int("INTEGRITY_PHASH_MAX_DISTANCE", default=8)
+
 # Strikes (apps.moderation.strike_services). Theft and undisclosed AI also ban from The Apex.
 STRIKE_DURATION_DAYS = env.int("STRIKE_DURATION_DAYS", default=90)
 STRIKE_REVIEW_THRESHOLD = env.int("STRIKE_REVIEW_THRESHOLD", default=3)

@@ -38,6 +38,10 @@ class MediaUpload(models.Model):
     bytes = models.PositiveIntegerField(null=True, blank=True)
     # Post images only: AI generator tags found in the original (scanners.ai_metadata), or null.
     ai_metadata = models.JSONField(null=True, blank=True)
+    # Post images only: perceptual hashes of the image and its mirror (scanners.phash), as signed
+    # 64-bit numbers; null when the image is too plain to compare.
+    phash = models.BigIntegerField(null=True, blank=True)
+    phash_mirror = models.BigIntegerField(null=True, blank=True)
     # Post images only: when a post took this upload. It stays set if that post is deleted, so an
     # upload is single-use and its files outlive the post (Hall of Fame snapshots show them).
     claimed_at = models.DateTimeField(null=True, blank=True)

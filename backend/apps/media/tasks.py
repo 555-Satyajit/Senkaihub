@@ -1,6 +1,6 @@
 from celery import shared_task
 
-from apps.media import services, storage
+from apps.media import duplicates, services, storage
 from apps.media.models import MediaUpload
 from apps.media.scanners import ScannerUnavailable
 
@@ -37,6 +37,12 @@ PROCESS_TASKS = {
     MediaUpload.Kind.BANNER: process_banner_upload_task,
     MediaUpload.Kind.POST: process_post_upload_task,
 }
+
+
+@shared_task(ignore_result=True)
+def check_duplicate_image_task(post_id: int) -> None:
+    """Look for other people's posts with the same image as this new post."""
+    duplicates.check_duplicate_image(post_id)
 
 
 @shared_task
