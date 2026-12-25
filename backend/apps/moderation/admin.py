@@ -64,7 +64,8 @@ class IntegritySignalAdmin(ModelAdmin):
     def strike_authors(self, request, queryset):
         """One strike per post, through decide_post, which wants all of a post's open signals."""
         by_post = defaultdict(list)
-        for signal in queryset.filter(status=IntegritySignal.Status.OPEN):
+        open_signals = queryset.filter(status=IntegritySignal.Status.OPEN).select_related("post")
+        for signal in open_signals:
             by_post[signal.post_id].append(signal)
         if by_post.pop(None, None):
             self.message_user(
@@ -72,13 +73,22 @@ class IntegritySignalAdmin(ModelAdmin):
             )
         struck = 0
         for post_id, signals in by_post.items():
+            reason = suggested_strike_reason(signals, signals[0].post)
+            if not reason:
+                self.message_user(
+                    request,
+                    f"Post {post_id}: skipped. Its only evidence is AI use, and it doesn't claim "
+                    "to be original work.",
+                    messages.WARNING,
+                )
+                continue
             try:
                 decide_post(
                     post_id,
                     QueueAction.STRIKE,
                     by=request.user,
                     seen_evidence=[evidence_token(signal) for signal in signals],
-                    strike_reason=suggested_strike_reason(signals),
+                    strike_reason=reason,
                 )
             except RuleViolation as exc:
                 hint = (

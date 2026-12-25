@@ -229,6 +229,27 @@ def acquire_hof_scope_lock(period_type: str, period_key: str, scope: str) -> Non
         cursor.execute("SELECT pg_advisory_xact_lock(hashtext(%s))", [lock_key])
 
 
+# Why the review revoked an entry over its author, not its post. Both can be undone, so these
+# don't keep the post out for good. Admin reasons always start with "admin".
+AUTHOR_BANNED = "system: author banned from The Apex"
+AUTHOR_INACTIVE = "system: author's account is deactivated"
+
+
+def blocked_post_ids(entries: Iterable[HallOfFameEntry]) -> set[int | None]:
+    """Posts that can't be placed in this scope: already there, or revoked for good."""
+    return {
+        entry.post_id
+        for entry in entries
+        if entry.status != HallOfFameEntry.Status.REVOKED
+        or entry.revoked_reason not in (AUTHOR_BANNED, AUTHOR_INACTIVE)
+    }
+
+
+def is_unfinished(entry: HallOfFameEntry, period_end: datetime) -> bool:
+    """Computed before its period closed (allow_open), so its score and rank aren't final."""
+    return entry.status == HallOfFameEntry.Status.PROVISIONAL and entry.awarded_at < period_end
+
+
 def last_settled_rank(entries: Iterable[HallOfFameEntry]) -> int:
     """The lowest published rank of a scope (0 if none). Nothing at or above it moves any more.
 
@@ -268,7 +289,8 @@ def compute_hall_of_fame_by_scope(
 ) -> dict[str, int]:
     """Snapshot provisional Hall of Fame winners per scope and return {scope: rows_written}.
 
-    A scope that already has entries is skipped. With force, its provisional entries below the
+    A scope that already has entries is skipped, unless its period has closed since they were
+    computed: then they are rebuilt, as with force. With force, its provisional entries below the
     last published rank are rebuilt; published and manual entries stay, and revoked posts never
     come back.
     """
@@ -293,7 +315,8 @@ def compute_hall_of_fame_by_scope(
                     scope=scope,
                 )
             )
-            if not force and existing:
+            unfinished = end <= now and any(is_unfinished(entry, end) for entry in existing)
+            if existing and not force and not unfinished:
                 counts[scope] = 0
                 continue
 
@@ -309,14 +332,13 @@ def compute_hall_of_fame_by_scope(
                 pk__in=[entry.pk for entry in rebuilt]
             ).delete()
 
-            # Revoked entries no longer hold a rank, but their posts still can't be placed.
             kept = [entry for entry in existing if entry not in rebuilt]
-            kept_post_ids = {entry.post_id for entry in kept}
+            blocked = blocked_post_ids(kept)
             taken_ranks = {
                 entry.rank for entry in kept if entry.status != HallOfFameEntry.Status.REVOKED
             }
             free_ranks = [r for r in range(settled + 1, top_n + 1) if r not in taken_ranks]
-            free_candidates = [c for c in candidates if c[0].id not in kept_post_ids]
+            free_candidates = [c for c in candidates if c[0].id not in blocked]
 
             to_create: list[HallOfFameEntry] = []
             for rank, candidate in zip(free_ranks, free_candidates, strict=False):

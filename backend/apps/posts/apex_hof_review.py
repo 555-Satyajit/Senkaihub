@@ -12,8 +12,13 @@ from django.utils import timezone
 from common.errors import RuleViolation
 
 from .apex_services import (
+    AUTHOR_BANNED,
+    AUTHOR_INACTIVE,
     acquire_hof_scope_lock,
+    blocked_post_ids,
+    compute_hall_of_fame,
     invalidate_hof_cache,
+    is_unfinished,
     last_settled_rank,
     provisional_entry,
     rank_hall_of_fame,
@@ -73,8 +78,8 @@ def _revoke_and_refill(
         return
     first = entries[0]
     ranked = rank_hall_of_fame(first.period_type, first.period_key, now=now, top_only=False)
-    placed = {entry.post_id for entry in entries}
-    candidates = [c for c in ranked.get(first.scope, []) if c[0].id not in placed]
+    blocked = blocked_post_ids(entries)
+    candidates = [c for c in ranked.get(first.scope, []) if c[0].id not in blocked]
     HallOfFameEntry.objects.bulk_create(
         provisional_entry(first.period_type, first.period_key, first.scope, rank, candidate)
         for rank, candidate in zip(open_ranks, candidates, strict=False)
@@ -113,9 +118,13 @@ def revoke_hof_entry(entry: HallOfFameEntry, *, by, reason: str) -> HallOfFameEn
 
 
 def _rejections(
-    entries: list[HallOfFameEntry], posts: dict[int, Post], now: datetime
+    entries: list[HallOfFameEntry], posts: dict[int, Post], due_before: datetime, now: datetime
 ) -> dict[int, str]:
-    """Why each of these provisional entries can never be published (pk -> reason)."""
+    """Why these provisional entries can't be published (pk -> reason).
+
+    A strike or deactivation may be undone during the review, so an entry is only revoked over
+    its author once its window ends.
+    """
     reasons = {}
     for entry in entries:
         post = posts.get(entry.post_id)
@@ -123,8 +132,12 @@ def _rejections(
             reasons[entry.pk] = "system: post deleted during review"
         elif post.apex_status == Post.ApexStatus.EXCLUDED:
             reasons[entry.pk] = "system: post excluded from The Apex"
+        elif entry.awarded_at > due_before:
+            continue
+        elif not post.author.is_active:
+            reasons[entry.pk] = AUTHOR_INACTIVE
         elif is_apex_banned(post.author, now):
-            reasons[entry.pk] = "system: author banned from The Apex"
+            reasons[entry.pk] = AUTHOR_BANNED
     return reasons
 
 
@@ -137,7 +150,7 @@ def _review_scope(period_type: str, period_key: str, scope: str, now: datetime) 
         posts = Post.objects.select_related("author").in_bulk(
             [entry.post_id for entry in provisional if entry.post_id is not None]
         )
-        reasons = _rejections(provisional, posts, now)
+        reasons = _rejections(provisional, posts, due_before, now)
         if reasons:
             _revoke_and_refill(entries, reasons, now)
 
@@ -173,8 +186,16 @@ def publish_provisional_hof(now: datetime | None = None) -> int:
     published = 0
     for period_type, period_key, scope in list(scopes):
         try:
-            if period_bounds(period_type, period_key)[1] > now:
-                continue  # computed early with allow_open; publishing would freeze it half done
+            period_end = period_bounds(period_type, period_key)[1]
+            if period_end > now:
+                continue  # computed early with allow_open
+            entries = HallOfFameEntry.objects.filter(
+                period_type=period_type, period_key=period_key, scope=scope
+            )
+            if any(is_unfinished(entry, period_end) for entry in entries):
+                # Normally the scheduled compute has done this already. The new entries get a
+                # full review window.
+                compute_hall_of_fame(period_type, period_key, now=now)
             published += _review_scope(period_type, period_key, scope, now)
         except Exception:
             logger.exception(

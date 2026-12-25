@@ -285,7 +285,23 @@ def test_a_strike_needs_a_valid_reason(post, moderator):
 )
 def test_the_reason_follows_the_evidence(post, kinds, reason):
     signals = [record_signal(kind=kind, severity="low", post=post) for kind in kinds]
-    assert suggested_strike_reason(signals) == reason
+    assert suggested_strike_reason(signals, post) == reason
+
+
+@pytest.mark.parametrize("provenance", ["ai_generated", "ai_assisted", "repost"])
+def test_disclosed_ai_is_no_ground_for_a_strike(client, post, moderator, provenance):
+    Post.objects.filter(pk=post.pk).update(provenance=provenance)
+    client.force_login(moderator)
+    tags = record_signal(kind="ai_metadata", severity="medium", post=post)
+    report = _report(post, "undisclosed_ai")
+    assert '<option value="" selected>' in client.get(QUEUE).content.decode()
+    assert "skipped" in _run(client, "integritysignal", "strike_authors", tags, report)
+    post.refresh_from_db()
+    assert (post.apex_status, Strike.objects.count()) == ("eligible", 0)
+    # Other evidence on the same post still counts.
+    theft = _report(post)
+    _run(client, "integritysignal", "strike_authors", tags, report, theft)
+    assert Strike.objects.get().reason == "stolen_art"
 
 
 def test_the_author_is_locked_in_id_order_with_the_reporters(post):

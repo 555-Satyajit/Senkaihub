@@ -7,6 +7,7 @@ from django.core.cache import cache
 from django.db import IntegrityError, transaction
 from django.urls import reverse
 
+from apps.moderation.strike_services import issue_strike, revoke_strike
 from apps.posts import apex_hof_review
 from apps.posts.apex_champions import champion_summaries_for_posts, champion_summaries_for_users
 from apps.posts.apex_hof_review import publish_provisional_hof, revoke_hof_entry
@@ -189,11 +190,25 @@ def test_excluded_posts_are_revoked_before_the_window_ends(posts):
     assert placed() == titles(*range(1, 11))
 
 
-def test_open_periods_are_not_published(posts):
-    compute()
-    HallOfFameEntry.objects.update(awarded_at=START)
+@pytest.mark.parametrize("scheduled_compute", [True, False])
+def test_entries_computed_early_are_rebuilt_and_reviewed_after_the_close(posts, scheduled_compute):
+    early = START + timedelta(days=2)
+    assert compute_hall_of_fame(*PERIOD, allow_open=True, now=early) == 10
+    HallOfFameEntry.objects.update(awarded_at=early)
+    # Still open: not published, and computing again changes nothing.
     assert publish_provisional_hof(now=END - timedelta(seconds=1)) == 0
-    assert publish_provisional_hof(now=END) == 10
+    assert compute_hall_of_fame(*PERIOD, allow_open=True, now=early) == 0
+
+    # P0 loses its lead before the period ends.
+    SoulShard.objects.filter(post=posts[0]).delete()
+    if scheduled_compute:
+        assert compute() == 10
+    else:  # the publish task finds the old entries first
+        assert publish_provisional_hof(now=COMPUTED) == 0
+        HallOfFameEntry.objects.update(awarded_at=COMPUTED)
+    assert placed(Status.PROVISIONAL) == titles(*range(1, 11))
+    assert publish_provisional_hof(now=DUE - timedelta(seconds=1)) == 0
+    assert publish_provisional_hof(now=DUE) == 10
 
 
 def test_one_failing_scope_does_not_stop_the_others(posts, monkeypatch):
@@ -296,15 +311,46 @@ def test_admin_revoke_action(client, posts, admin_user):
     assert client.post(change, {"rank": 1}).status_code == 403
 
 
-def test_entries_of_banned_authors_are_replaced(posts):
+@pytest.mark.parametrize(
+    ("change", "reason"),
+    [
+        ({"apex_banned_until": DUE + timedelta(days=1)}, "author banned from The Apex"),
+        ({"is_active": False}, "author's account is deactivated"),
+    ],
+)
+def test_entries_of_banned_or_inactive_authors_are_replaced(posts, change, reason):
     compute()
-    author = posts[0].author
-    author.apex_banned_until = DUE + timedelta(days=1)
-    author.save()
+    authors = type(posts[0].author).objects.filter(pk=posts[0].author_id)
+    authors.update(**change)
+    # It may still be undone, so nothing happens before the window ends.
+    assert publish_provisional_hof(now=DUE - timedelta(seconds=1)) == 0
+    assert placed(Status.PROVISIONAL)[1] == "P0"
     assert publish_provisional_hof(now=DUE) == 9
     assert placed(Status.PUBLISHED) == titles(*range(1, 10))
     revoked = HallOfFameEntry.objects.get(status=Status.REVOKED)
-    assert revoked.revoked_reason == "system: author banned from The Apex"
+    assert revoked.revoked_reason == f"system: {reason}"
     assert posts[0].id not in HallOfFameEntry.objects.filter(status=Status.PROVISIONAL).values_list(
         "post_id", flat=True
     )
+
+
+def test_a_ban_lifted_during_the_review_costs_nothing(posts, admin_user):
+    compute()
+    strike = issue_strike(posts[0].author, "stolen_art", by=admin_user)
+    publish_provisional_hof(now=COMPUTED + timedelta(hours=1))
+    revoke_strike(strike, admin_user)
+    assert publish_provisional_hof(now=DUE) == 10
+    assert placed(Status.PUBLISHED) == titles(*range(10))
+
+
+def test_a_recompute_reconsiders_posts_revoked_over_a_lifted_ban(posts):
+    compute()
+    # Rank 1 is due and its author is banned; the others are still in review.
+    HallOfFameEntry.objects.filter(rank__gt=1).update(awarded_at=DUE)
+    authors = type(posts[0].author).objects.filter(pk=posts[0].author_id)
+    authors.update(apex_banned_until=DUE + timedelta(days=1))
+    publish_provisional_hof(now=DUE)
+    assert placed() == titles(*range(1, 11))
+    authors.update(apex_banned_until=None)
+    assert compute(force=True) == 10
+    assert placed() == titles(*range(10))

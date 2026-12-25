@@ -54,16 +54,22 @@ _REPORT_STRIKE_REASONS = {
 }
 
 
-def _strike_reason(signal: IntegritySignal) -> str:
+def _strike_reason(signal: IntegritySignal, post: Post) -> str:
+    """The offence this signal points to, or "" if the post itself disproves it."""
     if signal.kind == IntegritySignal.Kind.REPORT:
-        return _REPORT_STRIKE_REASONS.get(signal.details.get("reason"), Strike.Reason.OTHER)
-    return _STRIKE_REASONS.get(signal.kind, Strike.Reason.OTHER)
+        reason = _REPORT_STRIKE_REASONS.get(signal.details.get("reason"), Strike.Reason.OTHER)
+    else:
+        reason = _STRIKE_REASONS.get(signal.kind, Strike.Reason.OTHER)
+    # Every upload with AI tags gets a signal, also when its author said it was AI.
+    if reason == Strike.Reason.UNDISCLOSED_AI and post.provenance != Post.Provenance.ORIGINAL:
+        return ""
+    return reason
 
 
-def suggested_strike_reason(signals: Collection[IntegritySignal]) -> str:
-    """The most serious reason this evidence supports, in Strike.Reason order."""
-    found = {_strike_reason(signal) for signal in signals}
-    return next((reason for reason in Strike.Reason if reason in found), Strike.Reason.OTHER)
+def suggested_strike_reason(signals: Collection[IntegritySignal], post: Post) -> str:
+    """The most serious reason this evidence supports, in Strike.Reason order, or ""."""
+    found = {_strike_reason(signal, post) for signal in signals}
+    return next((reason for reason in Strike.Reason if reason in found), "")
 
 
 def decide_post(
@@ -132,7 +138,7 @@ def decide_post(
         else:
             exclude_post(post, reason)
         if action == QueueAction.STRIKE:
-            grounds = (s for s in signals if _strike_reason(s) == strike_reason)
+            grounds = (s for s in signals if _strike_reason(s, post) == strike_reason)
             issue_strike(post.author, strike_reason, by=by, signal=next(grounds, signals[0]))
     return post, len(signals)
 

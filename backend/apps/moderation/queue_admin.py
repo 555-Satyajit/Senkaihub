@@ -94,7 +94,7 @@ def integrity_queue_view(request):
                 "post": post,
                 "reverse_links": reverse_image_links(post.image_url),
                 "evidence": [evidence_token(signal) for signal in post.open_signals],
-                "strike_reason": suggested_strike_reason(post.open_signals),
+                "strike_reason": suggested_strike_reason(post.open_signals, post),
             }
             for post in page
         ],
