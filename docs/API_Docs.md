@@ -453,3 +453,21 @@ cd frontend; pnpm test -- --run
   * **Processing:** Same decoder guards as banners (JPEG/PNG/WebP only, 48 MP cap, decompression bombs refused, EXIF orientation applied). Writes a WebP at most 1600 px wide (quality 85), a thumbnail at most 480 px wide (quality 80), and a 16 px inline blur placeholder. Images too tall for WebP (over 16383 px) are scaled down to fit. Transparency is kept, color profiles are handled as for banners, and EXIF and XMP are stripped. The original is then deleted.
   * **Retries, Timeouts & Idempotency:** Same rules as banners: R2 errors are retried up to 3 times with backoff, then the upload fails with `processing_error`; confirming twice queues one task; an unreachable broker puts the upload back to `pending`; uploads stuck in `pending` for 10 minutes or `processing` for 2 minutes fail with `timed_out` on the next status check. The result keys are saved on the row before anything is written, and the files are only deleted once the upload has failed, so one delivery of a task can't delete what another is publishing. If a delete fails, the hourly `purge_discarded_banners_task` retries it.
 
+
+---
+
+## Step 18: Artist Links (Verified Artists)
+* **What it is:** Users link their art profiles elsewhere and prove they own them with a code in that profile's bio. An admin checks the code and approves the link (#63). SenkaiHub never fetches the linked page.
+* **Model (`users.ArtistLink`):** `user`, `platform` (`pixiv` | `x` | `bluesky` | `other`), `profile_url`, `handle`, `verification_code`, `status` (`pending` | `verified` | `rejected`), `verified_by`, `verified_at`, `created_at`. A partial unique constraint on `(platform, handle)` where `status = verified` means one handle can only be verified for one user.
+* **URL Parsing (`backend/apps/users/artist_links.py`):**
+  * Only plain `http(s)` URLs: no credentials, port, IP address, `localhost`, or non-ASCII characters. The exact host picks the platform, so `x.com.evil.example` is `other`, not X.
+
+  | Platform | Accepted | Stored `handle` |
+  |---|---|---|
+  | `x` | `x.com/<handle>` and `twitter.com/<handle>`, also with `www.` or `mobile.` | lowercase handle |
+  | `pixiv` | `pixiv.net/users/<id>`, also with `www.` or a language prefix (`/en/`) | the number, without leading zeros |
+  | `bluesky` | `bsky.app/profile/<handle>` | lowercase handle |
+  | `other` | any other site | host without `www.` plus the path, case kept |
+
+  * `profile_url` is rebuilt from the parsed parts, so different spellings of one account are stored the same way.
+  * Other URLs on X, Pixiv and Bluesky domains are refused instead of stored as `other`, including Bluesky `did:` links. Otherwise one account could be verified twice under two handles. `other` URLs can't have a query string.
