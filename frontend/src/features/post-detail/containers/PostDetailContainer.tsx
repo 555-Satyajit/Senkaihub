@@ -117,7 +117,7 @@ export function PostDetailContainer({ post }: PostDetailContainerProps) {
           >
             <Bookmark className={`w-4 h-4 ${isBookmarked ? "fill-primary" : ""}`} />
           </Button>
-          <PostMoreMenuContainer postId={post.id} authorUsername={post.author.username} />
+          <PostMoreMenuContainer post={post} />
         </div>
       </div>
 

@@ -3,4 +3,6 @@ export { isUploadBusy, type BannerUploadState } from "./model/banner-upload-stat
 export { BANNER_ACCEPT } from "./model/banner-file";
 export { usePostImageUpload } from "./hooks/use-post-image-upload";
 export { isPostUploadBusy, type PostUploadState } from "./model/post-upload-state";
+export { useProofUploads, type ProofImage } from "./hooks/use-proof-uploads";
+export type { ProofUploadState } from "./model/proof-upload";
 export { IMAGE_ACCEPT } from "./model/image-file";
