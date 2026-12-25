@@ -18,6 +18,7 @@ from apps.posts.models import Post, SoulShard
 from apps.posts.periods import PeriodType, period_bounds
 from apps.posts.selectors import shard_events
 from apps.posts.services import hold_post
+from apps.users.models import User
 
 from .models import IntegritySignal
 from .services import record_signal
@@ -37,7 +38,13 @@ class CountedShard:
     ip_hash: str = ""  # empty when the shard log doesn't cover it
 
 
-def _counted_shards(post: Post, start: datetime, end: datetime) -> list[CountedShard]:
+class ShardLogUnavailable(Exception):
+    """The shard log couldn't be read, so shared IPs can't be seen. Try again later."""
+
+
+def _counted_shards(
+    post: Post, start: datetime, end: datetime, needs_log: bool
+) -> list[CountedShard]:
     """The shards behind the post's score, with the exact time and IP hash where still logged.
 
     The log keeps 30 days and about 5000 toggles, so older shards only have their database time.
@@ -52,7 +59,9 @@ def _counted_shards(post: Post, start: datetime, end: datetime) -> list[CountedS
         for event in shard_events(post.pk, start):
             if event.op == "add" and event.at < end:
                 logged[event.user_id] = event  # the last one is the shard that still stands
-    except Exception:
+    except Exception as exc:
+        if needs_log:
+            raise ShardLogUnavailable from exc
         logger.warning("Shard log unavailable for post %s; using the database", post.pk)
     shards = []
     for user_id, created_at, onboarded_at in rows:
@@ -99,7 +108,14 @@ def _young_accounts(shards: list[CountedShard], end: datetime) -> dict | None:
     young = [s.user_id for s in shards if s.onboarded_at is None or s.onboarded_at > cutoff]
     if not young or len(young) < settings.ANOMALY_YOUNG_SHARE * len(shards):
         return None
-    return {"accounts": len(young), "of": len(shards), "users": _listed(young)}
+    evidence = {"accounts": len(young), "of": len(shards), "users": _listed(young)}
+    # On a young site nearly everyone is new, which says nothing about this post.
+    site = User.objects.filter(onboarded_at__lt=end).aggregate(
+        total=Count("pk"), young=Count("pk", filter=Q(onboarded_at__gt=cutoff))
+    )
+    if site["young"] >= settings.ANOMALY_YOUNG_SHARE * site["total"]:
+        evidence["usual_for_site"] = True
+    return evidence
 
 
 def _ring(author_id: int, shards: list[CountedShard], end: datetime) -> dict | None:
@@ -119,17 +135,24 @@ def _ring(author_id: int, shards: list[CountedShard], end: datetime) -> dict | N
     ring = [
         row["user_id"]
         for row in given
-        if row["here"] and row["here"] >= settings.ANOMALY_RING_SHARE * row["total"]
+        # Someone's only shard is 100% of what they gave, which isn't a pattern yet.
+        if row["total"] >= settings.ANOMALY_RING_MIN_GIVEN
+        and row["here"] >= max(1, settings.ANOMALY_RING_SHARE * row["total"])
     ]
     if len(ring) < settings.ANOMALY_RING_MIN:
         return None
     return {"accounts": len(ring), "users": _listed(ring)}
 
 
-def find_anomalies(post: Post, period_type: PeriodType, period_key: str) -> dict[str, dict]:
-    """{check: evidence} for the checks that triggered on the post's shards of one period."""
+def find_anomalies(
+    post: Post, period_type: PeriodType, period_key: str, *, needs_log: bool = False
+) -> dict[str, dict]:
+    """{check: evidence} for the checks that triggered on the post's shards of one period.
+
+    With needs_log, raises ShardLogUnavailable instead of going on without IP hashes.
+    """
     start, end = period_bounds(period_type, period_key)
-    shards = _counted_shards(post, start, end)
+    shards = _counted_shards(post, start, end, needs_log)
     if not shards:
         return {}
     found = {
@@ -141,16 +164,18 @@ def find_anomalies(post: Post, period_type: PeriodType, period_key: str) -> dict
     return {check: evidence for check, evidence in found.items() if evidence}
 
 
-def check_shard_anomalies(post_id: int, period_type: PeriodType, period_key: str) -> bool:
+def check_shard_anomalies(
+    post_id: int, period_type: PeriodType, period_key: str, *, needs_log: bool = False
+) -> bool:
     """Record a finalist's anomalies for one period, once. Returns whether a signal was added.
 
-    Checks an admin already dismissed on this post don't hold it again in another period; they
-    are still recorded.
+    Checks an admin already dismissed on this post don't hold it again in another period, and
+    neither does having as many young accounts as the whole site; both are still recorded.
     """
     post = Post.objects.filter(pk=post_id).first()
     if post is None or post.apex_status == Post.ApexStatus.EXCLUDED:
         return False
-    evidence = find_anomalies(post, period_type, period_key)
+    evidence = find_anomalies(post, period_type, period_key, needs_log=needs_log)
     if not evidence:
         return False
 
@@ -165,20 +190,27 @@ def check_shard_anomalies(post_id: int, period_type: PeriodType, period_key: str
         )
         if any(signal.dedupe_key == dedupe_key for signal in earlier):
             return False
-        record_signal(
-            kind=IntegritySignal.Kind.SHARD_ANOMALY,
-            severity=IntegritySignal.Severity.MEDIUM,
-            post=post,
-            subject_user=post.author,
-            details={"period": period_key, "checks": sorted(evidence), **evidence},
-            dedupe_key=dedupe_key,
-        )
         dismissed = {
             check
             for signal in earlier
             if signal.status == IntegritySignal.Status.DISMISSED
             for check in signal.details.get("checks", [])
         }
-        if len(evidence) >= 2 and not evidence.keys() <= dismissed:
+        telling = {check for check, found in evidence.items() if not found.get("usual_for_site")}
+        holds = len(telling) >= 2 and not telling <= dismissed
+        record_signal(
+            kind=IntegritySignal.Kind.SHARD_ANOMALY,
+            severity=IntegritySignal.Severity.MEDIUM,
+            post=post,
+            subject_user=post.author,
+            details={
+                "period": period_key,
+                "checks": sorted(evidence),
+                "holds": holds,  # also read by queue_services, when reports held the post first
+                **evidence,
+            },
+            dedupe_key=dedupe_key,
+        )
+        if holds:
             hold_post(post, ANOMALY_HOLD_REASON)
     return True

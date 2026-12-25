@@ -75,7 +75,7 @@
           href="{% url 'admin:moderation_integritysignal_change' signal.pk %}"
           class="px-3 py-1 rounded border border-base-300 dark:border-base-700 font-medium hover:underline"
         >{{ signal.get_kind_display }} · <span{% if signal.severity == "high" %} class="text-red-600"{% endif %}>{{ signal.get_severity_display }}</span></a>
-        <span class="opacity-80">{% for key, value in signal.details.items %}{{ key }}: {{ value|truncatechars:80 }}{% if not forloop.last %}, {% endif %}{% endfor %}</span>
+        <span class="opacity-80">{% for key, value in signal.details.items %}{{ key }}: {{ value|truncatechars:300 }}{% if not forloop.last %}, {% endif %}{% endfor %}</span>
         {% if signal.kind == "report" and can_view_reports %}
         <a href="{% url 'admin:moderation_report_changelist' %}?signal__id__exact={{ signal.pk }}" class="text-primary-600 hover:underline">Read reports</a>
         {% endif %}

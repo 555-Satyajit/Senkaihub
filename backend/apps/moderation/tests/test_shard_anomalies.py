@@ -49,6 +49,12 @@ def shard_all(post, count, *, every=timedelta(hours=10), onboarded_at=MATURE, co
     return users
 
 
+def mature_site(users=20):
+    """Enough settled accounts that being new stands out."""
+    for _ in range(users):
+        UserFactory(onboarded_at=MATURE)
+
+
 def finalist(post, period=PERIOD, scope="all", rank=1):
     return HallOfFameEntry.objects.create(
         period_type=period[0],
@@ -123,14 +129,20 @@ def test_ring_needs_both_directions(make_post):
     assert "ring" not in find_anomalies(post, *PERIOD)
     for member in members:
         shard(make_post(author=member), post.author, END - timedelta(days=2))
+    assert "ring" not in find_anomalies(post, *PERIOD)  # one shard each is no pattern
+    for _ in range(2):
+        another = make_post(author=post.author)
+        for member in members:
+            shard(another, member, END - timedelta(days=2))
     assert find_anomalies(post, *PERIOD)["ring"]["accounts"] == 3
     # One of them mostly shards other people, so only two are left.
-    for _ in range(2):
+    for _ in range(4):
         shard(make_post(), members[0], END - timedelta(days=2))
     assert "ring" not in find_anomalies(post, *PERIOD)
 
 
 def test_one_check_signals_and_two_hold(make_post):
+    mature_site()
     one, two = make_post(), make_post()
     shard_all(one, 5, onboarded_at=END - timedelta(days=1))
     shard_all(two, 10, every=timedelta(minutes=1), onboarded_at=END - timedelta(days=1))
@@ -144,7 +156,49 @@ def test_one_check_signals_and_two_hold(make_post):
     assert (signal.severity, signal.dedupe_key) == ("medium", "anomaly:2026-W20")
 
 
+def test_young_accounts_do_not_count_towards_a_hold_on_a_young_site(make_post):
+    post = make_post()
+    shard_all(post, 10, every=timedelta(minutes=1), onboarded_at=END - timedelta(days=1))
+    assert check_shard_anomalies(post.id, *PERIOD)
+    post.refresh_from_db()
+    details = IntegritySignal.objects.get().details
+    assert details["checks"] == ["spike", "young_accounts"]
+    assert details["young_accounts"]["usual_for_site"]
+    assert (details["holds"], post.apex_status) == (False, "eligible")
+
+
+def test_an_unreadable_log_is_retried_until_the_last_chance(make_post, monkeypatch):
+    def broken(post_id, since):
+        raise ConnectionError
+
+    mature_site()
+    post = make_post()
+    users = shard_all(post, 10, every=timedelta(minutes=1))
+    entry = finalist(post)
+    monkeypatch.setattr(shard_anomalies, "shard_events", broken)
+    check_hof_finalists_task()
+    assert not IntegritySignal.objects.exists()
+
+    # The log is back: the next run still sees the shared IP.
+    events = [ShardEvent(START + timedelta(hours=1), user.id, "ip", "add") for user in users]
+    monkeypatch.setattr(shard_anomalies, "shard_events", lambda post_id, since: events)
+    check_hof_finalists_task()
+    assert "ip_cluster" in IntegritySignal.objects.get().details["checks"]
+
+    # Still broken shortly before publishing: check what the database knows.
+    late = make_post()
+    shard_all(late, 10, every=timedelta(minutes=1))
+    late_entry = finalist(late, rank=2)
+    HallOfFameEntry.objects.filter(pk=late_entry.pk).update(
+        awarded_at=entry.awarded_at - timedelta(hours=22)
+    )
+    monkeypatch.setattr(shard_anomalies, "shard_events", broken)
+    check_hof_finalists_task()
+    assert IntegritySignal.objects.get(post=late).details["checks"] == ["spike"]
+
+
 def test_dismissed_evidence_never_holds_again(make_post):
+    mature_site()
     post = make_post()
     shard_all(post, 10, every=timedelta(minutes=1), onboarded_at=END - timedelta(days=1))
     check_shard_anomalies(post.id, *PERIOD)
@@ -162,7 +216,7 @@ def test_dismissed_evidence_never_holds_again(make_post):
 def test_sweep_checks_each_finalist_once_and_picks_up_replacements(make_post, monkeypatch):
     calls = []
     monkeypatch.setattr(
-        finalist_checks, "check_shard_anomalies", lambda *args: bool(calls.append(args))
+        finalist_checks, "check_shard_anomalies", lambda *args, **kw: bool(calls.append(args))
     )
     post = make_post()
     finalist(post)
@@ -183,7 +237,7 @@ def test_a_failing_check_does_not_stop_the_others(make_post, monkeypatch):
     finalist(second, rank=2)
     seen = []
 
-    def flaky(post_id, *period):
+    def flaky(post_id, *period, **kwargs):
         if post_id == first.id:
             raise RuntimeError
         seen.append(post_id)

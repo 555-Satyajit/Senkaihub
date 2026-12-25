@@ -4,6 +4,7 @@ The API key travels in the query string, so nothing here may log a URL or an htt
 (its text contains the URL). settings.LOGGING keeps httpx's own request log quiet as well.
 """
 
+import contextlib
 import logging
 from dataclasses import dataclass
 from urllib.parse import urlsplit
@@ -32,6 +33,7 @@ DEDUPE_KEY = "saucenao"
 
 BUDGET_KEY = "integrity:saucenao:budget"
 BUDGET_TTL = 24 * 60 * 60
+SLOT_KEY = "integrity:saucenao:slot"
 # One search covers a post in every scope and period it is a finalist in.
 CHECKED_TTL = 30 * 24 * 60 * 60
 # After a failure the hourly run tries again, but not more often than this.
@@ -41,7 +43,7 @@ Account = tuple[str, str]  # (ArtistLink.Platform, normalized handle)
 
 
 class RateLimited(Exception):
-    """SauceNAO asked us to slow down; try again later."""
+    """SauceNAO asked us to slow down, or another search just ran; try again later."""
 
 
 class SearchFailed(Exception):
@@ -76,6 +78,18 @@ def _spend_budget() -> bool:
         return cache.incr(BUDGET_KEY) <= settings.SAUCENAO_DAILY_LIMIT
     except ValueError:  # expired between add() and incr()
         return cache.add(BUDGET_KEY, 1, timeout=BUDGET_TTL)
+
+
+def _refund_budget() -> None:
+    """Give back a search that SauceNAO refused to run."""
+    with contextlib.suppress(ValueError):  # expired meanwhile
+        cache.decr(BUDGET_KEY)
+
+
+def _take_slot() -> bool:
+    """Keep searches SAUCENAO_MIN_INTERVAL_SECONDS apart, whichever run queued them."""
+    interval = settings.SAUCENAO_MIN_INTERVAL_SECONDS
+    return interval <= 0 or cache.add(SLOT_KEY, 1, timeout=interval)
 
 
 def _account(url) -> Account | None:
@@ -194,12 +208,14 @@ def judge(matches: list[Match], own: set[Account]) -> tuple[str, list[Match]]:
     return "", []
 
 
-def _record(post_id: int, severity: str, matches: list[Match]) -> None:
+def _record(post_id: int, severity: str, matches: list[Match], *, has_links: bool) -> None:
     best = matches[0]
     details = {
         "similarity": best.similarity,
         "account": ", ".join(sorted(f"{site}:{name}" for site, name in best.accounts)) or "unknown",
         "url": best.urls[0] if best.urls else "",
+        # Without one, the matched account may well be the author's own.
+        "author_has_verified_links": has_links,
         "matches": [
             {"similarity": match.similarity, "urls": list(match.urls)} for match in matches
         ],
@@ -256,11 +272,17 @@ def check_reverse_image(post_id: int) -> None:
     if not cache.add(_checked_key(post_id), 1, timeout=FAILED_TTL):
         return
     try:
+        if not _take_slot():
+            raise RateLimited
         if not _spend_budget():
             logger.warning("SauceNAO budget used up; post %s is not checked", post_id)
             cache.delete(_checked_key(post_id))
             return
-        matches = _search(post.image_url)
+        try:
+            matches = _search(post.image_url)
+        except RateLimited:
+            _refund_budget()
+            raise
     except RateLimited:
         cache.delete(_checked_key(post_id))
         raise
@@ -268,7 +290,8 @@ def check_reverse_image(post_id: int) -> None:
         logger.warning("SauceNAO search for post %s failed: %s", post_id, exc)
         return
     links = ArtistLink.objects.filter(user=post.author_id, status=ArtistLink.Status.VERIFIED)
-    severity, evidence = judge(matches, set(links.values_list("platform", "handle")))
+    own = set(links.values_list("platform", "handle"))
+    severity, evidence = judge(matches, own)
     if evidence:
-        _record(post_id, severity, evidence)
+        _record(post_id, severity, evidence, has_links=bool(own))
     cache.set(_checked_key(post_id), 1, timeout=CHECKED_TTL)

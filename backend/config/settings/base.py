@@ -298,6 +298,7 @@ ANOMALY_YOUNG_SHARE = env.float("ANOMALY_YOUNG_SHARE", default=0.5)
 ANOMALY_YOUNG_ACCOUNT_DAYS = env.int("ANOMALY_YOUNG_ACCOUNT_DAYS", default=30)
 ANOMALY_RING_MIN = env.int("ANOMALY_RING_MIN", default=3)
 ANOMALY_RING_SHARE = env.float("ANOMALY_RING_SHARE", default=0.5)
+ANOMALY_RING_MIN_GIVEN = env.int("ANOMALY_RING_MIN_GIVEN", default=3)
 ANOMALY_RING_DAYS = env.int("ANOMALY_RING_DAYS", default=30)
 
 # SauceNAO lookup of Hall of Fame finalists (apps.moderation.saucenao). An empty key turns it off.

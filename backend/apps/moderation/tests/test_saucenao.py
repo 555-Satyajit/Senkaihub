@@ -7,11 +7,14 @@ import pytest
 from celery.exceptions import Retry
 from django.core.cache import cache
 
-from apps.moderation import saucenao
+from apps.moderation import finalist_checks, saucenao
 from apps.moderation.models import IntegritySignal
 from apps.moderation.queue_services import decide_signal
+from apps.moderation.report_services import HOLD_REASON
+from apps.moderation.services import record_signal
 from apps.moderation.tasks import check_hof_finalists_task, check_reverse_image_task
 from apps.posts.models import HallOfFameEntry, Post, PostCategory
+from apps.posts.services import hold_post
 from apps.users.models import ArtistLink
 from apps.users.tests.factories import UserFactory
 
@@ -104,6 +107,7 @@ def test_another_artists_pixiv_is_signalled_and_held(api, make_post):
     assert outcome(post) == ("high", "held")
     details = IntegritySignal.objects.get().details
     assert (details["account"], details["similarity"]) == ("pixiv:555", 92)
+    assert details["author_has_verified_links"] is False
     assert KEY not in str(details)
     sent = api.requests[0].url.params
     assert (sent["url"], sent["output_type"], sent["api_key"]) == (IMAGE, "2", KEY)
@@ -197,7 +201,72 @@ def test_rate_limits_are_retried(api, make_post, monkeypatch):
     with pytest.raises(Retry, match="60"):
         check_reverse_image_task(post.id)
     assert not saucenao.was_checked(post.id)
+    assert cache.get(saucenao.BUDGET_KEY) == 0  # a refused search costs nothing
     assert outcome(post) == (None, "eligible")
+
+
+def test_searches_keep_their_distance_across_runs(api, make_post, settings):
+    settings.SAUCENAO_MIN_INTERVAL_SECONDS = 8
+    first, second = make_post(), make_post(rank=2)
+    saucenao.check_reverse_image(first.id)
+    with pytest.raises(saucenao.RateLimited):
+        saucenao.check_reverse_image(second.id)
+    assert len(api.requests) == cache.get(saucenao.BUDGET_KEY) == 1
+    cache.delete(saucenao.SLOT_KEY)  # eight seconds later
+    saucenao.check_reverse_image(second.id)
+    assert len(api.requests) == 2
+
+
+def test_best_ranks_are_searched_first_across_periods(api, make_post):
+    monthly_first, monthly_second = make_post(), make_post(rank=2)
+    HallOfFameEntry.objects.update(period_type="monthly", period_key="2026-05")
+    weekly_first = make_post()
+    assert finalist_checks.posts_to_search() == [
+        monthly_first.id,
+        weekly_first.id,
+        monthly_second.id,
+    ]
+
+
+@pytest.mark.parametrize("detector_first", [True, False])
+def test_dismissed_reports_do_not_release_a_stolen_image(api, make_post, detector_first):
+    post, admin = make_post(), UserFactory()
+    report = record_signal(kind="report", severity="medium", post=post, dedupe_key="report:x")
+    hold_post(post, HOLD_REASON)
+    api.results = [pixiv(555)]
+    check_hof_finalists_task()
+    match = IntegritySignal.objects.get(kind="reverse_image_match")
+    order = [match, report] if detector_first else [report, match]
+    decide_signal(order[0], by=admin, confirmed=False)
+    post.refresh_from_db()
+    assert (post.apex_status, post.apex_status_reason) == ("held", HOLD_REASON)
+    decide_signal(order[1], by=admin, confirmed=False)
+    post.refresh_from_db()
+    assert post.apex_status == "eligible"
+
+
+def test_a_confirmed_match_outlives_dismissed_reports(api, make_post):
+    post, admin = make_post(), UserFactory()
+    report = record_signal(kind="report", severity="medium", post=post, dedupe_key="report:x")
+    hold_post(post, HOLD_REASON)
+    api.results = [pixiv(555)]
+    check_hof_finalists_task()
+    match = IntegritySignal.objects.get(kind="reverse_image_match")
+    decide_signal(match, by=admin, confirmed=True)
+    decide_signal(report, by=admin, confirmed=False)
+    post.refresh_from_db()
+    assert post.apex_status == "held"
+
+
+@pytest.mark.parametrize("holds", [True, False])
+def test_dismissed_reports_and_an_open_anomaly(make_post, holds):
+    post = make_post()
+    report = record_signal(kind="report", severity="medium", post=post, dedupe_key="report:x")
+    record_signal(kind="shard_anomaly", severity="medium", post=post, details={"holds": holds})
+    hold_post(post, HOLD_REASON)
+    decide_signal(report, by=UserFactory(), confirmed=False)
+    post.refresh_from_db()
+    assert post.apex_status == ("held" if holds else "eligible")
 
 
 @pytest.mark.parametrize("failure", ["http", "network", "status", "shape"])
@@ -235,7 +304,7 @@ def test_only_a_finished_search_is_remembered_for_long(api, make_post, monkeypat
         cache, "set", lambda key, *args, **kw: kept.update({key: kw}) or real_set(key, *args, **kw)
     )
     post = make_post()
-    monkeypatch.setattr(saucenao, "_record", lambda *args: 1 / 0)
+    monkeypatch.setattr(saucenao, "_record", lambda *args, **kw: 1 / 0)
     api.results = [pixiv(555)]
     with pytest.raises(ZeroDivisionError):
         saucenao.check_reverse_image(post.id)
