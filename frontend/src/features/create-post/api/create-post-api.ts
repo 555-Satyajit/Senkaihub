@@ -1,15 +1,11 @@
 import { API_BASE_URL as API_BASE, csrfHeaders } from "@/lib/api/client";
+import { ApiRequestError } from "@/lib/api/errors";
 import type { components } from "@/lib/api/schema";
 
 type PostCreateSchema = components["schemas"]["PostCreateIn"];
 type PostSchema = components["schemas"]["PostOut"];
 
-export interface ApiPostCategory {
-  id: number;
-  name: string;
-  slug: string;
-  is_gallery_eligible?: boolean;
-}
+export type ApiPostCategory = components["schemas"]["PostCategoryOut"];
 
 export interface CreatePostPayload {
   title: string;
@@ -20,7 +16,7 @@ export interface CreatePostPayload {
   thumbnail_url?: string | null;
   blur_data_url?: string;
   is_spoiler: boolean;
-  include_in_gallery?: boolean;
+  include_in_gallery?: PostCreateSchema["include_in_gallery"];
   /** Defaults to "original" on the server. */
   provenance?: PostCreateSchema["provenance"];
   /** Required when provenance is "repost": a public http(s) link to the original. */
@@ -38,7 +34,7 @@ export interface CreatePostResponse {
   clan_name: string;
   image_url: string;
   is_spoiler: boolean;
-  include_in_gallery?: boolean;
+  include_in_gallery: PostSchema["include_in_gallery"];
   provenance: NonNullable<PostSchema["provenance"]>;
   source_url: NonNullable<PostSchema["source_url"]>;
   spoiler_threshold: string;
@@ -73,8 +69,7 @@ export async function uploadPostImage(file: File): Promise<UploadedPostImage> {
     body: formData,
   });
   if (!res.ok) {
-    const err = await res.json().catch(() => ({}));
-    throw new Error(err.detail || "Failed to upload image");
+    throw new ApiRequestError(res.status, await res.json().catch(() => null));
   }
   return res.json();
 }
@@ -97,8 +92,7 @@ export async function createPost(
     body: JSON.stringify(payload),
   });
   if (!res.ok) {
-    const err = await res.json().catch(() => ({}));
-    throw new Error(err.detail || "Failed to create post");
+    throw new ApiRequestError(res.status, await res.json().catch(() => null));
   }
   return res.json();
 }
