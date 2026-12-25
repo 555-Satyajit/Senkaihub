@@ -45,5 +45,5 @@ def purge_discarded_banners_task() -> None:
 
     Keeps its original name: the database scheduler would go on running a renamed task's old row.
     """
-    services.purge_discarded_uploads()
+    services.purge_discarded_banners()
     services.discard_unused_post_uploads()

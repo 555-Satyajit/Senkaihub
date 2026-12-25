@@ -9,7 +9,7 @@ from django.test import Client
 from django.utils import timezone
 
 from apps.moderation.models import IntegritySignal, Report
-from apps.moderation.queue_services import decide_post
+from apps.moderation.queue_services import decide_post, evidence_token
 from apps.moderation.services import record_signal, resolve_signal
 from apps.posts.models import Post, PostCategory
 from apps.posts.services import delete_post
@@ -56,7 +56,7 @@ def _error(res):
 
 def _decide(post, action):
     signals = IntegritySignal.objects.filter(post=post, status="open")
-    seen = [signal.evidence_token for signal in signals]
+    seen = [evidence_token(signal) for signal in signals]
     return decide_post(post.pk, action, by=UserFactory(), seen_evidence=seen)
 
 
@@ -342,7 +342,7 @@ def test_reports_after_a_decision_open_a_new_signal(post):
 
 def test_a_report_after_the_page_loaded_blocks_the_decision(post):
     first = _report(post)
-    seen = [IntegritySignal.objects.get().evidence_token]
+    seen = [evidence_token(IntegritySignal.objects.get())]
     second = _report(post)
     with pytest.raises(RuleViolation, match="New evidence"):
         decide_post(post.pk, "dismiss", by=UserFactory(), seen_evidence=seen)

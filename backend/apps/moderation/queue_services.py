@@ -3,8 +3,11 @@
 Separate from services.py so posts can import that module without a circular import.
 """
 
+import hashlib
+import json
 from collections.abc import Collection
 
+from django.core.serializers.json import DjangoJSONEncoder
 from django.db import models, transaction
 
 from apps.posts.models import Post
@@ -21,6 +24,14 @@ class QueueAction(models.TextChoices):
     HOLD = "hold"
 
 
+def evidence_token(signal: IntegritySignal) -> str:
+    """Identifies a signal and what it says. Detectors can add details to an existing signal."""
+    content = json.dumps(
+        [signal.kind, signal.severity, signal.details], sort_keys=True, cls=DjangoJSONEncoder
+    )
+    return f"{signal.pk}:{hashlib.sha256(content.encode()).hexdigest()[:16]}"
+
+
 def decide_post(
     post_id: int, action: str, *, by, seen_evidence: Collection[str], note: str = ""
 ) -> tuple[Post, int]:
@@ -28,8 +39,8 @@ def decide_post(
 
     Dismiss resolves the signals and releases the post, confirm resolves them and excludes it,
     and hold keeps them open. It all happens in one transaction. `seen_evidence` holds the
-    `evidence_token` of each signal the admin was shown: a signal that is new, or that gained
-    evidence since (e.g. another report), must be reviewed first.
+    evidence_token of each signal the admin was shown: anything new or changed since must be
+    reviewed first.
     """
     action = QueueAction(action)
     note = note.strip()
@@ -47,7 +58,7 @@ def decide_post(
             raise RuleViolation(
                 "already_reviewed", "Another admin already reviewed that post.", status=409
             )
-        if not {signal.evidence_token for signal in signals} <= set(seen_evidence):
+        if not {evidence_token(signal) for signal in signals} <= set(seen_evidence):
             raise RuleViolation(
                 "new_evidence", "New evidence arrived for that post. Review it again.", status=409
             )

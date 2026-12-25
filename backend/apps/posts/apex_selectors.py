@@ -1,7 +1,9 @@
 import base64
 import binascii
 import logging
+from collections.abc import Callable
 from datetime import datetime
+from functools import partial
 
 from django.conf import settings
 from django.contrib.auth import get_user_model
@@ -12,14 +14,18 @@ from django.utils import timezone
 from common.errors import RuleViolation
 
 from . import shard_store
-from .admin import APEX_GALLERY_CACHE_VER_KEY
 from .apex_champions import (
     champion_summaries_for_posts as champion_summaries_for_posts,
 )
 from .apex_champions import (
     champion_summaries_for_users as champion_summaries_for_users,
 )
-from .apex_keys import hof_entries_key, hof_periods_key
+from .apex_keys import (
+    APEX_GALLERY_CACHE_VER_KEY,
+    APEX_HOF_CACHE_VER_KEY,
+    hof_entries_key,
+    hof_periods_key,
+)
 from .apex_services import (
     APEX_SPOTLIGHT_CACHE_VER_KEY,
     SPOTLIGHT_CACHE_TTL,
@@ -45,7 +51,9 @@ from .selectors import (
     _overlay_live_post_shards_by_id,
     _serialize_feed_post,
     _viewer_state,
+    annotated_viewer_state,
     list_active_categories,
+    with_viewer_state,
 )
 
 logger = logging.getLogger(__name__)
@@ -381,27 +389,38 @@ def _closed_period_key(period_type: PeriodType, period_key: str | None, now: dat
     return period_key
 
 
-def _hof_rows(period_type: PeriodType, period_key: str, scope: str) -> list[dict]:
-    """One period's raw entries in rank order, cached until `invalidate_hof_cache` clears them.
+def _hof_cached_rows(key: str, load: Callable[[], list[dict]]) -> list[dict]:
+    """Return the rows cached under `key`, or load and cache them until the next HoF write.
 
-    Empty results aren't cached: the key has no TTL, so a request racing the compute task could
-    otherwise pin an empty Hall of Fame.
+    Rows are stored with the cache version read before loading, and only used while it is still
+    current, so a slow reader can't bring back rows that a write has just replaced. The keys have
+    no TTL, so empty results aren't stored: anyone can ask for any past period.
     """
-    key = hof_entries_key(period_type, period_key, scope)
-    rows = _cache_get(key)
-    if rows is not None:
-        return rows
+    try:
+        found = cache.get_many([APEX_HOF_CACHE_VER_KEY, key])
+    except Exception:
+        logger.exception("Cache read failed for %s; falling back to Postgres", key)
+        return load()
+    version = found.get(APEX_HOF_CACHE_VER_KEY)
+    cached = found.get(key)
+    if cached is not None and cached["version"] == version:
+        return cached["rows"]
+    rows = load()
+    if rows:
+        _cache_set(key, {"version": version, "rows": rows}, None)
+    return rows
+
+
+def _hof_rows(period_type: PeriodType, period_key: str, scope: str) -> list[dict]:
+    """One period's raw entries in rank order."""
     _validate_hof_scope(scope)
-    rows = list(
+    return list(
         HallOfFameEntry.objects.filter(period_type=period_type, period_key=period_key, scope=scope)
         .order_by("rank")
         .values(
             "rank", "score", "shards", "comments", "snapshot", "post_id", "author_id", "awarded_at"
         )
     )
-    if rows:
-        _cache_set(key, rows, None)
-    return rows
 
 
 def _private_author_ids(rows: list[dict], posts: dict[int, Post]) -> set[int]:
@@ -431,21 +450,24 @@ def get_hall_of_fame(
     Deletion and privacy are checked on every request, never cached, so they apply at once.
     """
     period_key = _closed_period_key(period_type, period_key, now or timezone.now())
-    rows = _hof_rows(period_type, period_key, scope)
+    rows = _hof_cached_rows(
+        hof_entries_key(period_type, period_key, scope),
+        partial(_hof_rows, period_type, period_key, scope),
+    )
 
     post_ids = [row["post_id"] for row in rows if row["post_id"] is not None]
     posts: dict[int, Post] = {}
     if post_ids:
         posts = {
             post.id: post
-            for post in Post.objects.filter(id__in=post_ids)
+            for post in with_viewer_state(Post.objects.filter(id__in=post_ids), viewer)
             .select_related("author", "category")
             .prefetch_related("poll_options")
         }
     private_ids = _private_author_ids(rows, posts)
 
     visible = [post for post in posts.values() if post.author_id not in private_ids]
-    sharded_ids, bookmarked_ids, vote_map = _viewer_state(viewer, visible)
+    sharded_ids, bookmarked_ids, vote_map = annotated_viewer_state(visible)
     champion_map = champion_summaries_for_posts([post.id for post in visible])
     items = [
         _serialize_feed_post(
@@ -488,7 +510,8 @@ def get_hall_of_fame(
 
 
 def _load_hof_periods(period_type: PeriodType, scope: str, before: str | None) -> list[dict]:
-    """Periods with entries, newest first, one more than the largest page to detect a next page."""
+    """Periods with entries, newest first: one more than the largest page to detect a next page."""
+    _validate_hof_scope(scope)
     qs = HallOfFameEntry.objects.filter(period_type=period_type, scope=scope)
     if before is not None:
         qs = qs.filter(period_key__lt=before)
@@ -511,13 +534,8 @@ def list_hof_periods(
     if cursor is not None and not is_valid_period_key(period_type, cursor):
         raise RuleViolation("invalid_cursor", "Invalid cursor.", 400)
 
-    key = hof_periods_key(period_type, scope)
-    rows = _cache_get(key) if cursor is None else None
-    if rows is None:
-        _validate_hof_scope(scope)
-        rows = _load_hof_periods(period_type, scope, cursor)
-        if cursor is None and rows:  # empty lists aren't cached, for the reason in _hof_rows
-            _cache_set(key, rows, None)
+    load = partial(_load_hof_periods, period_type, scope, cursor)
+    rows = load() if cursor else _hof_cached_rows(hof_periods_key(period_type, scope), load)
 
     items = rows[:limit]
     return {

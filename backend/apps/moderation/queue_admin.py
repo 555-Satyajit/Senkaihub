@@ -15,7 +15,7 @@ from apps.posts.reverse_image import reverse_image_links
 from common.errors import RuleViolation
 
 from .models import IntegritySignal
-from .queue_services import QueueAction, decide_post
+from .queue_services import QueueAction, decide_post, evidence_token
 from .selectors import review_queue
 from .services import MAX_RESOLUTION_NOTE
 
@@ -38,12 +38,6 @@ class DecisionForm(forms.Form):
     post_id = forms.IntegerField()
     action = forms.ChoiceField(choices=QueueAction.choices)
     note = forms.CharField(max_length=MAX_RESOLUTION_NOTE, required=False)
-    evidence = forms.MultipleChoiceField()
-
-    def __init__(self, data):
-        super().__init__(data)
-        # Any value is fine here: decide_post compares them with the post's open signals.
-        self.fields["evidence"].choices = [(value, value) for value in data.getlist("evidence")]
 
 
 def _decide(request) -> None:
@@ -58,7 +52,7 @@ def _decide(request) -> None:
             data["post_id"],
             data["action"],
             by=request.user,
-            seen_evidence=data["evidence"],
+            seen_evidence=request.POST.getlist("evidence"),
             note=data["note"],
         )
     except RuleViolation as exc:
@@ -90,7 +84,12 @@ def integrity_queue_view(request):
         "title": "Integrity queue",
         "page_obj": page,
         "rows": [
-            {"post": post, "reverse_links": reverse_image_links(post.image_url)} for post in page
+            {
+                "post": post,
+                "reverse_links": reverse_image_links(post.image_url),
+                "evidence": [evidence_token(signal) for signal in post.open_signals],
+            }
+            for post in page
         ],
         "filters": [
             {

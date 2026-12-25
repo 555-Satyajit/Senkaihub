@@ -13,7 +13,7 @@ from apps.media.models import MediaUpload
 from apps.media.tests.images import image_bytes
 from apps.moderation.models import IntegritySignal
 from apps.moderation.services import record_signal
-from apps.posts.admin import APEX_GALLERY_CACHE_VER_KEY
+from apps.posts.apex_keys import APEX_GALLERY_CACHE_VER_KEY
 from apps.posts.models import Post, PostCategory
 from apps.posts.schemas import PostCreateIn
 from apps.posts.services import create_post, delete_post

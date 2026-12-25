@@ -1,6 +1,3 @@
-import hashlib
-import json
-
 from django.conf import settings
 from django.db import models
 
@@ -95,12 +92,6 @@ class IntegritySignal(models.Model):
 
     def __str__(self) -> str:
         return f"{self.kind} ({self.severity}, {self.status}) #{self.pk}"
-
-    @property
-    def evidence_token(self) -> str:
-        """Identifies this signal as it reads now; it changes when evidence is merged in."""
-        details = json.dumps(self.details, sort_keys=True)
-        return f"{self.pk}:{hashlib.sha256(details.encode()).hexdigest()[:16]}"
 
 
 class Report(models.Model):

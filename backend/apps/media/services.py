@@ -223,13 +223,18 @@ def fail_upload(upload_id, code: str, message: str = "") -> None:
         MediaUpload.Status.PROCESSING,
     ):
         return
-    MediaUpload.objects.filter(pk=upload_id, status=upload.status).update(
+    failed = MediaUpload.objects.filter(pk=upload_id, status=upload.status).update(
         status=MediaUpload.Status.FAILED,
         error_code=code[:50],
         error_message=message[:300],
         updated_at=timezone.now(),
     )
+    if not failed:
+        return  # it moved on meanwhile, so its files may be in use
     _delete_quietly(upload.source_key)
+    # Read again: a worker may have recorded result files since the first read.
+    upload.refresh_from_db()
+    _delete_results(upload.pk, upload.result_key, upload.thumb_key)
 
 
 def _upload_webp(key: str, data: bytes) -> None:
@@ -297,36 +302,36 @@ def process_post_upload(upload_id) -> None:
 
     result_key = f"posts/{upload.owner_id}/{upload.id.hex}.webp"
     thumb_key = f"posts/{upload.owner_id}/{upload.id.hex}_thumb.webp"
-    updated = 0
-    try:
-        _upload_webp(result_key, result.full)
-        _upload_webp(thumb_key, result.thumb)
-        updated = MediaUpload.objects.filter(
-            pk=upload.id, status=MediaUpload.Status.PROCESSING
-        ).update(
-            status=MediaUpload.Status.READY,
-            result_key=result_key,
-            thumb_key=thumb_key,
-            blur_data_url=result.blur_data_url,
-            width=result.width,
-            height=result.height,
-            bytes=len(result.full),
-            updated_at=timezone.now(),
-        )
-    finally:
-        # Not ready: an R2 upload failed, or it timed out meanwhile. Every delivery of this task
-        # writes the same keys, so keep the files if another one already made them live.
-        if not updated and not MediaUpload.objects.filter(result_key=result_key).exists():
-            _delete_quietly(result_key)
-            _delete_quietly(thumb_key)
+    row = MediaUpload.objects.filter(pk=upload.id)
+    processing = row.filter(status=MediaUpload.Status.PROCESSING)
+    # Recorded before anything is written, so whatever fails from here on can be cleaned up.
+    if not processing.update(result_key=result_key, thumb_key=thumb_key):
+        return
+    # Every delivery of this task writes the same two files, so an R2 error here deletes nothing:
+    # another delivery may be about to publish them. A retry overwrites them, and once retries run
+    # out fail_upload deletes them, when the upload can no longer become ready.
+    _upload_webp(result_key, result.full)
+    _upload_webp(thumb_key, result.thumb)
+    updated = processing.update(
+        status=MediaUpload.Status.READY,
+        blur_data_url=result.blur_data_url,
+        width=result.width,
+        height=result.height,
+        bytes=len(result.full),
+        updated_at=timezone.now(),
+    )
     _delete_quietly(upload.source_key)
+    if not updated and not row.filter(status=MediaUpload.Status.READY).exists():
+        # It failed meanwhile, and that cleanup may have run before these files were written.
+        row.update(result_key=result_key, thumb_key=thumb_key)
+        _delete_results(upload.id, result_key, thumb_key)
 
 
 def _discard(uploads: list[MediaUpload]) -> None:
     """Mark uploads discarded now and delete their files once that commits.
 
-    A discarded row keeps its keys until the files are really gone, so a failed delete is
-    retried by purge_discarded_uploads instead of leaking the files.
+    A discarded row keeps its result_key until the file is really gone, so a failed delete is
+    retried by purge_discarded_banners instead of leaking the file.
     """
     if not uploads:
         return
@@ -342,17 +347,22 @@ def _discard(uploads: list[MediaUpload]) -> None:
     transaction.on_commit(delete_files)
 
 
+# Uploads that will never be used again, so their result files can go.
+DEAD_STATUSES = (MediaUpload.Status.DISCARDED, MediaUpload.Status.FAILED)
+
+
 def _delete_results(upload_id, result_key: str, thumb_key: str) -> None:
-    deleted = [_delete_quietly(key) for key in (result_key, thumb_key)]
-    if all(deleted):
-        MediaUpload.objects.filter(pk=upload_id, status=MediaUpload.Status.DISCARDED).update(
-            result_key="", thumb_key=""
-        )
+    """Delete a dead upload's files. A key stays on the row until its file is really gone."""
+    row = MediaUpload.objects.filter(pk=upload_id, status__in=DEAD_STATUSES)
+    if result_key and _delete_quietly(result_key):
+        row.update(result_key="")
+    if thumb_key and _delete_quietly(thumb_key):
+        row.update(thumb_key="")
 
 
-def purge_discarded_uploads() -> None:
-    """Retry deleting files of discarded uploads whose first delete failed."""
-    leftovers = MediaUpload.objects.filter(status=MediaUpload.Status.DISCARDED).exclude(
+def purge_discarded_banners() -> None:
+    """Retry deleting files of discarded or failed uploads (any kind) that are still there."""
+    leftovers = MediaUpload.objects.filter(status__in=DEAD_STATUSES).exclude(
         result_key="", thumb_key=""
     )
     for upload_id, result_key, thumb_key in leftovers.values_list("pk", "result_key", "thumb_key"):

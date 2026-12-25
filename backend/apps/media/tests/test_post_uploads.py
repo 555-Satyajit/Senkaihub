@@ -308,7 +308,8 @@ def test_storage_outage_retries_then_fails_without_leftovers(user_client, fake_r
     finally:
         process_post_upload_task.pop_request()
     assert scheduled.value.args == (2,)
-    assert set(fake_r2.objects) == {upload.source_key}  # kept for the retry
+    # Nothing is deleted yet: the retry needs the original and overwrites the rest.
+    assert upload.source_key in fake_r2.objects
 
     process_post_upload_task.push_request(retries=MAX_RETRIES)
     try:
@@ -331,15 +332,72 @@ def test_losing_the_race_deletes_only_unreferenced_files(
         if not key.endswith("_thumb.webp"):
             return
         if other_delivery_won:
-            MediaUpload.objects.filter(pk=upload.pk).update(
-                status=MediaUpload.Status.READY, result_key=key.replace("_thumb", "")
-            )
+            MediaUpload.objects.filter(pk=upload.pk).update(status=MediaUpload.Status.READY)
         else:
             services.fail_upload(upload.pk, "timed_out")
 
     monkeypatch.setattr(storage, "upload", upload_then_lose)
     services.process_post_upload(upload.pk)
     assert len(fake_r2.objects) == (2 if other_delivery_won else 0)
+    upload.refresh_from_db()
+    assert bool(upload.result_key) == bool(upload.thumb_key) == other_delivery_won
+
+
+@pytest.mark.django_db
+def test_a_failing_delivery_keeps_files_another_is_about_to_publish(
+    user_client, fake_r2, monkeypatch
+):
+    """A writes both files and pauses, B's thumbnail PUT fails, then A becomes ready."""
+    upload = _processing(user_client, fake_r2)
+    delivery_b_started = False
+
+    def upload_file(key, *args, **kwargs):
+        nonlocal delivery_b_started
+        if delivery_b_started and key.endswith("_thumb.webp"):
+            raise EndpointConnectionError(endpoint_url="https://r2.test")
+        fake_r2.upload(key, *args, **kwargs)
+        if key.endswith("_thumb.webp"):
+            delivery_b_started = True
+            with pytest.raises(EndpointConnectionError):
+                services.process_post_upload(upload.pk)
+
+    monkeypatch.setattr(storage, "upload", upload_file)
+    services.process_post_upload(upload.pk)
+    assert delivery_b_started
+    upload.refresh_from_db()
+    assert upload.status == MediaUpload.Status.READY
+    assert set(fake_r2.objects) == {upload.result_key, upload.thumb_key}
+    services.fail_upload(upload.pk, "processing_error")  # B's retries run out
+    services.purge_discarded_banners()
+    assert set(fake_r2.objects) == {upload.result_key, upload.thumb_key}
+
+
+@pytest.mark.django_db
+def test_files_that_could_not_be_deleted_are_retried_by_the_purge(
+    user_client, fake_r2, monkeypatch
+):
+    def down(*args, **kwargs):
+        raise EndpointConnectionError(endpoint_url="https://r2.test")
+
+    def thumbnail_upload_fails(key, *args, **kwargs):
+        if key.endswith("_thumb.webp"):
+            down()
+        fake_r2.upload(key, *args, **kwargs)
+
+    upload = _processing(user_client, fake_r2)
+    monkeypatch.setattr(storage, "upload", thumbnail_upload_fails)
+    with monkeypatch.context() as outage:
+        outage.setattr(storage, "delete", down)
+        with pytest.raises(EndpointConnectionError):
+            services.process_post_upload(upload.pk)
+        services.fail_upload(upload.pk, "processing_error")
+    upload.refresh_from_db()
+    assert upload.result_key in fake_r2.objects  # still owed a delete
+
+    services.purge_discarded_banners()
+    assert not any(key.startswith("posts/") for key in fake_r2.objects)
+    upload.refresh_from_db()
+    assert (upload.result_key, upload.thumb_key) == ("", "")
 
 
 @pytest.mark.django_db

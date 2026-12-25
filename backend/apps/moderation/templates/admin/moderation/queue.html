@@ -82,7 +82,7 @@
     <form method="post" class="flex flex-wrap items-center gap-2">
       {% csrf_token %}
       <input type="hidden" name="post_id" value="{{ post.pk }}" />
-      {% for signal in post.open_signals %}<input type="hidden" name="evidence" value="{{ signal.evidence_token }}" />{% endfor %}
+      {% for token in row.evidence %}<input type="hidden" name="evidence" value="{{ token }}" />{% endfor %}
       <input
         type="text"
         name="note"

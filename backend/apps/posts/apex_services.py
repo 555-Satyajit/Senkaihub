@@ -16,6 +16,7 @@ from apps.users.selectors import profile_cache_key
 
 from . import shard_store
 from .apex_keys import (
+    APEX_HOF_CACHE_VER_KEY,
     GalleryLane,
     gallery_built_key,
     gallery_lock_key,
@@ -199,6 +200,9 @@ def invalidate_hof_cache(
         return
 
     try:
+        # The new version comes first: a reader that loaded rows before this write can then no
+        # longer store them as current, even if it does so after the delete.
+        cache.set(APEX_HOF_CACHE_VER_KEY, uuid4().hex[:12], timeout=None)
         cache.delete_many(keys)
     except Exception:
         logger.exception(
@@ -510,6 +514,24 @@ def gallery_candidates(
     )
 
 
+def _drop_posts_held_during_rebuild(
+    client, lane: GalleryLane, by_scope: dict[str, dict[str, float]]
+) -> None:
+    """Remove posts held or excluded after the rebuild read its candidates.
+
+    The rename may have put them back. Checking after publishing leaves no gap: a hold that
+    commits before this query is seen here, and a later one removes the post itself.
+    """
+    opted_in = Post.objects.filter(include_in_gallery=True).exclude(apex_allowed_q())
+    stale = [str(pk) for pk in opted_in.values_list("id", flat=True) if str(pk) in by_scope["all"]]
+    if not stale:
+        return
+    pipe = client.pipeline()
+    for scope in by_scope:
+        pipe.zrem(gallery_zset_key(scope, lane), *stale)
+    pipe.execute()
+
+
 def rebuild_gallery_sets(lane: GalleryLane, now: datetime | None = None) -> int:
     """Atomically rebuild Valkey gallery sorted sets for `lane`. Returns scored post count."""
     valid_lane = _validate_gallery_lane(lane)
@@ -571,6 +593,7 @@ def rebuild_gallery_sets(lane: GalleryLane, now: datetime | None = None) -> int:
                     pipe.delete(tmp_key, key)
             pipe.set(gallery_built_key(valid_lane), now.isoformat())
             pipe.execute()
+            _drop_posts_held_during_rebuild(client, valid_lane, by_scope)
         except Exception:
             logger.exception("Failed to rebuild Apex gallery sorted sets for lane %s", valid_lane)
             return 0
