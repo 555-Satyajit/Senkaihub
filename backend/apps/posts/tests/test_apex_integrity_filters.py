@@ -7,7 +7,7 @@ import pytest
 from django.test import Client
 from django.utils import timezone
 
-from apps.posts import shard_store
+from apps.posts import apex_services, shard_store
 from apps.posts.apex_keys import gallery_zset_key
 from apps.posts.apex_services import compute_hall_of_fame, rebuild_gallery_sets
 from apps.posts.models import HallOfFameEntry, Post, PostCategory, SoulShard
@@ -199,3 +199,48 @@ def test_reposts_cannot_opt_in_on_create_or_edit(categories, posts, client):
         assert response.status_code == 422
         assert response.json()["code"] == "gallery_repost"
         assert response.json()["message"] == "Reposts can't enter the Apex Gallery."
+
+
+def test_a_post_held_during_a_rebuild_is_not_put_back(
+    fake_valkey, posts, monkeypatch, django_capture_on_commit_callbacks
+):
+    held = posts["original"]
+    real_candidates = apex_services.gallery_candidates
+
+    def hold_after_the_read(*args, **kwargs):
+        candidates = list(real_candidates(*args, **kwargs))
+        with django_capture_on_commit_callbacks(execute=True):
+            hold_post(held, "stolen")
+        return candidates
+
+    monkeypatch.setattr(apex_services, "gallery_candidates", hold_after_the_read)
+    rebuild_gallery_sets("top")
+    for scope in ("all", "fan-art"):
+        assert fake_valkey.zscore(gallery_zset_key(scope, "top"), held.id) is None
+    assert fake_valkey.zcard(gallery_zset_key("all", "top")) == len(ALLOWED) - 1
+
+
+@pytest.mark.parametrize("with_valkey", [True, False])
+def test_holding_the_top_post_does_not_make_pagination_skip_one(
+    posts, request, with_valkey, django_capture_on_commit_callbacks
+):
+    if with_valkey:
+        request.getfixturevalue("fake_valkey")
+        rebuild_gallery_sets("top")
+    client = Client()
+
+    def walk():
+        seen, cursor = [], None
+        while True:
+            params = {"lane": "top", "limit": 1, **({"cursor": cursor} if cursor else {})}
+            page = client.get(GALLERY_URL, params).json()
+            seen += [item["title"] for item in page["items"]]
+            cursor = page["next_cursor"]
+            if cursor is None:
+                return seen
+
+    before = walk()  # caches the first page
+    assert set(before) == ALLOWED
+    with django_capture_on_commit_callbacks(execute=True):
+        hold_post(posts[before[0]], "stolen")
+    assert walk() == before[1:]

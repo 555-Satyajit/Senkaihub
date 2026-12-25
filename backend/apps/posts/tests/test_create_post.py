@@ -10,7 +10,7 @@ from django.test import Client
 from django.utils import timezone
 
 from apps.media.tests.images import image_bytes
-from apps.posts.admin import APEX_GALLERY_CACHE_VER_KEY
+from apps.posts.apex_keys import APEX_GALLERY_CACHE_VER_KEY
 from apps.posts.models import Post, PostCategory
 
 User = get_user_model()

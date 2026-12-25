@@ -12,14 +12,13 @@ from django.utils import timezone
 from common.errors import RuleViolation
 
 from . import shard_store
-from .admin import APEX_GALLERY_CACHE_VER_KEY
 from .apex_champions import (
     champion_summaries_for_posts as champion_summaries_for_posts,
 )
 from .apex_champions import (
     champion_summaries_for_users as champion_summaries_for_users,
 )
-from .apex_keys import hof_entries_key, hof_periods_key
+from .apex_keys import APEX_GALLERY_CACHE_VER_KEY, hof_entries_key, hof_periods_key
 from .apex_services import (
     APEX_SPOTLIGHT_CACHE_VER_KEY,
     SPOTLIGHT_CACHE_TTL,

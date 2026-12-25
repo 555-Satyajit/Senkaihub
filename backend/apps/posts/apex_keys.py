@@ -8,6 +8,7 @@ from typing import Literal, get_args
 
 GalleryLane = Literal["trending", "top"]
 GALLERY_LANES: tuple[GalleryLane, ...] = get_args(GalleryLane)
+APEX_GALLERY_CACHE_VER_KEY = "apex:gallery:ver"
 
 
 def gallery_zset_key(scope: str, lane: GalleryLane) -> str:

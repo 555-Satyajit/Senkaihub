@@ -6,7 +6,7 @@ import unicodedata
 from datetime import timedelta
 from functools import partial
 from urllib.parse import urlsplit
-from uuid import UUID
+from uuid import UUID, uuid4
 
 from django.conf import settings
 from django.core.cache import cache
@@ -24,7 +24,7 @@ from common.errors import RuleViolation
 from common.ip_hash import hash_ip
 
 from . import shard_store
-from .apex_keys import GALLERY_LANES, gallery_zset_key
+from .apex_keys import APEX_GALLERY_CACHE_VER_KEY, GALLERY_LANES, gallery_zset_key
 from .models import (
     CommentSoulShard,
     PollOption,
@@ -684,8 +684,23 @@ def _apex_transition(post: Post, *, allowed_from: set[str], to: str, reason: str
     return True
 
 
+def bump_gallery_cache_version() -> None:
+    """Write a fresh unique Apex Gallery cache version so cached page-1 responses are bypassed."""
+    cache.set(APEX_GALLERY_CACHE_VER_KEY, uuid4().hex[:12], timeout=None)
+
+
+def _leave_gallery(post_id: int) -> None:
+    """A held or excluded post leaves the gallery now, instead of at the next rebuild."""
+    _remove_from_gallery_sets(post_id)
+    try:
+        # Removing a ranked post shifts every offset, so cached first pages have stale cursors.
+        bump_gallery_cache_version()
+    except Exception:
+        logger.exception("Could not refresh the gallery cache after removing post %s", post_id)
+
+
 def _remove_from_gallery_sets(post_id: int) -> None:
-    """Drop a post from every gallery sorted set now, instead of at the next rebuild."""
+    """Drop a post from every gallery sorted set. rebuild_gallery_sets covers a running rebuild."""
     r = shard_store.get_client()
     if r is None:
         return
@@ -708,7 +723,7 @@ def hold_post(post: Post, reason: str) -> bool:
         post, allowed_from={Post.ApexStatus.ELIGIBLE}, to=Post.ApexStatus.HELD, reason=reason
     )
     if changed:
-        transaction.on_commit(partial(_remove_from_gallery_sets, post.pk))
+        transaction.on_commit(partial(_leave_gallery, post.pk))
     return changed
 
 
@@ -728,5 +743,5 @@ def exclude_post(post: Post, reason: str) -> bool:
         reason=reason,
     )
     if changed:
-        transaction.on_commit(partial(_remove_from_gallery_sets, post.pk))
+        transaction.on_commit(partial(_leave_gallery, post.pk))
     return changed
