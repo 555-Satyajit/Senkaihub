@@ -7,7 +7,16 @@ import { Badge } from "@/components/ui/badge";
 import type { HofCard } from "../model/hof-entry";
 
 /** A winner's picture, or an icon when it has none (text posts) or its file is gone. */
-export function HofImage({ card, className }: { card: HofCard; className: string }) {
+export function HofImage({
+  card,
+  className,
+  compact = false,
+}: {
+  card: HofCard;
+  className: string;
+  /** For thumbnails too small to spell out the spoiler warning. */
+  compact?: boolean;
+}) {
   const [failedUrl, setFailedUrl] = useState<string | null>(null);
   const isMissing = !card.imageUrl || failedUrl === card.imageUrl;
 
@@ -33,10 +42,10 @@ export function HofImage({ card, className }: { card: HofCard; className: string
       {card.spoiler && !isMissing && (
         <Badge
           variant="outline"
-          className="absolute inset-x-2 bottom-2 max-w-fit gap-1 border-accent/40 bg-background/80 text-accent"
+          className="absolute bottom-1.5 left-1.5 max-w-[calc(100%-0.75rem)] gap-1 border-accent/40 bg-background/80 text-accent"
         >
           <ShieldAlert aria-hidden="true" />
-          <span className="truncate">Spoiler: {card.spoiler}</span>
+          <span className={compact ? "sr-only" : "truncate"}>Spoiler: {card.spoiler}</span>
         </Badge>
       )}
     </div>

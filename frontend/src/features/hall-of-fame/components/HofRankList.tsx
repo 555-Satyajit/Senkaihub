@@ -26,14 +26,17 @@ export function HofRankList({
         return (
           <li key={entry.rank}>
             <Card className="relative flex-row items-center gap-3 p-2.5">
-              <HofRankBadge rank={entry.rank} />
-              <HofImage card={card} className="size-16 shrink-0" />
-              <div className="flex min-w-0 flex-1 flex-col gap-0.5">
-                <HofTitle card={card} />
-                <HofAuthor card={card} />
-                <HofStats entry={entry} />
+              <HofRankBadge rank={entry.rank} className="min-w-12" />
+              <HofImage card={card} compact className="size-16 shrink-0" />
+              {/* On narrow screens the action wraps below, so titles keep their room. */}
+              <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-3 gap-y-1.5">
+                <div className="flex min-w-0 flex-1 basis-40 flex-col gap-0.5">
+                  <HofTitle card={card} />
+                  <HofAuthor card={card} />
+                  <HofStats entry={entry} />
+                </div>
+                <HofAction entry={entry} onSharded={onSharded} />
               </div>
-              <HofAction entry={entry} onSharded={onSharded} />
             </Card>
           </li>
         );

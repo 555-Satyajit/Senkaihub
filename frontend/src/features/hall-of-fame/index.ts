@@ -2,6 +2,7 @@ export * from "./containers/ApexContainer";
 export * from "./model/apex-types";
 export * from "./model/apex-format";
 export * from "./model/apex-tabs";
+export * from "./model/hof-view";
 export * from "./hooks/useApexGallery";
 export * from "./hooks/useRecordGalleryShard";
 export * from "./hooks/useHallOfFame";

@@ -10,7 +10,7 @@ const MEDALS: Record<number, string> = {
 export function HofRankBadge({ rank, className = "" }: { rank: number; className?: string }) {
   return (
     <Badge
-      className={`h-7 min-w-9 px-2 text-sm font-black tabular-nums ${
+      className={`h-7 min-w-9 gap-0 px-2 text-sm font-black tabular-nums ${
         MEDALS[rank] ?? "bg-secondary text-secondary-foreground"
       } ${className}`}
     >
