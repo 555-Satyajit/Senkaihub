@@ -15,8 +15,16 @@ from django.utils import timezone
 from apps.users.selectors import profile_cache_key
 
 from . import shard_store
-from .apex_keys import GalleryLane, gallery_built_key, gallery_lock_key, gallery_zset_key
-from .apex_status import apex_allowed_q
+from .apex_keys import (
+    APEX_HOF_CACHE_VER_KEY,
+    GalleryLane,
+    gallery_built_key,
+    gallery_lock_key,
+    gallery_zset_key,
+    hof_entries_key,
+    hof_periods_key,
+)
+from .apex_status import apex_allowed_q, provenance_apex_q
 from .models import ApexSpotlight, HallOfFameEntry, Post, PostCategory, PostComment, SoulShard
 from .periods import PeriodType, latest_closed_period_key, period_bounds, period_key_for
 from .selectors import _serialize_author
@@ -78,12 +86,14 @@ def build_hof_snapshot(post: Post) -> dict:
 
 
 def period_engagement(period_type: PeriodType, period_key: str) -> dict[int, tuple[int, int]]:
-    """Return {post_id: (S_period, C_period)} for non-author engagement inside [start, end)."""
+    """Return {post_id: (S_period, C_period)} for engagement inside [start, end).
+
+    S_period counts shards with counts_for_apex=True, C_period non-author comments.
+    """
     start, end = period_bounds(period_type, period_key)
 
     shard_rows = (
-        SoulShard.objects.filter(created_at__gte=start, created_at__lt=end)
-        .exclude(user_id=F("post__author_id"))
+        SoulShard.objects.filter(counts_for_apex=True, created_at__gte=start, created_at__lt=end)
         .values("post_id")
         .annotate(shards=Count("user_id", distinct=True))
     )
@@ -108,8 +118,9 @@ def engagement_for_post(post: Post, period_type: PeriodType, period_key: str) ->
     """Return (S_period, C_period) for a single post inside [start, end)."""
     start, end = period_bounds(period_type, period_key)
     shards = (
-        SoulShard.objects.filter(post_id=post.pk, created_at__gte=start, created_at__lt=end)
-        .exclude(user_id=post.author_id)
+        SoulShard.objects.filter(
+            post_id=post.pk, counts_for_apex=True, created_at__gte=start, created_at__lt=end
+        )
         .values("user_id")
         .distinct()
         .count()
@@ -147,6 +158,7 @@ def rank_hall_of_fame(
     posts = list(
         Post.objects.filter(id__in=qualifying_ids, category__is_active=True)
         .filter(eligible_author_q(now))
+        .filter(apex_allowed_q(), provenance_apex_q())
         .select_related("author", "category")
     )
 
@@ -175,8 +187,8 @@ def invalidate_hof_cache(
     """Clear Hall of Fame caches for the period/scopes and affected authors' profile caches."""
     keys: list[str] = []
     for scope in dict.fromkeys(scopes):
-        keys.append(f"apex:hof:{period_type}:{period_key}:{scope}")
-        keys.append(f"apex:hof:periods:{period_type}:{scope}")
+        keys.append(hof_entries_key(period_type, period_key, scope))
+        keys.append(hof_periods_key(period_type, scope))
 
     clean_author_ids = {uid for uid in author_ids if uid is not None}
     if clean_author_ids:
@@ -188,6 +200,9 @@ def invalidate_hof_cache(
         return
 
     try:
+        # The new version comes first: a reader that loaded rows before this write can then no
+        # longer store them as current, even if it does so after the delete.
+        cache.set(APEX_HOF_CACHE_VER_KEY, uuid4().hex[:12], timeout=None)
         cache.delete_many(keys)
     except Exception:
         logger.exception(
@@ -478,7 +493,7 @@ def gallery_candidates(
         )
         .exclude(image_url="")
         .filter(eligible_author_q(now))
-        .filter(apex_allowed_q())
+        .filter(apex_allowed_q(), provenance_apex_q())
     )
     if valid_lane == "trending":
         cutoff = now - timedelta(days=settings.APEX_TRENDING_WINDOW_DAYS)
@@ -497,6 +512,24 @@ def gallery_candidates(
             )
         )
     )
+
+
+def _drop_posts_held_during_rebuild(
+    client, lane: GalleryLane, by_scope: dict[str, dict[str, float]]
+) -> None:
+    """Remove posts held or excluded after the rebuild read its candidates.
+
+    The rename may have put them back. Checking after publishing leaves no gap: a hold that
+    commits before this query is seen here, and a later one removes the post itself.
+    """
+    opted_in = Post.objects.filter(include_in_gallery=True).exclude(apex_allowed_q())
+    stale = [str(pk) for pk in opted_in.values_list("id", flat=True) if str(pk) in by_scope["all"]]
+    if not stale:
+        return
+    pipe = client.pipeline()
+    for scope in by_scope:
+        pipe.zrem(gallery_zset_key(scope, lane), *stale)
+    pipe.execute()
 
 
 def rebuild_gallery_sets(lane: GalleryLane, now: datetime | None = None) -> int:
@@ -560,6 +593,7 @@ def rebuild_gallery_sets(lane: GalleryLane, now: datetime | None = None) -> int:
                     pipe.delete(tmp_key, key)
             pipe.set(gallery_built_key(valid_lane), now.isoformat())
             pipe.execute()
+            _drop_posts_held_during_rebuild(client, valid_lane, by_scope)
         except Exception:
             logger.exception("Failed to rebuild Apex gallery sorted sets for lane %s", valid_lane)
             return 0

@@ -178,7 +178,7 @@ def test_trust_level_is_not_exposed_in_the_api(category):
         res = client.get(url)
         assert res.status_code == 200, url
         body = res.content.decode()
-        for field in ("trust_level", "is_verified_artist", "reports_upheld", "reports_rejected"):
+        for field in ("trust_level", "reports_upheld", "reports_rejected"):
             assert field not in body, (url, field)
 
 

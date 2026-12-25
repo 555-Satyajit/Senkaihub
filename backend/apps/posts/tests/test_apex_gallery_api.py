@@ -11,7 +11,7 @@ from django.test import Client
 from django.utils import timezone
 
 from apps.posts import shard_store
-from apps.posts.admin import APEX_GALLERY_CACHE_VER_KEY
+from apps.posts.apex_keys import APEX_GALLERY_CACHE_VER_KEY
 from apps.posts.apex_services import gallery_built_key, gallery_zset_key, rebuild_gallery_sets
 from apps.posts.models import PollOption, PollVote, Post, PostBookmark, PostCategory, SoulShard
 

@@ -145,11 +145,55 @@ class ApexGalleryOut(Schema):
     next_cursor: str | None = None
 
 
+class HofSnapshotOut(Schema):
+    post_public_id: str = ""
+    title: str = ""
+    thumbnail_url: str = ""
+    image_url: str = ""
+    blur_data_url: str = ""
+    category_slug: str = ""
+    category_name: str = ""
+    author_username: str = ""
+    author_display_name: str = ""
+    author_avatar_url: str = ""
+
+
+class HallOfFameEntryOut(Schema):
+    rank: int
+    score: float
+    shards: int
+    comments: int
+    post: FeedPostOut | None
+    snapshot: HofSnapshotOut
+    post_removed: bool = False
+    private_creator: bool = False
+    awarded_at: datetime
+
+
+class HallOfFameOut(Schema):
+    period_type: ApexPeriodType
+    period_key: str
+    scope: str
+    entries: list[HallOfFameEntryOut]
+
+
+class HofPeriodOut(Schema):
+    period_key: str
+    entry_count: int
+
+
+class HofPeriodPageOut(Schema):
+    items: list[HofPeriodOut]
+    next_cursor: str | None = None
+
+
 class PostCreateIn(Schema):
     title: str
     caption: str = ""
     category_slug: str
     clan_name: str | None = None
+    # A ready upload from /api/media/post-uploads. The three URL fields below are deprecated (#50).
+    image_upload_id: UUID | None = None
     image_url: str | None = None
     thumbnail_url: str | None = None
     blur_data_url: str = ""

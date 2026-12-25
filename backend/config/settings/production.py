@@ -1,4 +1,5 @@
 from .base import *  # noqa: F403
+from .base import env
 
 DEBUG = False
 
@@ -29,3 +30,7 @@ STORAGES = {
     "default": {"BACKEND": "django.core.files.storage.FileSystemStorage"},
     "staticfiles": {"BACKEND": "whitenoise.storage.CompressedManifestStaticFilesStorage"},
 }
+
+# Scans uploads made through /api/media/post-uploads; needs OPENAI_API_KEY. The site's own form
+# still uses /api/media/post-image, which is not scanned, until #49 and #50.
+MEDIA_NSFW_SCAN_ENABLED = env.bool("MEDIA_NSFW_SCAN_ENABLED", default=True)

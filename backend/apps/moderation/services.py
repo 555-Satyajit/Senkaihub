@@ -1,9 +1,12 @@
+from collections.abc import Collection
+
+from django.contrib.auth import get_user_model
 from django.db import IntegrityError, transaction
 from django.utils import timezone
 
 from common.errors import RuleViolation
 
-from .models import IntegritySignal
+from .models import IntegritySignal, Report
 from .signals import integrity_signal_resolved
 
 MAX_RESOLUTION_NOTE = 500
@@ -124,6 +127,16 @@ def update_resolution_note(signal: IntegritySignal, note: str) -> None:
     note = _clean_note(note)
     IntegritySignal.objects.filter(pk=signal.pk).update(resolution_note=note)
     signal.resolution_note = note
+
+
+def lock_reporters(signals: Collection[IntegritySignal]) -> list[int]:
+    """Lock everyone who reported these signals, in id order like recompute_trust_levels.
+
+    Call it once for all signals of a transaction: locking per signal could deadlock with that job.
+    """
+    reporters = Report.objects.filter(signal__in=signals).order_by().values("reporter_id")
+    users = get_user_model().objects.select_for_update(no_key=True).filter(pk__in=reporters)
+    return list(users.order_by("pk").values_list("pk", flat=True))
 
 
 def resolve_signal(signal: IntegritySignal, *, by, confirmed: bool, note: str = "") -> None:

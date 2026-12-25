@@ -1,0 +1,119 @@
+{% extends "admin/base_site.html" %}
+{% block content %}
+<div class="max-w-6xl mx-auto my-6 flex flex-col gap-6">
+  <div class="flex flex-wrap justify-between items-center gap-3">
+    <div>
+      <h1 class="text-2xl font-bold tracking-tight">Integrity queue</h1>
+      <p class="text-sm opacity-70">{{ page_obj.paginator.count }} post(s) with open signals, most severe first.</p>
+    </div>
+    <form method="get" class="flex flex-wrap items-center gap-2">
+      {% for filter in filters %}
+      <select
+        name="{{ filter.name }}"
+        aria-label="{{ filter.label }}"
+        class="px-3 py-1.5 text-sm rounded-lg border border-base-300 dark:border-base-700 bg-transparent"
+      >
+        <option value="">{{ filter.label }}: any</option>
+        {% for value, label in filter.choices %}
+        <option value="{{ value }}"{% if value == filter.value %} selected{% endif %}>{{ label }}</option>
+        {% endfor %}
+      </select>
+      {% endfor %}
+      <button type="submit" class="px-3 py-1.5 text-sm rounded-lg bg-base-200 dark:bg-base-800 font-medium cursor-pointer">
+        Filter
+      </button>
+    </form>
+  </div>
+
+  {% for row in rows %}
+  {% with post=row.post %}
+  <div class="p-6 rounded-xl border border-base-200 dark:border-base-800 bg-white dark:bg-base-900 flex flex-col gap-4">
+    <div class="flex flex-wrap items-center gap-4">
+      {% if post.image_url %}
+      <a href="{{ post.image_url }}" target="_blank" rel="noopener noreferrer">
+        <img
+          src="{{ post.thumbnail_url|default:post.image_url }}"
+          alt="Image of {{ post.title }}"
+          width="96"
+          height="96"
+          loading="lazy"
+          class="rounded-lg"
+          style="width: 96px; height: 96px; object-fit: cover"
+        />
+      </a>
+      {% endif %}
+      <div class="flex flex-col gap-1">
+        <a href="{% url 'admin:posts_post_change' post.pk %}" class="font-semibold text-primary-600 hover:underline">{{ post.title }}</a>
+        <span class="text-sm">
+          <a href="{% url 'admin:users_user_change' post.author_id %}" class="hover:underline">@{{ post.author.username }}</a>
+          <span class="opacity-70">(trust level {{ post.author.trust_level }})</span>
+        </span>
+        <span class="text-xs opacity-80">
+          Apex: <strong>{{ post.get_apex_status_display }}</strong> ·
+          Provenance: <strong>{{ post.get_provenance_display }}</strong>
+        </span>
+        {% if row.reverse_links %}
+        <span class="text-xs">
+          Reverse image search:
+          {% for name, href in row.reverse_links %}<a href="{{ href }}" target="_blank" rel="noopener noreferrer" class="text-primary-600 hover:underline">{{ name }}</a>{% if not forloop.last %} · {% endif %}{% endfor %}
+        </span>
+        {% endif %}
+      </div>
+    </div>
+
+    <ul class="flex flex-col gap-2">
+      {% for signal in post.open_signals %}
+      <li class="flex flex-wrap items-center gap-2 text-xs">
+        <a
+          href="{% url 'admin:moderation_integritysignal_change' signal.pk %}"
+          class="px-3 py-1 rounded border border-base-300 dark:border-base-700 font-medium hover:underline"
+        >{{ signal.get_kind_display }} · <span{% if signal.severity == "high" %} class="text-red-600"{% endif %}>{{ signal.get_severity_display }}</span></a>
+        <span class="opacity-80">{% for key, value in signal.details.items %}{{ key }}: {{ value|truncatechars:80 }}{% if not forloop.last %}, {% endif %}{% endfor %}</span>
+        {% if signal.kind == "report" and can_view_reports %}
+        <a href="{% url 'admin:moderation_report_changelist' %}?signal__id__exact={{ signal.pk }}" class="text-primary-600 hover:underline">Read reports</a>
+        {% endif %}
+        <span class="opacity-60">{{ signal.created_at|timesince }} ago</span>
+        {% if signal.resolution_note %}<span class="opacity-80">Note: {{ signal.resolution_note }}</span>{% endif %}
+      </li>
+      {% endfor %}
+    </ul>
+
+    {% if can_decide %}
+    <form method="post" class="flex flex-wrap items-center gap-2">
+      {% csrf_token %}
+      <input type="hidden" name="post_id" value="{{ post.pk }}" />
+      {% for token in row.evidence %}<input type="hidden" name="evidence" value="{{ token }}" />{% endfor %}
+      <input
+        type="text"
+        name="note"
+        maxlength="{{ max_note }}"
+        placeholder="Note (optional)"
+        aria-label="Note for {{ post.title }}"
+        class="px-3 py-1.5 text-sm rounded-lg border border-base-300 dark:border-base-700 bg-transparent"
+      />
+      <button type="submit" name="action" value="dismiss" class="px-3 py-1.5 text-sm rounded-lg bg-base-200 dark:bg-base-800 font-medium cursor-pointer">Dismiss</button>
+      <button type="submit" name="action" value="hold" class="px-3 py-1.5 text-sm rounded-lg bg-base-200 dark:bg-base-800 font-medium cursor-pointer">Hold</button>
+      <button type="submit" name="action" value="confirm" class="bg-primary-600 hover:bg-primary-700 text-white px-4 py-2 rounded-lg text-sm font-semibold cursor-pointer">Confirm and exclude</button>
+    </form>
+    {% endif %}
+  </div>
+  {% endwith %}
+  {% empty %}
+  <div class="p-6 rounded-xl border border-base-200 dark:border-base-800 text-center opacity-70">No posts to review.</div>
+  {% endfor %}
+
+  {% if page_obj.paginator.num_pages > 1 %}
+  <div class="flex items-center justify-between text-sm pt-2">
+    <span>Page {{ page_obj.number }} of {{ page_obj.paginator.num_pages }}</span>
+    <div class="flex gap-2">
+      {% if page_obj.has_previous %}
+      <a href="?{% if filter_query %}{{ filter_query }}&amp;{% endif %}page={{ page_obj.previous_page_number }}" class="px-3 py-1 rounded border border-base-300 dark:border-base-700">Previous</a>
+      {% endif %}
+      {% if page_obj.has_next %}
+      <a href="?{% if filter_query %}{{ filter_query }}&amp;{% endif %}page={{ page_obj.next_page_number }}" class="px-3 py-1 rounded border border-base-300 dark:border-base-700">Next</a>
+      {% endif %}
+    </div>
+  </div>
+  {% endif %}
+</div>
+{% endblock %}

@@ -146,6 +146,41 @@ export interface paths {
         patch: operations["apps_users_api_update_profile"];
         trace?: never;
     };
+    "/api/users/me/artist-links": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Artist Links */
+        get: operations["apps_users_api_list_artist_links"];
+        put?: never;
+        /** Add Artist Link */
+        post: operations["apps_users_api_add_artist_link"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/users/me/artist-links/{link_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Delete Artist Link */
+        delete: operations["apps_users_api_delete_artist_link"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/users/{username}/profile": {
         parameters: {
             query?: never;
@@ -252,6 +287,63 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/media/post-uploads": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Start Post Upload
+         * @description Get a presigned URL to PUT a post's original image straight to R2.
+         */
+        post: operations["apps_media_api_start_post_upload"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/media/post-uploads/{upload_id}/confirm": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Confirm Post Upload
+         * @description Queue processing once the browser's PUT has finished.
+         */
+        post: operations["apps_media_api_confirm_post_upload"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/media/post-uploads/{upload_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Post Upload Status */
+        get: operations["apps_media_api_post_upload_status"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/posts/categories": {
         parameters: {
             query?: never;
@@ -308,6 +400,46 @@ export interface paths {
          * @description Return paginated Apex Art Gallery posts and the Category of the Week spotlight.
          */
         get: operations["apps_posts_api_get_apex_gallery"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/posts/apex/hall-of-fame": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Apex Hall Of Fame
+         * @description Return one closed period's Hall of Fame winners (the latest closed period by default).
+         */
+        get: operations["apps_posts_api_get_apex_hall_of_fame"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/posts/apex/hall-of-fame/periods": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Apex Hall Of Fame Periods
+         * @description List periods that have Hall of Fame winners, newest first.
+         */
+        get: operations["apps_posts_api_get_apex_hall_of_fame_periods"];
         put?: never;
         post?: never;
         delete?: never;
@@ -492,6 +624,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/moderation/reports": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Create Report
+         * @description Report a post. Enough trusted reports hold it from The Apex until an admin decides.
+         */
+        post: operations["apps_moderation_api_create_report"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -606,11 +758,30 @@ export interface components {
              */
             is_following: boolean;
             apex_champion?: components["schemas"]["ApexChampionOut"] | null;
+            /** Is Verified Artist */
+            is_verified_artist: boolean;
+            /** Artist Links */
+            artist_links: components["schemas"]["PublicArtistLinkOut"][];
             /**
              * Date Joined
              * Format: date-time
              */
             date_joined: string;
+        };
+        /**
+         * PublicArtistLinkOut
+         * @description A verified link as everyone sees it: never the code or the review status.
+         */
+        PublicArtistLinkOut: {
+            /**
+             * Platform
+             * @enum {string}
+             */
+            platform: "pixiv" | "x" | "bluesky" | "other";
+            /** Handle */
+            handle: string;
+            /** Profile Url */
+            profile_url: string;
         };
         /** ProfileUpdateIn */
         ProfileUpdateIn: {
@@ -624,6 +795,40 @@ export interface components {
             banner_url?: string;
             /** Is Private */
             is_private?: boolean;
+        };
+        /**
+         * ArtistLinkOut
+         * @description A link as its owner sees it, verification code included. Never return it to anyone else.
+         */
+        ArtistLinkOut: {
+            /** Id */
+            id: number;
+            /**
+             * Platform
+             * @enum {string}
+             */
+            platform: "pixiv" | "x" | "bluesky" | "other";
+            /** Handle */
+            handle: string;
+            /** Profile Url */
+            profile_url: string;
+            /** Verification Code */
+            verification_code: string;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "pending" | "verified" | "rejected";
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+        };
+        /** ArtistLinkIn */
+        ArtistLinkIn: {
+            /** Profile Url */
+            profile_url: string;
         };
         /** BannerUploadStartOut */
         BannerUploadStartOut: {
@@ -675,6 +880,58 @@ export interface components {
             thumbnail_url: string;
             /** Blur Data Url */
             blur_data_url: string;
+        };
+        /**
+         * PostUploadStartOut
+         * @description Same answer as a banner: where and how to PUT the file.
+         */
+        PostUploadStartOut: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Upload Url */
+            upload_url: string;
+            /** Headers */
+            headers: {
+                [key: string]: string;
+            };
+            /** Expires In */
+            expires_in: number;
+        };
+        /**
+         * PostUploadIn
+         * @description Same request as a banner: the file's type and exact size.
+         */
+        PostUploadIn: {
+            /** Content Type */
+            content_type: string;
+            /** Size */
+            size: number;
+        };
+        /** PostUploadStatusOut */
+        PostUploadStatusOut: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "pending" | "processing" | "ready" | "failed" | "discarded";
+            /** Image Url */
+            image_url?: string | null;
+            /** Thumbnail Url */
+            thumbnail_url?: string | null;
+            /** Blur Data Url */
+            blur_data_url?: string | null;
+            /** Error Code */
+            error_code?: string | null;
+            /** Error Message */
+            error_message?: string | null;
         };
         /** PostCategoryOut */
         PostCategoryOut: {
@@ -878,6 +1135,8 @@ export interface components {
             category_slug: string;
             /** Clan Name */
             clan_name?: string | null;
+            /** Image Upload Id */
+            image_upload_id?: string | null;
             /** Image Url */
             image_url?: string | null;
             /** Thumbnail Url */
@@ -936,6 +1195,115 @@ export interface components {
             category: components["schemas"]["PostCategoryOut"];
             /** Headline */
             headline: string;
+        };
+        /** HallOfFameEntryOut */
+        HallOfFameEntryOut: {
+            /** Rank */
+            rank: number;
+            /** Score */
+            score: number;
+            /** Shards */
+            shards: number;
+            /** Comments */
+            comments: number;
+            post: components["schemas"]["FeedPostOut"] | null;
+            snapshot: components["schemas"]["HofSnapshotOut"];
+            /**
+             * Post Removed
+             * @default false
+             */
+            post_removed: boolean;
+            /**
+             * Private Creator
+             * @default false
+             */
+            private_creator: boolean;
+            /**
+             * Awarded At
+             * Format: date-time
+             */
+            awarded_at: string;
+        };
+        /** HallOfFameOut */
+        HallOfFameOut: {
+            /**
+             * Period Type
+             * @enum {string}
+             */
+            period_type: "weekly" | "monthly" | "yearly";
+            /** Period Key */
+            period_key: string;
+            /** Scope */
+            scope: string;
+            /** Entries */
+            entries: components["schemas"]["HallOfFameEntryOut"][];
+        };
+        /** HofSnapshotOut */
+        HofSnapshotOut: {
+            /**
+             * Post Public Id
+             * @default
+             */
+            post_public_id: string;
+            /**
+             * Title
+             * @default
+             */
+            title: string;
+            /**
+             * Thumbnail Url
+             * @default
+             */
+            thumbnail_url: string;
+            /**
+             * Image Url
+             * @default
+             */
+            image_url: string;
+            /**
+             * Blur Data Url
+             * @default
+             */
+            blur_data_url: string;
+            /**
+             * Category Slug
+             * @default
+             */
+            category_slug: string;
+            /**
+             * Category Name
+             * @default
+             */
+            category_name: string;
+            /**
+             * Author Username
+             * @default
+             */
+            author_username: string;
+            /**
+             * Author Display Name
+             * @default
+             */
+            author_display_name: string;
+            /**
+             * Author Avatar Url
+             * @default
+             */
+            author_avatar_url: string;
+        };
+        /** HofPeriodOut */
+        HofPeriodOut: {
+            /** Period Key */
+            period_key: string;
+            /** Entry Count */
+            entry_count: number;
+        };
+        /** HofPeriodPageOut */
+        HofPeriodPageOut: {
+            /** Items */
+            items: components["schemas"]["HofPeriodOut"][];
+            /** Next Cursor */
+            next_cursor?: string | null;
         };
         /** CommentOut */
         CommentOut: {
@@ -1130,6 +1498,35 @@ export interface components {
         CommentUpdateIn: {
             /** Content */
             content: string;
+        };
+        /** ReportOut */
+        ReportOut: {
+            /** Id */
+            id: number;
+        };
+        /**
+         * Reason
+         * @enum {string}
+         */
+        Reason: "stolen_art" | "undisclosed_ai" | "nsfw" | "politics_religion" | "harassment" | "spam" | "other";
+        /** ReportIn */
+        ReportIn: {
+            /**
+             * Post Id
+             * Format: uuid
+             */
+            post_id: string;
+            reason: components["schemas"]["Reason"];
+            /**
+             * Source Url
+             * @default
+             */
+            source_url: string;
+            /**
+             * Note
+             * @default
+             */
+            note: string;
         };
     };
     responses: never;
@@ -1387,6 +1784,151 @@ export interface operations {
             };
             /** @description Forbidden */
             403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+        };
+    };
+    apps_users_api_list_artist_links: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ArtistLinkOut"][];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+        };
+    };
+    apps_users_api_add_artist_link: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ArtistLinkIn"];
+            };
+        };
+        responses: {
+            /** @description Created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ArtistLinkOut"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+        };
+    };
+    apps_users_api_delete_artist_link: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                link_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+            /** @description Not Found */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -1727,6 +2269,137 @@ export interface operations {
             };
         };
     };
+    apps_media_api_start_post_upload: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PostUploadIn"];
+            };
+        };
+        responses: {
+            /** @description Created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PostUploadStartOut"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+            /** @description Too Many Requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+        };
+    };
+    apps_media_api_confirm_post_upload: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                upload_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Accepted */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PostUploadStatusOut"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+        };
+    };
+    apps_media_api_post_upload_status: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                upload_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PostUploadStatusOut"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+        };
+    };
     apps_posts_api_get_categories: {
         parameters: {
             query?: never;
@@ -1818,6 +2491,55 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ApexGalleryOut"];
+                };
+            };
+        };
+    };
+    apps_posts_api_get_apex_hall_of_fame: {
+        parameters: {
+            query?: {
+                period_type?: "weekly" | "monthly" | "yearly";
+                period_key?: string | null;
+                scope?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HallOfFameOut"];
+                };
+            };
+        };
+    };
+    apps_posts_api_get_apex_hall_of_fame_periods: {
+        parameters: {
+            query?: {
+                period_type?: "weekly" | "monthly" | "yearly";
+                scope?: string;
+                cursor?: string | null;
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HofPeriodPageOut"];
                 };
             };
         };
@@ -2096,6 +2818,93 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+        };
+    };
+    apps_moderation_api_create_report: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReportIn"];
+            };
+        };
+        responses: {
+            /** @description Created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReportOut"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+            /** @description Too Many Requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
             };
         };
     };

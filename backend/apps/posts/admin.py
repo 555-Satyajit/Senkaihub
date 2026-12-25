@@ -1,4 +1,3 @@
-import uuid
 from functools import partial
 from urllib.parse import urlencode
 
@@ -33,15 +32,9 @@ from .models import (
 )
 from .periods import is_valid_period_key, period_key_for
 from .reverse_image import reverse_image_links
-from .services import exclude_post, hold_post, release_post
+from .services import bump_gallery_cache_version, exclude_post, hold_post, release_post
 
 CATEGORIES_CACHE_KEY = "posts:active_categories"
-APEX_GALLERY_CACHE_VER_KEY = "apex:gallery:ver"
-
-
-def _bump_apex_gallery_cache_version() -> None:
-    """Write a fresh unique Apex Gallery cache version so cached page-1 responses are bypassed."""
-    cache.set(APEX_GALLERY_CACHE_VER_KEY, uuid.uuid4().hex[:12], timeout=None)
 
 
 def _invalidate_category_and_gallery_caches() -> None:
@@ -50,7 +43,7 @@ def _invalidate_category_and_gallery_caches() -> None:
 
     cache.delete(CATEGORIES_CACHE_KEY)
     invalidate_spotlight_cache([period_key_for("weekly", timezone.now())])
-    _bump_apex_gallery_cache_version()
+    bump_gallery_cache_version()
 
 
 def _invalidate_spotlight_and_gallery_caches(week_keys: list[str]) -> None:
@@ -58,7 +51,7 @@ def _invalidate_spotlight_and_gallery_caches(week_keys: list[str]) -> None:
     from .apex_services import invalidate_spotlight_cache
 
     invalidate_spotlight_cache(week_keys)
-    _bump_apex_gallery_cache_version()
+    bump_gallery_cache_version()
 
 
 def _author_sum(model, author_field: str, value_field: str):
@@ -118,6 +111,7 @@ class PostAdmin(ModelAdmin):
     search_fields = ("title", "caption", "author__username")
     readonly_fields = (
         "public_id",
+        "image_upload",
         "likes_count",
         "apex_shards_count",
         "comments_count",
@@ -306,9 +300,10 @@ class PostCommentAdmin(ModelAdmin):
 
 @admin.register(SoulShard)
 class SoulShardAdmin(ModelAdmin):
-    list_display = ("id", "post", "user", "created_at")
+    list_display = ("id", "post", "user", "counts_for_apex", "created_at")
+    list_filter = ("counts_for_apex",)
     search_fields = ("post__title", "user__username")
-    readonly_fields = ("created_at",)
+    readonly_fields = ("counts_for_apex", "created_at")
 
 
 @admin.register(CommentSoulShard)

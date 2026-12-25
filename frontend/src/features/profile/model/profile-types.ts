@@ -22,6 +22,7 @@ export interface UserProfile {
   following: string;
   shardsEarned: string;
   apexChampion?: ApexChampion | null;
+  isVerifiedArtist?: boolean;
   bio: string;
   clanName: string;
   level: string; // e.g. "Hunter Level 12"

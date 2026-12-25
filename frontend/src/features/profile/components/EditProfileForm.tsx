@@ -3,8 +3,8 @@
 import { useEffect, useId } from "react";
 import { Controller, useForm, useWatch } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
-import { Loader2, Sparkles } from "lucide-react";
-import { DialogClose, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Loader2 } from "lucide-react";
+import { DialogClose, DialogFooter } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
@@ -84,13 +84,6 @@ export function EditProfileForm({
 
   return (
     <form onSubmit={submit} noValidate className="flex flex-col">
-      <DialogHeader className="px-6 py-4 border-b border-border/50 bg-secondary/30">
-        <DialogTitle className="font-heading font-black text-base sm:text-lg text-foreground flex items-center gap-2">
-          <Sparkles aria-hidden="true" className="w-4 h-4 text-accent" />
-          Edit Hunter Profile
-        </DialogTitle>
-      </DialogHeader>
-
       <div className="p-6 flex flex-col gap-5 max-h-[70vh] overflow-y-auto">
         {errors.root?.server && (
           <p role="alert" className="p-3 rounded-lg bg-destructive/15 border border-destructive/40 text-foreground text-xs font-medium">

@@ -23,6 +23,7 @@ export function toProfileView(profile: Profile): UserProfile {
     following: countFormat.format(profile.following_count),
     shardsEarned: countFormat.format(profile.shards_earned),
     apexChampion: mapApiApexChampion(profile.apex_champion),
+    isVerifiedArtist: profile.is_verified_artist,
     bio: profile.bio,
     clanName: "",
     level: "",

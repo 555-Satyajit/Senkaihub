@@ -1,5 +1,6 @@
-"""Apex eligibility predicates (apex_status and provenance). The writes live in services.py."""
+"""Apex eligibility predicates (apex_status, provenance, shards). Writes live in services.py."""
 
+from django.conf import settings
 from django.db.models import Q
 
 from .models import Post
@@ -25,3 +26,8 @@ def provenance_apex_q(prefix: str = "") -> Q:
             f"{prefix}category__is_ai_category": True,
         }
     )
+
+
+def shard_counts_for_apex(*, user_id: int, trust_level: int, author_id: int) -> bool:
+    """Whether a new Soul Shard counts for The Apex: never your own, and only from trusted users."""
+    return user_id != author_id and trust_level >= settings.APEX_MIN_SHARDER_TRUST_LEVEL

@@ -1,4 +1,3 @@
-import base64
 import logging
 import uuid
 from datetime import timedelta
@@ -11,6 +10,7 @@ from django.utils import timezone
 
 from apps.media import images, selectors, storage
 from apps.media.models import MediaUpload
+from apps.media.scanners import UploadRejected, scan_post_upload
 from common.errors import RuleViolation
 
 logger = logging.getLogger(__name__)
@@ -21,7 +21,9 @@ UPLOADS_PER_HOUR = 20
 # An upload that sits in a state longer than this is treated as lost (e.g. no worker running).
 PENDING_TIMEOUT = timedelta(minutes=10)
 PROCESSING_TIMEOUT = timedelta(minutes=2)
-BANNER_CACHE_CONTROL = "public, max-age=31536000, immutable"
+# How long a processed post image waits for its post before it is deleted.
+UNUSED_POST_UPLOAD_TTL = timedelta(hours=24)
+IMMUTABLE_CACHE_CONTROL = "public, max-age=31536000, immutable"
 
 ERROR_MESSAGES = {
     "invalid_image": "That file isn't a JPEG, PNG, or WebP image we can read.",
@@ -30,6 +32,7 @@ ERROR_MESSAGES = {
     "file_too_large": "That file is too large.",
     "upload_missing": "The upload didn't reach our storage. Try again.",
     "timed_out": "Processing took too long. Try again.",
+    "scan_unavailable": "We couldn't check this image. Try again.",
     "processing_error": "We couldn't process that image. Try again.",
 }
 
@@ -47,30 +50,34 @@ def _lock_owner(owner):
     return get_user_model().objects.select_for_update().get(pk=owner.pk)
 
 
-def start_banner_upload(owner, *, content_type: str, size: int) -> tuple[MediaUpload, str]:
+def _start_upload(
+    owner, *, kind: str, content_type: str, size: int, max_bytes: int, per_hour: int
+) -> tuple[MediaUpload, str]:
     """Record a pending upload and return it with a presigned URL the browser PUTs the file to."""
+    noun = "banners" if kind == MediaUpload.Kind.BANNER else "images"
     if content_type not in ALLOWED_CONTENT_TYPES:
         raise RuleViolation("unsupported_type", "Upload a JPEG, PNG, or WebP image.")
-    max_mb = settings.MEDIA_BANNER_MAX_BYTES // (1024 * 1024)
-    if not 0 < size <= settings.MEDIA_BANNER_MAX_BYTES:
-        raise RuleViolation("file_too_large", f"Banners can be up to {max_mb} MB.")
+    if not 0 < size <= max_bytes:
+        max_mb = max_bytes // (1024 * 1024)
+        raise RuleViolation("file_too_large", f"{noun.capitalize()} can be up to {max_mb} MB.")
 
     with transaction.atomic():
         _lock_owner(owner)
         hour_ago = timezone.now() - timedelta(hours=1)
-        if selectors.uploads_started_since(owner, hour_ago) >= UPLOADS_PER_HOUR:
+        if selectors.uploads_started_since(owner, hour_ago, kind) >= per_hour:
             raise RuleViolation(
-                "too_many_uploads", "You've uploaded a lot of banners. Try again later.", status=429
+                "too_many_uploads", f"You've uploaded a lot of {noun}. Try again later.", status=429
             )
-        discard_unused_banners(owner)
+        if kind == MediaUpload.Kind.BANNER:
+            discard_unused_banners(owner)
         upload_id = uuid.uuid4()
         upload = MediaUpload.objects.create(
             id=upload_id,
             owner=owner,
-            kind=MediaUpload.Kind.BANNER,
+            kind=kind,
             content_type=content_type,
             bytes=size,
-            source_key=f"uploads/banners/{owner.id}/{upload_id.hex}",
+            source_key=f"uploads/{kind}s/{owner.id}/{upload_id.hex}",
         )
     url = storage.presigned_put_url(
         upload.source_key, content_type=content_type, content_length=size, expires_in=UPLOAD_URL_TTL
@@ -78,31 +85,53 @@ def start_banner_upload(owner, *, content_type: str, size: int) -> tuple[MediaUp
     return upload, url
 
 
-def _owned(owner, upload_id) -> MediaUpload:
-    upload = selectors.upload_for_owner(owner, upload_id)
+def start_banner_upload(owner, *, content_type: str, size: int) -> tuple[MediaUpload, str]:
+    return _start_upload(
+        owner,
+        kind=MediaUpload.Kind.BANNER,
+        content_type=content_type,
+        size=size,
+        max_bytes=settings.MEDIA_BANNER_MAX_BYTES,
+        per_hour=UPLOADS_PER_HOUR,
+    )
+
+
+def start_post_upload(owner, *, content_type: str, size: int) -> tuple[MediaUpload, str]:
+    return _start_upload(
+        owner,
+        kind=MediaUpload.Kind.POST,
+        content_type=content_type,
+        size=size,
+        max_bytes=settings.MEDIA_POST_MAX_BYTES,
+        per_hour=settings.POST_UPLOADS_PER_HOUR,
+    )
+
+
+def _owned(owner, upload_id, kind: str) -> MediaUpload:
+    upload = selectors.upload_for_owner(owner, upload_id, kind)
     if upload is None:
         raise RuleViolation("not_found", "Upload not found.", status=404)
     return upload
 
 
-def confirm_upload(owner, upload_id) -> MediaUpload:
+def confirm_upload(owner, upload_id, kind: str) -> MediaUpload:
     """The browser finished its PUT: queue processing. Confirming twice is harmless."""
-    upload = _owned(owner, upload_id)
+    upload = _owned(owner, upload_id, kind)
     # Only the request that moves the upload out of PENDING queues the task.
     claimed = MediaUpload.objects.filter(pk=upload.id, status=MediaUpload.Status.PENDING).update(
         status=MediaUpload.Status.PROCESSING, updated_at=timezone.now()
     )
     if claimed:
-        transaction.on_commit(lambda: _queue_processing(upload.id))
+        transaction.on_commit(lambda: _queue_processing(upload.id, upload.kind))
     upload.refresh_from_db()
     return upload
 
 
-def _queue_processing(upload_id) -> None:
-    from apps.media.tasks import process_banner_upload_task
+def _queue_processing(upload_id, kind: str) -> None:
+    from apps.media.tasks import PROCESS_TASKS
 
     try:
-        process_banner_upload_task.delay(str(upload_id))
+        PROCESS_TASKS[kind].delay(str(upload_id))
     except Exception:
         # The broker is unreachable. Put the upload back so confirming again queues it.
         logger.exception("Could not queue processing for upload %s", upload_id)
@@ -111,9 +140,9 @@ def _queue_processing(upload_id) -> None:
         )
 
 
-def upload_status(owner, upload_id) -> MediaUpload:
+def upload_status(owner, upload_id, kind: str) -> MediaUpload:
     """The upload's current state; marks it failed if it has been stuck too long."""
-    upload = _owned(owner, upload_id)
+    upload = _owned(owner, upload_id, kind)
     deadline = None
     if upload.status == MediaUpload.Status.PENDING:
         # Counted from the start: confirming again after a failed dispatch doesn't extend it.
@@ -123,6 +152,49 @@ def upload_status(owner, upload_id) -> MediaUpload:
     if deadline and deadline < timezone.now():
         fail_upload(upload.id, "timed_out")
         upload.refresh_from_db()
+    return upload
+
+
+def failure_message(upload: MediaUpload) -> str | None:
+    """What to tell the uploader about a failed upload; None unless it failed."""
+    if upload.status != MediaUpload.Status.FAILED:
+        return None
+    return upload.error_message or error_message(upload.error_code)
+
+
+def post_image_urls(upload: MediaUpload) -> dict[str, str | None]:
+    """The three values a post needs, all None until the upload is ready."""
+    ready = upload.status == MediaUpload.Status.READY
+    return {
+        "image_url": storage.public_url(upload.result_key) if ready else None,
+        "thumbnail_url": storage.public_url(upload.thumb_key) if ready else None,
+        "blur_data_url": upload.blur_data_url if ready else None,
+    }
+
+
+def claim_post_upload(owner, upload_id) -> MediaUpload:
+    """Take the owner's ready post upload for a new post. Each upload can be used once.
+
+    Call it in the transaction that creates the post: the row stays locked until that commits,
+    so a second post (or the purge) can't take the same upload, and a rollback frees it.
+    """
+    upload = (
+        MediaUpload.objects.select_for_update()
+        .filter(
+            pk=upload_id,
+            owner=owner,
+            kind=MediaUpload.Kind.POST,
+            status=MediaUpload.Status.READY,
+            claimed_at__isnull=True,
+        )
+        .first()
+    )
+    if upload is None:
+        raise RuleViolation(
+            "invalid_image_upload", "That image can't be used. Upload it again and retry."
+        )
+    upload.claimed_at = timezone.now()
+    upload.save(update_fields=["claimed_at", "updated_at"])
     return upload
 
 
@@ -144,17 +216,29 @@ def _delete_quietly(key: str) -> bool:
     return True
 
 
-def fail_upload(upload_id, code: str) -> None:
+def fail_upload(upload_id, code: str, message: str = "") -> None:
     upload = MediaUpload.objects.filter(pk=upload_id).first()
     if upload is None or upload.status not in (
         MediaUpload.Status.PENDING,
         MediaUpload.Status.PROCESSING,
     ):
         return
-    MediaUpload.objects.filter(pk=upload_id, status=upload.status).update(
-        status=MediaUpload.Status.FAILED, error_code=code, updated_at=timezone.now()
+    failed = MediaUpload.objects.filter(pk=upload_id, status=upload.status).update(
+        status=MediaUpload.Status.FAILED,
+        error_code=code[:50],
+        error_message=message[:300],
+        updated_at=timezone.now(),
     )
+    if not failed:
+        return  # it moved on meanwhile, so its files may be in use
     _delete_quietly(upload.source_key)
+    # Read again: a worker may have recorded result files since the first read.
+    upload.refresh_from_db()
+    _delete_results(upload.pk, upload.result_key, upload.thumb_key)
+
+
+def _upload_webp(key: str, data: bytes) -> None:
+    storage.upload(key, data, content_type="image/webp", cache_control=IMMUTABLE_CACHE_CONTROL)
 
 
 def process_banner_upload(upload_id) -> None:
@@ -177,7 +261,7 @@ def process_banner_upload(upload_id) -> None:
         return fail_upload(upload.id, exc.code)
 
     result_key = f"banners/{upload.owner_id}/{upload.id.hex}.webp"
-    storage.upload(result_key, webp, content_type="image/webp", cache_control=BANNER_CACHE_CONTROL)
+    _upload_webp(result_key, webp)
     updated = MediaUpload.objects.filter(pk=upload.id, status=MediaUpload.Status.PROCESSING).update(
         status=MediaUpload.Status.READY,
         result_key=result_key,
@@ -191,6 +275,56 @@ def process_banner_upload(upload_id) -> None:
     # key is the same for every delivery, so keep the file if a row still points at it.
     if not updated and not MediaUpload.objects.filter(result_key=result_key).exists():
         _delete_quietly(result_key)
+
+
+def process_post_upload(upload_id) -> None:
+    """Scan the original, then convert it to the post's WebPs. Safe to run more than once.
+
+    Storage errors and ScannerUnavailable propagate so the Celery task can retry them.
+    """
+    upload = MediaUpload.objects.filter(pk=upload_id).first()
+    if upload is None or upload.status != MediaUpload.Status.PROCESSING:
+        return
+
+    try:
+        data = storage.download(upload.source_key, max_bytes=settings.MEDIA_POST_MAX_BYTES)
+        image = images.open_image(data)
+        scan_post_upload(upload, data, image)
+        result = images.encode_post(image)
+    except storage.ObjectMissing:
+        return fail_upload(upload.id, "upload_missing")
+    except storage.ObjectTooLarge:
+        return fail_upload(upload.id, "file_too_large")
+    except images.InvalidImage as exc:
+        return fail_upload(upload.id, exc.code)
+    except UploadRejected as exc:
+        return fail_upload(upload.id, exc.code, exc.message)
+
+    result_key = f"posts/{upload.owner_id}/{upload.id.hex}.webp"
+    thumb_key = f"posts/{upload.owner_id}/{upload.id.hex}_thumb.webp"
+    row = MediaUpload.objects.filter(pk=upload.id)
+    processing = row.filter(status=MediaUpload.Status.PROCESSING)
+    # Recorded before anything is written, so whatever fails from here on can be cleaned up.
+    if not processing.update(result_key=result_key, thumb_key=thumb_key):
+        return
+    # Every delivery of this task writes the same two files, so an R2 error here deletes nothing:
+    # another delivery may be about to publish them. A retry overwrites them, and once retries run
+    # out fail_upload deletes them, when the upload can no longer become ready.
+    _upload_webp(result_key, result.full)
+    _upload_webp(thumb_key, result.thumb)
+    updated = processing.update(
+        status=MediaUpload.Status.READY,
+        blur_data_url=result.blur_data_url,
+        width=result.width,
+        height=result.height,
+        bytes=len(result.full),
+        updated_at=timezone.now(),
+    )
+    _delete_quietly(upload.source_key)
+    if not updated and not row.filter(status=MediaUpload.Status.READY).exists():
+        # It failed meanwhile, and that cleanup may have run before these files were written.
+        row.update(result_key=result_key, thumb_key=thumb_key)
+        _delete_results(upload.id, result_key, thumb_key)
 
 
 def _discard(uploads: list[MediaUpload]) -> None:
@@ -208,25 +342,43 @@ def _discard(uploads: list[MediaUpload]) -> None:
     def delete_files():
         for upload in uploads:
             _delete_quietly(upload.source_key)
-            _delete_result(upload.pk, upload.result_key)
+            _delete_results(upload.pk, upload.result_key, upload.thumb_key)
 
     transaction.on_commit(delete_files)
 
 
-def _delete_result(upload_id, result_key: str) -> None:
+# Uploads that will never be used again, so their result files can go.
+DEAD_STATUSES = (MediaUpload.Status.DISCARDED, MediaUpload.Status.FAILED)
+
+
+def _delete_results(upload_id, result_key: str, thumb_key: str) -> None:
+    """Delete a dead upload's files. A key stays on the row until its file is really gone."""
+    row = MediaUpload.objects.filter(pk=upload_id, status__in=DEAD_STATUSES)
     if result_key and _delete_quietly(result_key):
-        MediaUpload.objects.filter(pk=upload_id, status=MediaUpload.Status.DISCARDED).update(
-            result_key=""
-        )
+        row.update(result_key="")
+    if thumb_key and _delete_quietly(thumb_key):
+        row.update(thumb_key="")
 
 
 def purge_discarded_banners() -> None:
-    """Retry deleting files of discarded uploads whose first delete failed."""
-    leftovers = MediaUpload.objects.filter(status=MediaUpload.Status.DISCARDED).exclude(
-        result_key=""
+    """Retry deleting files of discarded or failed uploads (any kind) that are still there."""
+    leftovers = MediaUpload.objects.filter(status__in=DEAD_STATUSES).exclude(
+        result_key="", thumb_key=""
     )
-    for upload_id, result_key in leftovers.values_list("pk", "result_key"):
-        _delete_result(upload_id, result_key)
+    for upload_id, result_key, thumb_key in leftovers.values_list("pk", "result_key", "thumb_key"):
+        _delete_results(upload_id, result_key, thumb_key)
+
+
+def discard_unused_post_uploads() -> None:
+    """Discard processed post images that no post took within UNUSED_POST_UPLOAD_TTL."""
+    with transaction.atomic():
+        unused = MediaUpload.objects.select_for_update().filter(
+            kind=MediaUpload.Kind.POST,
+            status=MediaUpload.Status.READY,
+            claimed_at__isnull=True,
+            created_at__lt=timezone.now() - UNUSED_POST_UPLOAD_TTL,
+        )
+        _discard(list(unused))
 
 
 def discard_unused_banners(owner) -> None:
@@ -275,17 +427,17 @@ def store_post_image(owner, data: bytes) -> dict:
         raise RuleViolation("file_too_large", "Images must be non-empty and under 10 MB.")
     _check_post_image_quota(owner)
     try:
-        full, thumb, blur = images.to_post_webps(data)
+        result = images.to_post_webp(data)
     except images.InvalidImage as exc:
         raise RuleViolation(exc.code, error_message(exc.code)) from None
 
     file_id = uuid.uuid4().hex
     full_key = f"posts/{owner.id}/{file_id}.webp"
     thumb_key = f"posts/{owner.id}/{file_id}_thumb.webp"
-    storage.upload(full_key, full, content_type="image/webp", cache_control=BANNER_CACHE_CONTROL)
-    storage.upload(thumb_key, thumb, content_type="image/webp", cache_control=BANNER_CACHE_CONTROL)
+    _upload_webp(full_key, result.full)
+    _upload_webp(thumb_key, result.thumb)
     return {
         "url": storage.public_url(full_key),
         "thumbnail_url": storage.public_url(thumb_key),
-        "blur_data_url": f"data:image/webp;base64,{base64.b64encode(blur).decode('ascii')}",
+        "blur_data_url": result.blur_data_url,
     }

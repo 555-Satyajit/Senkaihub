@@ -46,3 +46,51 @@ class Follow(models.Model):
 
     def __str__(self) -> str:
         return f"{self.follower_id} -> {self.following_id}"
+
+
+class ArtistLink(models.Model):
+    """An art profile elsewhere that a user claims, checked by an admin through a code in its bio.
+
+    `handle` and `profile_url` come from apps.users.artist_links, never straight from the user.
+    """
+
+    class Platform(models.TextChoices):
+        PIXIV = "pixiv", "Pixiv"
+        X = "x", "X"
+        BLUESKY = "bluesky", "Bluesky"
+        OTHER = "other", "Other"
+
+    class Status(models.TextChoices):
+        PENDING = "pending", "Pending"
+        VERIFIED = "verified", "Verified"
+        REJECTED = "rejected", "Rejected"
+
+    user = models.ForeignKey(User, on_delete=models.CASCADE, related_name="artist_links")
+    platform = models.CharField(max_length=10, choices=Platform)
+    profile_url = models.CharField(max_length=300)
+    handle = models.CharField(max_length=255)
+    verification_code = models.CharField(max_length=20)
+    status = models.CharField(
+        max_length=10, choices=Status, default=Status.PENDING, db_default=Status.PENDING
+    )
+    verified_by = models.ForeignKey(
+        User, on_delete=models.SET_NULL, null=True, blank=True, related_name="+"
+    )
+    verified_at = models.DateTimeField(null=True, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        constraints = [
+            # Handles are stored normalized, so this also catches different spellings of one.
+            models.UniqueConstraint(
+                fields=["platform", "handle"],
+                condition=models.Q(status="verified"),
+                name="users_artistlink_verified_handle_unique",
+            ),
+        ]
+        indexes = [
+            models.Index(fields=["status", "created_at"], name="users_artistlink_queue_idx"),
+        ]
+
+    def __str__(self) -> str:
+        return f"{self.platform}:{self.handle} ({self.status})"

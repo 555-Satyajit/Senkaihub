@@ -92,3 +92,45 @@ class IntegritySignal(models.Model):
 
     def __str__(self) -> str:
         return f"{self.kind} ({self.severity}, {self.status}) #{self.pk}"
+
+
+class Report(models.Model):
+    """One user's report of a post for one reason. Admins decide on its signal, not on this row."""
+
+    class Reason(models.TextChoices):
+        STOLEN_ART = "stolen_art"
+        UNDISCLOSED_AI = "undisclosed_ai"
+        NSFW = "nsfw"
+        POLITICS_RELIGION = "politics_religion"
+        HARASSMENT = "harassment"
+        SPAM = "spam"
+        OTHER = "other"
+
+    reporter = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="reports_made"
+    )
+    post = models.ForeignKey("posts.Post", on_delete=models.CASCADE, related_name="reports")
+    reason = models.CharField(max_length=20, choices=Reason.choices)
+    source_url = models.URLField(max_length=500, blank=True)
+    note = models.CharField(max_length=500, blank=True)
+    # The evidence this report is part of. It is open until an admin decides on that signal.
+    signal = models.ForeignKey(
+        IntegritySignal,
+        null=True,
+        blank=True,
+        on_delete=models.SET_NULL,
+        related_name="reports",
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-created_at"]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["reporter", "post", "reason"], name="uq_report_reporter_post_reason"
+            ),
+        ]
+        indexes = [models.Index(fields=["reporter", "created_at"], name="idx_report_quota")]
+
+    def __str__(self) -> str:
+        return f"{self.reason} report #{self.pk} on post {self.post_id}"

@@ -32,7 +32,10 @@ User = get_user_model()
 def users(db):
     return [
         User.objects.create_user(
-            username=f"shard_u{i}", email=f"shard_u{i}@example.com", password="pw"
+            username=f"shard_u{i}",
+            email=f"shard_u{i}@example.com",
+            password="pw",
+            trust_level=1,
         )
         for i in range(5)
     ]
