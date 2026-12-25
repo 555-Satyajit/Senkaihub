@@ -189,7 +189,18 @@ def compute_hall_of_fame_task(period_type: PeriodType) -> int:
     """Snapshot the latest closed Hall of Fame period for the given period_type."""
     period_key, written = compute_latest_closed_hall_of_fame(period_type)
     logger.info("Hall of Fame %s %s: wrote %d entries", period_type, period_key, written)
+    _queue_finalist_checks()
     return written
+
+
+def _queue_finalist_checks() -> None:
+    """Start the integrity checks early in the review window. The hourly run is the fallback."""
+    from apps.moderation.tasks import check_hof_finalists_task
+
+    try:
+        check_hof_finalists_task.delay()
+    except Exception:
+        logger.exception("Could not queue the Hall of Fame finalist checks")
 
 
 @shared_task(ignore_result=True)

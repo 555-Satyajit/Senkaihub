@@ -21,8 +21,22 @@ from common.errors import RuleViolation
 
 from .models import IntegritySignal, Report, Strike
 from .report_services import reports_settled
+from .saucenao import REVERSE_IMAGE_HOLD_REASON
 from .services import lock_reporters, resolve_signal, update_resolution_note
+from .shard_anomalies import ANOMALY_HOLD_REASON
 from .strike_services import issue_strike
+
+# Holds that end when an admin dismisses the last open signal. Reports have their own rule.
+DETECTOR_HOLD_REASONS = frozenset(
+    {AI_CONFLICT_HOLD_REASON, ANOMALY_HOLD_REASON, REVERSE_IMAGE_HOLD_REASON}
+)
+# Detector signals that hold a post by themselves. A post reports already held keeps "reports" as
+# its reason, so these have to be looked up before dismissed reports release it.
+_HOLDS_ALONE = (
+    models.Q(kind=IntegritySignal.Kind.REVERSE_IMAGE_MATCH, severity=IntegritySignal.Severity.HIGH)
+    | models.Q(kind=IntegritySignal.Kind.SHARD_ANOMALY, details__holds=True)
+    | models.Q(kind=IntegritySignal.Kind.PROVENANCE_CONFLICT)
+)
 
 
 class QueueAction(models.TextChoices):
@@ -143,16 +157,19 @@ def decide_post(
     return post, len(signals)
 
 
-def _ai_conflict_settled(post: Post) -> bool:
-    """Whether AI tags hold this post but no signal is open or was confirmed since the hold."""
-    if post.apex_status != Post.ApexStatus.HELD or post.apex_status_reason != (
-        AI_CONFLICT_HOLD_REASON
-    ):
+def _automatic_hold_settled(post: Post) -> bool:
+    """Whether reports or a detector hold this post, but nothing that justifies it still stands.
+
+    Evidence stands while its signal is open, or if it was confirmed since the hold.
+    """
+    by_detector = post.apex_status_reason in DETECTOR_HOLD_REASONS
+    if post.apex_status != Post.ApexStatus.HELD or not (by_detector or reports_settled(post)):
         return False
     still_stands = models.Q(status=IntegritySignal.Status.OPEN) | models.Q(
         status=IntegritySignal.Status.CONFIRMED, resolved_at__gte=post.apex_status_changed_at
     )
-    return not IntegritySignal.objects.filter(still_stands, post=post).exists()
+    standing = IntegritySignal.objects.filter(still_stands, post=post)
+    return not (standing if by_detector else standing.filter(_HOLDS_ALONE)).exists()
 
 
 def decide_signal(signal: IntegritySignal, *, by, confirmed: bool, note: str = "") -> None:
@@ -167,6 +184,5 @@ def decide_signal(signal: IntegritySignal, *, by, confirmed: bool, note: str = "
         resolve_signal(signal, by=by, confirmed=confirmed, note=note)
         if post is None or confirmed:
             return
-        reports_done = signal.kind == IntegritySignal.Kind.REPORT and reports_settled(post)
-        if reports_done or _ai_conflict_settled(post):
+        if _automatic_hold_settled(post):
             release_post(post)

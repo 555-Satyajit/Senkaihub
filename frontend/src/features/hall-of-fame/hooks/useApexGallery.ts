@@ -6,7 +6,7 @@ import { dedupePosts } from "@/features/feed";
 import { fetchApexGallery } from "../api/apex-api";
 import type { ApexLane } from "../model/apex-types";
 import { apexKeys } from "./apex-keys";
-import { useRecordGalleryShard } from "./useRecordGalleryShard";
+import { useRecordApexShard } from "./useRecordApexShard";
 
 interface UseApexGalleryOptions {
   category?: string;
@@ -64,7 +64,7 @@ export function useApexGallery({
     return () => observer.disconnect();
   }, [sentinel, canLoadMore, fetchNextPage]);
 
-  const recordShard = useRecordGalleryShard();
+  const recordShard = useRecordApexShard();
 
   return {
     items,

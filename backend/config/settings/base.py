@@ -220,6 +220,11 @@ CELERY_BEAT_SCHEDULE = {
         "task": "apps.posts.tasks.publish_provisional_hof_task",
         "schedule": crontab(minute=35),
     },
+    # Integrity checks of finalists that replaced a revoked entry since the last run.
+    "apex-hof-finalist-checks": {
+        "task": "apps.moderation.tasks.check_hof_finalists_task",
+        "schedule": crontab(minute=50),
+    },
     # The Apex: Art Gallery sorted-set rebuilds (Valkey cache).
     "apex-gallery-trending": {
         "task": "apps.posts.tasks.refresh_apex_gallery_scores_task",
@@ -293,6 +298,23 @@ REPORTS_PER_DAY = 20
 # Copies of an image (apps.media.duplicates): how many of the 64 hash bits may differ.
 INTEGRITY_PHASH_MAX_DISTANCE = env.int("INTEGRITY_PHASH_MAX_DISTANCE", default=8)
 
+# Shard anomalies on Hall of Fame finalists (apps.moderation.shard_anomalies).
+ANOMALY_SPIKE_MIN_SHARDS = env.int("ANOMALY_SPIKE_MIN_SHARDS", default=10)
+ANOMALY_SPIKE_SHARE = env.float("ANOMALY_SPIKE_SHARE", default=0.5)
+ANOMALY_IP_CLUSTER_MIN = env.int("ANOMALY_IP_CLUSTER_MIN", default=3)
+ANOMALY_YOUNG_SHARE = env.float("ANOMALY_YOUNG_SHARE", default=0.5)
+ANOMALY_YOUNG_ACCOUNT_DAYS = env.int("ANOMALY_YOUNG_ACCOUNT_DAYS", default=30)
+ANOMALY_RING_MIN = env.int("ANOMALY_RING_MIN", default=3)
+ANOMALY_RING_SHARE = env.float("ANOMALY_RING_SHARE", default=0.5)
+ANOMALY_RING_MIN_GIVEN = env.int("ANOMALY_RING_MIN_GIVEN", default=3)
+ANOMALY_RING_DAYS = env.int("ANOMALY_RING_DAYS", default=30)
+
+# SauceNAO lookup of Hall of Fame finalists (apps.moderation.saucenao). An empty key turns it off.
+SAUCENAO_API_KEY = env("SAUCENAO_API_KEY", default="")
+SAUCENAO_MIN_SIMILARITY = env.float("SAUCENAO_MIN_SIMILARITY", default=85)
+SAUCENAO_DAILY_LIMIT = env.int("SAUCENAO_DAILY_LIMIT", default=90)
+SAUCENAO_MIN_INTERVAL_SECONDS = env.int("SAUCENAO_MIN_INTERVAL_SECONDS", default=8)
+
 # Strikes (apps.moderation.strike_services). Theft and undisclosed AI also ban from The Apex.
 STRIKE_DURATION_DAYS = env.int("STRIKE_DURATION_DAYS", default=90)
 STRIKE_REVIEW_THRESHOLD = env.int("STRIKE_REVIEW_THRESHOLD", default=3)
@@ -303,6 +325,8 @@ LOGGING = {
     "disable_existing_loggers": False,
     "handlers": {"console": {"class": "logging.StreamHandler"}},
     "root": {"handlers": ["console"], "level": env("DJANGO_LOG_LEVEL", default="INFO")},
+    # They log full request URLs, and SauceNAO takes its API key in the query string.
+    "loggers": {"httpx": {"level": "WARNING"}, "httpcore": {"level": "WARNING"}},
 }
 
 UNFOLD = {

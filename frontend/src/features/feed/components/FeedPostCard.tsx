@@ -41,7 +41,7 @@ import { pollOptionViews } from "../model/poll";
 import { usePostView } from "../hooks/usePostView";
 import { usePostActions } from "../hooks/usePostActions";
 import { useCurrentUser } from "@/features/auth";
-import { useRecordGalleryShard } from "@/features/hall-of-fame";
+import { useRecordApexShard } from "@/features/hall-of-fame";
 import { ReportPostDialogContainer, canReportPost } from "@/features/report";
 import { VerifyOcDialogContainer, canVerifyPost } from "@/features/verified-oc";
 import { PostBadges } from "./PostBadges";
@@ -77,7 +77,7 @@ export function FeedPostCard({
 }: FeedPostCardProps) {
   const viewRef = usePostView(readOnly ? null : post.id);
   const { user } = useCurrentUser();
-  const recordGalleryShard = useRecordGalleryShard();
+  const recordApexShard = useRecordApexShard();
   const {
     sharded,
     shardsCount,
@@ -98,7 +98,7 @@ export function FeedPostCard({
   } = usePostActions(post, {
     onUpdated: onPostUpdated,
     onRemoved: onPostRemoved,
-    onSharded: recordGalleryShard,
+    onSharded: recordApexShard,
   });
   const isOwner = !readOnly && Boolean(user?.username && user.username === post.author.username);
   const canReport = !readOnly && canReportPost(user?.username, post.author.username);

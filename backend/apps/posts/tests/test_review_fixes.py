@@ -55,6 +55,7 @@ def test_celery_beat_schedules_banner_purge_and_every_flush_task_once():
             "apps.posts.tasks.compute_hall_of_fame_task",
             "apps.posts.tasks.compute_hall_of_fame_task",
             "apps.posts.tasks.publish_provisional_hof_task",
+            "apps.moderation.tasks.check_hof_finalists_task",
             "apps.posts.tasks.refresh_apex_gallery_scores_task",
             "apps.posts.tasks.refresh_apex_gallery_scores_task",
             "apps.posts.tasks.pick_apex_spotlight_task",

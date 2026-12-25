@@ -23,6 +23,12 @@
   --color-destructive: var(--destructive);
   --color-accent-foreground: var(--accent-foreground);
   --color-accent: var(--accent);
+  --color-apex-gold: var(--apex-gold);
+  --color-apex-gold-foreground: var(--apex-gold-foreground);
+  --color-apex-silver: var(--apex-silver);
+  --color-apex-silver-foreground: var(--apex-silver-foreground);
+  --color-apex-bronze: var(--apex-bronze);
+  --color-apex-bronze-foreground: var(--apex-bronze-foreground);
   --color-muted-foreground: var(--muted-foreground);
   --color-muted: var(--muted);
   --color-secondary-foreground: var(--secondary-foreground);
@@ -65,6 +71,14 @@
   --accent: #f59e0b;
   --accent-foreground: #18191e;
 
+  /* Hall of Fame medals */
+  --apex-gold: var(--accent);
+  --apex-gold-foreground: var(--accent-foreground);
+  --apex-silver: #c9ced9; /* TODO(design): confirm */
+  --apex-silver-foreground: #18191e;
+  --apex-bronze: #cd8a55; /* TODO(design): confirm */
+  --apex-bronze-foreground: #18191e;
+
   /* Global Flame Gradient Tokens (derived from Primary #ff2a36 & dark tones) */
   --gradient-primary: linear-gradient(135deg, #ff2a36 0%, #d81b26 50%, #991019 100%);
   --gradient-primary-glow: linear-gradient(135deg, rgba(255, 42, 54, 0.25) 0%, rgba(216, 27, 38, 0.05) 100%);
@@ -101,6 +115,14 @@
   --primary-foreground: #ffffff;
   --accent: #f59e0b;
   --accent-foreground: #18191e;
+
+  /* Hall of Fame medals */
+  --apex-gold: var(--accent);
+  --apex-gold-foreground: var(--accent-foreground);
+  --apex-silver: #c9ced9; /* TODO(design): confirm */
+  --apex-silver-foreground: #18191e;
+  --apex-bronze: #cd8a55; /* TODO(design): confirm */
+  --apex-bronze-foreground: #18191e;
 
   /* Global Flame Gradient Tokens in Dark Mode */
   --gradient-primary: linear-gradient(135deg, #ff2a36 0%, #d81b26 50%, #991019 100%);
