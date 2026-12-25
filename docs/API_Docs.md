@@ -290,11 +290,11 @@ cd frontend; pnpm test -- --run
 - `hooks/`: `useApexGallery` (infinite scroll through `sentinelRef`, duplicates dropped), `useHallOfFame`, `useHofPeriods` and `useGalleryCategories`. They use React Query with one key per category/lane or period/scope, so a late response for an earlier selection is never shown.
 
 ### Hall of Fame
-- **Overview:** At each UTC period boundary (`weekly`, `monthly`, `yearly`), SenkaiHub snapshots the top 10 qualifying posts into permanent `HallOfFameEntry` rows — one set overall (`scope="all"`) and one set per active, gallery-eligible `PostCategory` (`scope=<slug>`). Two public endpoints read them.
+- **Overview:** At each UTC period boundary (`weekly`, `monthly`, `yearly`), SenkaiHub snapshots the top 10 qualifying posts into `HallOfFameEntry` rows — one set overall (`scope="all"`) and one set per active, gallery-eligible `PostCategory` (`scope=<slug>`). They stay **provisional** for `APEX_HOF_REVIEW_HOURS` (default `24`) so admins can review them, then publish on their own. Two public endpoints read the published ones.
 - **Endpoints** (public, read-only, no auth or CSRF; `apps/posts/api.py` → `apps/posts/apex_selectors.py`):
   - **`GET /api/posts/apex/hall-of-fame`** (`get_hall_of_fame`): one closed period's winners.
     - `period_type` (`weekly` (default) | `monthly` | `yearly`), `period_key` (default: the latest closed period), `scope` (`all` (default) or any existing `PostCategory.slug`, including inactive ones, so old scopes stay readable).
-    - `200 OK` (`HallOfFameOut`), `entries` sorted by `rank`; an empty list is not an error:
+    - `200 OK` (`HallOfFameOut`), published `entries` sorted by `rank`. An empty list is not an error: for the first 24 hours after a period closes, the default request returns no entries (or only manually curated ones), because the new winners are still in review. A missing rank means that entry is held, or was revoked after publishing:
       ```json
       {
         "period_type": "weekly", "period_key": "2026-W50", "scope": "all",
@@ -308,7 +308,7 @@ cd frontend; pnpm test -- --run
       }
       ```
     - Errors: `422` `validation_error` (unknown `period_type`), `422` `invalid_period_key` "Invalid period key." (bad format or wrong type), `404` `period_not_closed` "Period not closed yet.", `404` `unknown_scope` "Unknown scope."
-  - **`GET /api/posts/apex/hall-of-fame/periods`** (`list_hof_periods`): periods that have winners, newest first, for the archive picker.
+  - **`GET /api/posts/apex/hall-of-fame/periods`** (`list_hof_periods`): periods that have published winners, newest first, for the archive picker. A period in review isn't listed.
     - `period_type`, `scope` (as above), `cursor` (the previous page's last `period_key`), `limit` (default `20`, clamped to `1..52`).
     - `200 OK`: `{ "items": [{ "period_key": "2026-W50", "entry_count": 10 }], "next_cursor": "2026-W31" | null }`. Errors: `422` `validation_error`, `404` `unknown_scope`, `400` `invalid_cursor`.
   - **Deletion and privacy** (checked on every request, never cached, so they apply at once):
@@ -328,17 +328,24 @@ cd frontend; pnpm test -- --run
 - **Eligibility Gates:**
   - `S_period >= APEX_HOF_MIN_UNIQUE_SHARDERS` (default `5`).
   - Author passes `eligible_author_q(now)` (`date_joined <= now - APEX_MIN_ACCOUNT_AGE_DAYS`, `shards_earned >= APEX_MIN_SHARDS_EARNED`, `is_private=False`, `is_active=True`).
-  - `apex_status="eligible"` (`apex_allowed_q()`) and a provenance that may compete (`provenance_apex_q()`: AI work only in `is_ai_category` categories, reposts never). Both are checked when a period is computed; entries already written don't change.
+  - `apex_status="eligible"` (`apex_allowed_q()`) and a provenance that may compete (`provenance_apex_q()`: AI work only in `is_ai_category` categories, reposts never). Both are checked when a period is computed, and `apex_status` again before an entry is published. Published entries don't change.
   - Post's category has `is_active=True`. `scope="all"` includes non-gallery categories and clan posts (`clan_name`); category scopes include only active, gallery-eligible categories.
   - Quiet periods write fewer than 10 rows (or 0) without lowering thresholds.
 - **Celery Beat Schedule (`CELERY_BEAT_SCHEDULE` in `config/settings/base.py`):**
   - `apex-hof-weekly`: `apps.posts.tasks.compute_hall_of_fame_task("weekly")` — Mondays `00:15 UTC`
   - `apex-hof-monthly`: `apps.posts.tasks.compute_hall_of_fame_task("monthly")` — 1st of month `00:20 UTC`
   - `apex-hof-yearly`: `apps.posts.tasks.compute_hall_of_fame_task("yearly")` — Jan 1 `00:30 UTC`
+  - `apex-hof-publish`: `apps.posts.tasks.publish_provisional_hof_task` — hourly at `:35`
+- **Review Window (`apps/posts/apex_hof_review.py`):**
+  - `HallOfFameEntry.status`: `provisional` (admins only), `published` (with `published_at`) or `revoked` (with `revoked_reason`). Champion badges and both endpoints read only `published`.
+  - `publish_provisional_hof()` handles each scope in its own transaction, so one that fails is retried next hour without stopping the rest. It publishes provisional entries older than `APEX_HOF_REVIEW_HOURS` whose post is `eligible`. Entries whose post is `excluded` or deleted are revoked at once. Entries whose post is `held` stay provisional until an admin decides. Periods that are still open are skipped.
+  - `revoke_hof_entry(entry, by=, reason=)` marks the entry revoked, moves later provisional entries up, and gives the freed rank at the bottom to the next candidate from `rank_hall_of_fame`, if there is one. The newcomer starts its own review window. A scope's revoked posts are never placed there again, except by manual curation.
+  - Published entries never move: revoking one that has published entries below it leaves its rank empty. Manual entries keep their rank and are stepped over.
+  - Compute, publish, revoke and manual curation take the same per-scope lock.
 - **Idempotency & `force`:**
   - Computing an open period (`end > now`) raises `ValueError` unless `allow_open=True`.
   - Per scope (inside `transaction.atomic()` with `select_for_update()`), running with `force=False` skips scopes that already have rows.
-  - Running with `force=True` deletes `is_manual=False` rows, preserves `is_manual=True` rows in their exact ranks, skips posts already in manual rows, and fills remaining ranks `1..10` ascending.
+  - Running with `force=True` rebuilds only the provisional rows below the last published rank. Published and `is_manual=True` rows keep their exact ranks, and posts in kept or revoked rows are skipped. A fully published scope writes `0` rows.
 - **Management Command:**
   - `python manage.py compute_hall_of_fame --period-type {weekly,monthly,yearly} [--period-key <key>] [--force] [--allow-open]`
   - Defaults `--period-key` to `latest_closed_period_key(period_type, now)` and prints rows written per scope.
@@ -346,8 +353,9 @@ cd frontend; pnpm test -- --run
   - `invalidate_hof_cache(period_type, period_key, scopes, author_ids)` writes a new `apex:hof:ver`, then deletes `apex:hof:{type}:{key}:{scope}`, `apex:hof:periods:{type}:{scope}`, and `profile:{username}` for every affected author after commit (logging errors safely without crashing).
 - **Admin Override (`HallOfFameEntryAdmin`):**
   - **Permissions:** Standard Django model permissions (`posts.*_halloffameentry`); staff without `change_halloffameentry` receive `403` on the recompute view.
-  - **Manual curation:** Admins can add/edit `period_type`, `period_key`, `scope`, `rank`, and `post` (validated against period key format, `"all"` or existing category slug, rank `1..10`, and both slot/post uniqueness constraints as form errors). Saving automatically sets `is_manual=True`, `curated_by`, `author`, `snapshot`, `shards`, `comments`, and `score`, and invalidates affected caches on commit. Deleting entries (`delete_model` / `delete_queryset`) also invalidates affected caches on commit.
-  - **Recompute action & view:** Changelist action *"Recompute selected periods"* and custom view `/admin/posts/halloffameentry/hall-of-fame/recompute/` (with optional `allow_open`) run `compute_hall_of_fame(..., force=True)`, keeping `is_manual=True` entries pinned in their ranks while refilling all remaining slots.
+  - **Manual curation:** Admins can add/edit `period_type`, `period_key`, `scope`, `rank`, and `post` (validated against period key format, `"all"` or existing category slug, rank `1..10`, and both slot/post uniqueness constraints as form errors). Saving publishes the entry immediately and sets `is_manual=True`, `curated_by`, `author`, `snapshot`, `shards`, `comments`, and `score`, and invalidates affected caches on commit. Deleting entries (`delete_model` / `delete_queryset`) also invalidates affected caches on commit.
+  - **Recompute action & view:** Changelist action *"Recompute selected periods"* and custom view `/admin/posts/halloffameentry/hall-of-fame/recompute/` (with optional `allow_open`) run `compute_hall_of_fame(..., force=True)`, which keeps published, manual and revoked entries (see `force` above).
+  - **Revoke action:** Changelist action *"Revoke selected entries"* needs a reason and `change_halloffameentry`. Revoked entries are read-only. Deleting one also deletes the record that keeps its post out, so a later recompute could place it again.
 
 ### Art Gallery (Ranking, API & Category of the Week)
 - **Overview:** The Art Gallery maintains two ranking lanes (`trending` and `top`) as Valkey sorted sets (ZSETs), rebuilt periodically from PostgreSQL by Celery Beat, and serves them via `GET /api/posts/apex/gallery` with a Postgres fallback and weekly spotlight. Valkey is treated as a rebuildable cache.
@@ -407,7 +415,7 @@ cd frontend; pnpm test -- --run
   - Returns `0` gracefully if Valkey is unavailable (`shard_store.get_client() is None`), if another rebuild already holds `apex:gallery:meta:lock:{lane}`, or if the pipeline raises (error logged; lock released in `finally`).
   - In a single Valkey pipeline across `all` and every active, gallery-eligible category: non-empty sets run `DEL key:tmp` → chunked `ZADD key:tmp` (chunks of 1000) → `RENAME key:tmp key`; empty categories run `DEL key:tmp key` so removed candidates never linger (the `meta:built` marker distinguishes an empty category from an unbuilt cache); finally `SET apex:gallery:meta:built:{lane} <iso now>`. After publishing, it removes any post that was held or excluded while it ran, so the rename can't bring one back.
 - **Apex Champion Badge (`ApexChampionOut`):**
-  - Derived directly from `HallOfFameEntry` rows (no separate boolean flag to keep in sync): `{ "count": int, "best_rank": int, "latest_period_type": "weekly"|"monthly"|"yearly", "latest_period_key": str } | null`, where `latest_*` is the entry with the newest `awarded_at`.
+  - Derived directly from published `HallOfFameEntry` rows (no separate boolean flag to keep in sync): `{ "count": int, "best_rank": int, "latest_period_type": "weekly"|"monthly"|"yearly", "latest_period_key": str } | null`, where `latest_*` is the entry with the newest `awarded_at`.
   - Batched in one query per page via `champion_summaries_for_posts(post_ids)` and `champion_summaries_for_users(user_ids)` (`apps/posts/apex_champions.py`, re-exported from `apps/posts/apex_selectors.py`; empty input returns `{}` with zero queries).
   - Wired into `FeedPostOut` (`list_feed_posts`, `get_post_detail`, `list_gallery`) and `ProfileOut` (`public_profile`, cached 300 s and invalidated by `invalidate_hof_cache`). Entries whose post was deleted (`post=None`) still count toward the author's profile badge via `author_id`.
   - Rendered on the frontend by the pure presentational `ApexChampionBadge` (`frontend/src/features/hall-of-fame/components/ApexChampionBadge.tsx`) on `FeedPostCard`, `PostDetailContainer`, and `ProfileHeaderCard`, linking to `/apex?tab=hall-of-fame&period=<latest_period_type>&key=<latest_period_key>`.

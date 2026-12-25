@@ -13,6 +13,7 @@ from django.db.models import Count, F, Q, QuerySet
 from django.utils import timezone
 
 from apps.users.selectors import profile_cache_key
+from common.errors import RuleViolation
 
 from . import shard_store
 from .apex_keys import (
@@ -39,6 +40,10 @@ _RELEASE_LOCK_LUA = (
     "if redis.call('get', KEYS[1]) == ARGV[1] then "
     "return redis.call('del', KEYS[1]) else return 0 end"
 )
+
+
+# One Hall of Fame candidate: (post, score, S_period, C_period).
+RankedPost = tuple[Post, float, int, int]
 
 
 def eligible_author_q(now: datetime | None = None, prefix: str = "author__") -> Q:
@@ -136,9 +141,13 @@ def engagement_for_post(post: Post, period_type: PeriodType, period_key: str) ->
 
 
 def rank_hall_of_fame(
-    period_type: PeriodType, period_key: str, now: datetime | None = None
-) -> dict[str, list[tuple[Post, float, int, int]]]:
-    """Rank Hall of Fame candidates for 'all' and each active, gallery-eligible category."""
+    period_type: PeriodType, period_key: str, now: datetime | None = None, *, top_only: bool = True
+) -> dict[str, list[RankedPost]]:
+    """Rank Hall of Fame candidates for 'all' and each active, gallery-eligible category.
+
+    Stops at the top APEX_HOF_TOP_N unless top_only is False, which callers need when some of
+    those can't be placed.
+    """
     now = now or timezone.now()
     engagement = period_engagement(period_type, period_key)
     gallery_slugs = list(
@@ -162,7 +171,7 @@ def rank_hall_of_fame(
         .select_related("author", "category")
     )
 
-    scored: list[tuple[Post, float, int, int]] = []
+    scored: list[RankedPost] = []
     for post in posts:
         shards, comments = engagement[post.id]
         score = float(3 * shards + 2 * comments)
@@ -171,8 +180,8 @@ def rank_hall_of_fame(
     # Higher score, higher S_period, earlier post.created_at, lower post.id.
     scored.sort(key=lambda item: (-item[1], -item[2], item[0].created_at, item[0].id))
 
-    top_n = settings.APEX_HOF_TOP_N
-    ranked: dict[str, list[tuple[Post, float, int, int]]] = {"all": scored[:top_n]}
+    top_n = settings.APEX_HOF_TOP_N if top_only else None
+    ranked: dict[str, list[RankedPost]] = {"all": scored[:top_n]}
     for slug in gallery_slugs:
         ranked[slug] = [item for item in scored if item[0].category.slug == slug][:top_n]
     return ranked
@@ -210,13 +219,42 @@ def invalidate_hof_cache(
         )
 
 
-def _acquire_hof_scope_lock(period_type: str, period_key: str, scope: str) -> None:
+def acquire_hof_scope_lock(period_type: str, period_key: str, scope: str) -> None:
     """Serialize concurrent Hall of Fame writes for (period_type, period_key, scope) on Postgres."""
     if connection.vendor != "postgresql":
         return
     lock_key = f"apex:hof:{period_type}:{period_key}:{scope}"
     with connection.cursor() as cursor:
         cursor.execute("SELECT pg_advisory_xact_lock(hashtext(%s))", [lock_key])
+
+
+def last_settled_rank(entries: Iterable[HallOfFameEntry]) -> int:
+    """The lowest published rank of a scope (0 if none). Nothing at or above it moves any more.
+
+    Manual rows don't settle anything: they are pinned to their own rank and stepped over.
+    """
+    published = HallOfFameEntry.Status.PUBLISHED
+    return max((e.rank for e in entries if e.status == published and not e.is_manual), default=0)
+
+
+def provisional_entry(
+    period_type: str, period_key: str, scope: str, rank: int, candidate: RankedPost
+) -> HallOfFameEntry:
+    """An unsaved computed entry, which admins can review before it goes public."""
+    post, score, shards, comments = candidate
+    return HallOfFameEntry(
+        period_type=period_type,
+        period_key=period_key,
+        scope=scope,
+        rank=rank,
+        post=post,
+        author=post.author,
+        score=score,
+        shards=shards,
+        comments=comments,
+        snapshot=build_hof_snapshot(post),
+        status=HallOfFameEntry.Status.PROVISIONAL,
+    )
 
 
 def compute_hall_of_fame_by_scope(
@@ -227,7 +265,12 @@ def compute_hall_of_fame_by_scope(
     allow_open: bool = False,
     now: datetime | None = None,
 ) -> dict[str, int]:
-    """Snapshot Hall of Fame winners per scope and return {scope: rows_written}."""
+    """Snapshot provisional Hall of Fame winners per scope and return {scope: rows_written}.
+
+    A scope that already has entries is skipped. With force, its provisional entries below the
+    last published rank are rebuilt; published and manual entries stay, and revoked posts never
+    come back.
+    """
     now = now or timezone.now()
     _, end = period_bounds(period_type, period_key)
     if end > now and not allow_open:
@@ -235,13 +278,13 @@ def compute_hall_of_fame_by_scope(
             f"Period {period_type} {period_key} has not closed yet (ends at {end.isoformat()})."
         )
 
-    ranked = rank_hall_of_fame(period_type, period_key, now=now)
+    ranked = rank_hall_of_fame(period_type, period_key, now=now, top_only=False)
     top_n = settings.APEX_HOF_TOP_N
     counts: dict[str, int] = {}
 
     for scope, candidates in ranked.items():
         with transaction.atomic():
-            _acquire_hof_scope_lock(period_type, period_key, scope)
+            acquire_hof_scope_lock(period_type, period_key, scope)
             existing = list(
                 HallOfFameEntry.objects.select_for_update().filter(
                     period_type=period_type,
@@ -254,48 +297,30 @@ def compute_hall_of_fame_by_scope(
                 continue
 
             affected_author_ids: set[int] = set()
-            manual_ranks: set[int] = set()
-            manual_post_ids: set[int] = set()
-            deleted_count = 0
+            settled = last_settled_rank(existing)
+            rebuilt = [
+                entry
+                for entry in existing
+                if entry.status == HallOfFameEntry.Status.PROVISIONAL and entry.rank > settled
+            ]
+            affected_author_ids.update(e.author_id for e in rebuilt if e.author_id is not None)
+            deleted_count, _ = HallOfFameEntry.objects.filter(
+                pk__in=[entry.pk for entry in rebuilt]
+            ).delete()
 
-            if force:
-                for entry in existing:
-                    if entry.is_manual:
-                        manual_ranks.add(entry.rank)
-                        if entry.post_id is not None:
-                            manual_post_ids.add(entry.post_id)
-                    elif entry.author_id is not None:
-                        affected_author_ids.add(entry.author_id)
-                deleted_count, _ = HallOfFameEntry.objects.filter(
-                    period_type=period_type,
-                    period_key=period_key,
-                    scope=scope,
-                    is_manual=False,
-                ).delete()
-
-            free_ranks = [r for r in range(1, top_n + 1) if r not in manual_ranks]
-            filtered_candidates = [c for c in candidates if c[0].id not in manual_post_ids]
+            # Revoked entries no longer hold a rank, but their posts still can't be placed.
+            kept = [entry for entry in existing if entry not in rebuilt]
+            kept_post_ids = {entry.post_id for entry in kept}
+            taken_ranks = {
+                entry.rank for entry in kept if entry.status != HallOfFameEntry.Status.REVOKED
+            }
+            free_ranks = [r for r in range(settled + 1, top_n + 1) if r not in taken_ranks]
+            free_candidates = [c for c in candidates if c[0].id not in kept_post_ids]
 
             to_create: list[HallOfFameEntry] = []
-            for rank, (post, score, shards, comments) in zip(
-                free_ranks, filtered_candidates, strict=False
-            ):
-                to_create.append(
-                    HallOfFameEntry(
-                        period_type=period_type,
-                        period_key=period_key,
-                        scope=scope,
-                        rank=rank,
-                        post=post,
-                        author=post.author,
-                        score=score,
-                        shards=shards,
-                        comments=comments,
-                        snapshot=build_hof_snapshot(post),
-                        is_manual=False,
-                    )
-                )
-                affected_author_ids.add(post.author_id)
+            for rank, candidate in zip(free_ranks, free_candidates, strict=False):
+                to_create.append(provisional_entry(period_type, period_key, scope, rank, candidate))
+                affected_author_ids.add(candidate[0].author_id)
 
             if to_create:
                 try:
@@ -353,15 +378,25 @@ def compute_latest_closed_hall_of_fame(
 
 
 def save_manual_hof_entry(entry: HallOfFameEntry, *, curated_by) -> HallOfFameEntry:
-    """Persist a manually curated HallOfFameEntry with snapshot, engagement, and cache clear."""
+    """Persist a manually curated HallOfFameEntry with snapshot, engagement, and cache clear.
+
+    It is published at once: the admin who picked it has already reviewed it.
+    """
     with transaction.atomic():
+        acquire_hof_scope_lock(entry.period_type, entry.period_key, entry.scope)
         previous = None
         if entry.pk:
             previous = (
-                HallOfFameEntry.objects.filter(pk=entry.pk)
+                HallOfFameEntry.objects.select_for_update()
+                .exclude(status=HallOfFameEntry.Status.REVOKED)
+                .filter(pk=entry.pk)
                 .values_list("period_type", "period_key", "scope", "author_id")
                 .first()
             )
+            if previous is None:
+                raise RuleViolation(
+                    "entry_revoked", "This entry was revoked or deleted. Add a new one.", 409
+                )
 
         post = Post.objects.select_related("author", "category").get(pk=entry.post_id)
         shards, comments = engagement_for_post(post, entry.period_type, entry.period_key)
@@ -372,6 +407,8 @@ def save_manual_hof_entry(entry: HallOfFameEntry, *, curated_by) -> HallOfFameEn
         entry.shards = shards
         entry.comments = comments
         entry.score = float(3 * shards + 2 * comments)
+        entry.status = HallOfFameEntry.Status.PUBLISHED
+        entry.published_at = entry.published_at or timezone.now()
         entry.save()
 
         transaction.on_commit(

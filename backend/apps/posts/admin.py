@@ -16,8 +16,11 @@ from django.urls import path, reverse
 from django.utils import timezone
 from django.utils.html import format_html_join
 from unfold.admin import ModelAdmin, TabularInline
+from unfold.forms import ActionForm
+from unfold.widgets import UnfoldAdminTextInputWidget
 
 from common.admin_save import save_changed_fields
+from common.errors import RuleViolation
 
 from . import shard_store
 from .models import (
@@ -320,7 +323,8 @@ class HallOfFameEntryAdminForm(forms.ModelForm):
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
-        self.fields["post"].required = True
+        if "post" in self.fields:  # the read-only page has no fields
+            self.fields["post"].required = True
 
     def clean(self):
         cleaned = super().clean()
@@ -355,7 +359,7 @@ class HallOfFameEntryAdminForm(forms.ModelForm):
                 period_type=period_type,
                 period_key=period_key,
                 scope=scope,
-            )
+            ).exclude(status=HallOfFameEntry.Status.REVOKED)
             if self.instance and self.instance.pk:
                 qs = qs.exclude(pk=self.instance.pk)
 
@@ -397,9 +401,26 @@ class HallOfFameRecomputeForm(forms.Form):
         return cleaned
 
 
+def _recompute_message(period_type: str, period_key: str, written: int) -> str:
+    message = f"Recomputed {period_type} {period_key}: wrote {written} entries."
+    return message if written else f"{message} Published winners are never recomputed."
+
+
+class HallOfFameActionForm(ActionForm):
+    reason = forms.CharField(
+        max_length=200,
+        required=False,
+        label="",
+        widget=UnfoldAdminTextInputWidget(
+            attrs={"placeholder": "Reason (to revoke)", "aria-label": "Reason (to revoke)"}
+        ),
+    )
+
+
 @admin.register(HallOfFameEntry)
 class HallOfFameEntryAdmin(ModelAdmin):
     form = HallOfFameEntryAdminForm
+    action_form = HallOfFameActionForm
     change_list_template = "admin/posts/halloffameentry_change_list.html"
     list_display = (
         "period_type",
@@ -409,10 +430,12 @@ class HallOfFameEntryAdmin(ModelAdmin):
         "snapshot_title",
         "author",
         "score",
+        "status",
         "is_manual",
         "awarded_at",
+        "published_at",
     )
-    list_filter = ("period_type", "scope", "is_manual")
+    list_filter = ("status", "period_type", "scope", "is_manual")
     search_fields = ("period_key", "author__username", "snapshot__title")
     raw_id_fields = ("post",)
     fields = (
@@ -429,6 +452,9 @@ class HallOfFameEntryAdmin(ModelAdmin):
         "is_manual",
         "curated_by",
         "awarded_at",
+        "status",
+        "published_at",
+        "revoked_reason",
     )
     readonly_fields = (
         "author",
@@ -439,8 +465,17 @@ class HallOfFameEntryAdmin(ModelAdmin):
         "is_manual",
         "curated_by",
         "awarded_at",
+        "status",
+        "published_at",
+        "revoked_reason",
     )
-    actions = ["recompute_selected_periods"]
+    actions = ["revoke_selected_entries", "recompute_selected_periods"]
+
+    def has_change_permission(self, request, obj=None):
+        # A revoked entry is a record; saving it would publish its post again.
+        if obj is not None and obj.status == HallOfFameEntry.Status.REVOKED:
+            return False
+        return super().has_change_permission(request, obj)
 
     @admin.display(description="Title")
     def snapshot_title(self, obj: HallOfFameEntry) -> str:
@@ -479,6 +514,26 @@ class HallOfFameEntryAdmin(ModelAdmin):
 
         delete_hof_entries(queryset)
 
+    @admin.action(description="Revoke selected entries", permissions=["change"])
+    def revoke_selected_entries(self, request, queryset):
+        from .apex_hof_review import revoke_hof_entry
+
+        reason = request.POST.get("reason", "").strip()
+        if not reason:
+            self.message_user(request, "Give a reason to revoke.", level=messages.ERROR)
+            return
+        revoked = 0
+        for entry in list(queryset):
+            try:
+                revoke_hof_entry(entry, by=request.user, reason=reason)
+            except RuleViolation as exc:
+                self.message_user(request, f"{entry}: {exc.message}", level=messages.ERROR)
+                continue
+            self.log_change(request, entry, f"Revoked: {reason}")
+            revoked += 1
+        if revoked:
+            self.message_user(request, f"Revoked {revoked} entries.", level=messages.SUCCESS)
+
     @admin.action(description="Recompute selected periods", permissions=["change"])
     def recompute_selected_periods(self, request, queryset):
         from .apex_services import compute_hall_of_fame
@@ -500,7 +555,7 @@ class HallOfFameEntryAdmin(ModelAdmin):
             else:
                 self.message_user(
                     request,
-                    f"Recomputed {period_type} {period_key}: wrote {written} entries.",
+                    _recompute_message(period_type, period_key, written),
                     level=messages.SUCCESS,
                 )
 
@@ -528,7 +583,7 @@ class HallOfFameEntryAdmin(ModelAdmin):
                 else:
                     self.message_user(
                         request,
-                        f"Recomputed {period_type} {period_key}: wrote {written} entries.",
+                        _recompute_message(period_type, period_key, written),
                         level=messages.SUCCESS,
                     )
                     changelist_url = reverse("admin:posts_halloffameentry_changelist")

@@ -267,7 +267,16 @@ class CommentSoulShard(models.Model):
 
 
 class HallOfFameEntry(models.Model):
-    """A permanent Apex Hall of Fame placement (top 10 per period and scope)."""
+    """An Apex Hall of Fame placement (top 10 per period and scope).
+
+    Computed entries start provisional and become permanent once published (apex_hof_review).
+    Revoked entries stay as a record and keep their post from being placed in that scope again.
+    """
+
+    class Status(models.TextChoices):
+        PROVISIONAL = "provisional"  # waiting for the review window; admins only
+        PUBLISHED = "published"
+        REVOKED = "revoked"
 
     PERIOD_WEEKLY, PERIOD_MONTHLY, PERIOD_YEARLY = "weekly", "monthly", "yearly"
     PERIOD_CHOICES = [
@@ -306,6 +315,15 @@ class HallOfFameEntry(models.Model):
         on_delete=models.SET_NULL,
         related_name="+",
     )
+    status = models.CharField(
+        max_length=12,
+        choices=Status.choices,
+        default=Status.PUBLISHED,
+        db_default=Status.PUBLISHED,
+    )
+    # Null for provisional entries and for ones that predate the review window.
+    published_at = models.DateTimeField(null=True, blank=True)
+    revoked_reason = models.CharField(max_length=300, blank=True, db_default="")
     awarded_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:
@@ -313,11 +331,12 @@ class HallOfFameEntry(models.Model):
         constraints = [
             models.UniqueConstraint(
                 fields=["period_type", "period_key", "scope", "rank"],
+                condition=~models.Q(status="revoked"),
                 name="uq_hof_slot",
             ),
             models.UniqueConstraint(
                 fields=["period_type", "period_key", "scope", "post"],
-                condition=models.Q(post__isnull=False),
+                condition=models.Q(post__isnull=False) & ~models.Q(status="revoked"),
                 name="uq_hof_post_per_period",
             ),
             models.CheckConstraint(

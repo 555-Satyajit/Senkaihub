@@ -215,6 +215,11 @@ CELERY_BEAT_SCHEDULE = {
         "args": ("yearly",),
         "schedule": crontab(minute=30, hour=0, day_of_month="1", month_of_year="1"),
     },
+    # Publishes reviewed winners. At :35, so it runs right after the 24h window of the jobs above.
+    "apex-hof-publish": {
+        "task": "apps.posts.tasks.publish_provisional_hof_task",
+        "schedule": crontab(minute=35),
+    },
     # The Apex: Art Gallery sorted-set rebuilds (Valkey cache).
     "apex-gallery-trending": {
         "task": "apps.posts.tasks.refresh_apex_gallery_scores_task",
@@ -259,6 +264,8 @@ APEX_HOF_MIN_UNIQUE_SHARDERS = env.int("APEX_HOF_MIN_UNIQUE_SHARDERS", default=5
 # Shards from accounts below this trust level are normal likes but never count for The Apex.
 APEX_MIN_SHARDER_TRUST_LEVEL = env.int("APEX_MIN_SHARDER_TRUST_LEVEL", default=1)
 APEX_HOF_TOP_N = 10
+# How long new Hall of Fame entries stay provisional, so admins can review them first.
+APEX_HOF_REVIEW_HOURS = env.int("APEX_HOF_REVIEW_HOURS", default=24)
 APEX_TRENDING_WINDOW_DAYS = env.int("APEX_TRENDING_WINDOW_DAYS", default=14)
 APEX_GALLERY_PAGE_CACHE_TTL = 60
 APEX_BOOST_SLOT_INDEX = 3  # 0-based: the 4th card on the first feed page

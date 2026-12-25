@@ -412,10 +412,15 @@ def _hof_cached_rows(key: str, load: Callable[[], list[dict]]) -> list[dict]:
 
 
 def _hof_rows(period_type: PeriodType, period_key: str, scope: str) -> list[dict]:
-    """One period's raw entries in rank order."""
+    """One period's raw published entries in rank order."""
     _validate_hof_scope(scope)
     return list(
-        HallOfFameEntry.objects.filter(period_type=period_type, period_key=period_key, scope=scope)
+        HallOfFameEntry.objects.filter(
+            period_type=period_type,
+            period_key=period_key,
+            scope=scope,
+            status=HallOfFameEntry.Status.PUBLISHED,
+        )
         .order_by("rank")
         .values(
             "rank", "score", "shards", "comments", "snapshot", "post_id", "author_id", "awarded_at"
@@ -510,9 +515,11 @@ def get_hall_of_fame(
 
 
 def _load_hof_periods(period_type: PeriodType, scope: str, before: str | None) -> list[dict]:
-    """Periods with entries, newest first: one more than the largest page to detect a next page."""
+    """Published periods, newest first: one more than the largest page to detect a next page."""
     _validate_hof_scope(scope)
-    qs = HallOfFameEntry.objects.filter(period_type=period_type, scope=scope)
+    qs = HallOfFameEntry.objects.filter(
+        period_type=period_type, scope=scope, status=HallOfFameEntry.Status.PUBLISHED
+    )
     if before is not None:
         qs = qs.filter(period_key__lt=before)
     return list(

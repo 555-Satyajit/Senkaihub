@@ -6189,8 +6189,8 @@
       "link": null,
       "locked": false,
       "index": "c07",
-      "text": "PostgreSQL\nHallOfFameEntry\n(top 10 per period & scope)",
-      "originalText": "PostgreSQL\nHallOfFameEntry\n(top 10 per period & scope)",
+      "text": "PostgreSQL\nHallOfFameEntry: provisional\n-> published / revoked",
+      "originalText": "PostgreSQL\nHallOfFameEntry: provisional\n-> published / revoked",
       "fontSize": 16,
       "fontFamily": 5,
       "textAlign": "center",
@@ -6273,8 +6273,8 @@
       "link": null,
       "locked": false,
       "index": "c09",
-      "text": "Django Admin (Unfold)\nHallOfFameEntryAdmin\n(manual curate + recompute)",
-      "originalText": "Django Admin (Unfold)\nHallOfFameEntryAdmin\n(manual curate + recompute)",
+      "text": "Django Admin (Unfold)\nHallOfFameEntryAdmin\n(curate, recompute, revoke)",
+      "originalText": "Django Admin (Unfold)\nHallOfFameEntryAdmin\n(curate, recompute, revoke)",
       "fontSize": 16,
       "fontFamily": 5,
       "textAlign": "center",
@@ -9574,6 +9574,10 @@
         {
           "type": "arrow",
           "id": "apex_hof_a8"
+        },
+        {
+          "type": "arrow",
+          "id": "apex_hof_a_publish"
         }
       ],
       "updated": 1797265089710,
@@ -9586,7 +9590,7 @@
       "x": 2030,
       "y": 1400.0,
       "width": 260,
-      "height": 60,
+      "height": 60.0,
       "angle": 0,
       "strokeColor": "#1e1e1e",
       "backgroundColor": "transparent",
@@ -9606,8 +9610,8 @@
       "updated": 1797265089710,
       "link": null,
       "locked": false,
-      "text": "GET /api/posts/apex/hall-of-fame\n+ /periods (apex_selectors)\n(live posts + privacy per request)",
-      "originalText": "GET /api/posts/apex/hall-of-fame\n+ /periods (apex_selectors)\n(live posts + privacy per request)",
+      "text": "GET /api/posts/apex/hall-of-fame\n+ /periods: published only\n(live posts + privacy per request)",
+      "originalText": "GET /api/posts/apex/hall-of-fame\n+ /periods: published only\n(live posts + privacy per request)",
       "fontSize": 16,
       "fontFamily": 5,
       "textAlign": "center",
@@ -13134,6 +13138,133 @@
       },
       "startArrowhead": null,
       "endArrowhead": "arrow"
+    },
+    {
+      "id": "apex_hof_publish",
+      "type": "rectangle",
+      "x": 2380,
+      "y": 1380,
+      "width": 280,
+      "height": 100,
+      "angle": 0,
+      "strokeColor": "#1971c2",
+      "backgroundColor": "transparent",
+      "fillStyle": "solid",
+      "strokeWidth": 2,
+      "strokeStyle": "solid",
+      "roughness": 1,
+      "opacity": 100,
+      "groupIds": [],
+      "frameId": null,
+      "roundness": {
+        "type": 3
+      },
+      "seed": 326996551,
+      "version": 2,
+      "versionNonce": 1094570788,
+      "isDeleted": false,
+      "boundElements": [
+        {
+          "type": "text",
+          "id": "apex_hof_publish_t"
+        },
+        {
+          "type": "arrow",
+          "id": "apex_hof_a_publish"
+        }
+      ],
+      "updated": 1797265089710,
+      "link": null,
+      "locked": false
+    },
+    {
+      "id": "apex_hof_publish_t",
+      "type": "text",
+      "x": 2390,
+      "y": 1400.0,
+      "width": 260,
+      "height": 60.0,
+      "angle": 0,
+      "strokeColor": "#1e1e1e",
+      "backgroundColor": "transparent",
+      "fillStyle": "solid",
+      "strokeWidth": 2,
+      "strokeStyle": "solid",
+      "roughness": 1,
+      "opacity": 100,
+      "groupIds": [],
+      "frameId": null,
+      "roundness": null,
+      "seed": 1594894237,
+      "version": 2,
+      "versionNonce": 1958377253,
+      "isDeleted": false,
+      "boundElements": [],
+      "updated": 1797265089710,
+      "link": null,
+      "locked": false,
+      "text": "Celery Beat apex-hof-publish\n(hourly): 24h review over -> publish\nexcluded -> revoke + refill",
+      "originalText": "Celery Beat apex-hof-publish\n(hourly): 24h review over -> publish\nexcluded -> revoke + refill",
+      "fontSize": 16,
+      "fontFamily": 5,
+      "textAlign": "center",
+      "verticalAlign": "middle",
+      "containerId": "apex_hof_publish",
+      "autoResize": true,
+      "lineHeight": 1.25
+    },
+    {
+      "id": "apex_hof_a_publish",
+      "type": "arrow",
+      "x": 2372,
+      "y": 1430.0,
+      "width": 64,
+      "height": 0.0,
+      "angle": 0,
+      "strokeColor": "#1e1e1e",
+      "backgroundColor": "transparent",
+      "fillStyle": "solid",
+      "strokeWidth": 2,
+      "strokeStyle": "solid",
+      "roughness": 1,
+      "opacity": 100,
+      "groupIds": [],
+      "frameId": null,
+      "roundness": {
+        "type": 2
+      },
+      "seed": 378208690,
+      "version": 2,
+      "versionNonce": 386422294,
+      "isDeleted": false,
+      "boundElements": null,
+      "updated": 1797265089710,
+      "link": null,
+      "locked": false,
+      "points": [
+        [
+          0,
+          0
+        ],
+        [
+          -64,
+          0.0
+        ]
+      ],
+      "lastCommittedPoint": null,
+      "startBinding": {
+        "elementId": "apex_hof_publish",
+        "focus": 0,
+        "gap": 4
+      },
+      "endBinding": {
+        "elementId": "apex_hof_api",
+        "focus": 0,
+        "gap": 4
+      },
+      "startArrowhead": null,
+      "endArrowhead": "arrow",
+      "elbowed": false
     }
   ],
   "appState": {
