@@ -285,6 +285,10 @@ cd frontend; pnpm test -- --run
 
 ## Step 14: The Apex — Hall of Fame & Art Gallery
 
+**Frontend:** `frontend/src/features/hall-of-fame/` has the data layer for every endpoint in this step. No screen uses it yet: `/apex` renders sample data until #32 (gallery) and #35 (Hall of Fame).
+- `api/apex-api.ts`: `fetchApexGallery`, `fetchHallOfFame`, `fetchHofPeriods` and `fetchGalleryCategories` (`GET /api/posts/categories`, gallery-eligible ones only). They use the typed `apiClient` and throw `ApiRequestError` with the API's `code` and `message`. `api/apex-mappers.ts` turns the generated snake_case types into `model/apex-types.ts`; posts go through the feed's `mapApiPostToPostItem`, so shard and bookmark actions work on them.
+- `hooks/`: `useApexGallery` (infinite scroll through `sentinelRef`, duplicates dropped), `useHallOfFame`, `useHofPeriods` and `useGalleryCategories`. They use React Query with one key per category/lane or period/scope, so a late response for an earlier selection is never shown.
+
 ### Hall of Fame
 - **Overview:** At each UTC period boundary (`weekly`, `monthly`, `yearly`), SenkaiHub snapshots the top 10 qualifying posts into permanent `HallOfFameEntry` rows — one set overall (`scope="all"`) and one set per active, gallery-eligible `PostCategory` (`scope=<slug>`). Two public endpoints read them.
 - **Endpoints** (public, read-only, no auth or CSRF; `apps/posts/api.py` → `apps/posts/apex_selectors.py`):

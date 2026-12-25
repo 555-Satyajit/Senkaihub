@@ -38,7 +38,7 @@ export interface ApiFeedPost {
   views_count?: number;
   is_sharded: boolean;
   is_bookmarked: boolean;
-  user_vote_option_id: number | null;
+  user_vote_option_id?: FeedPostSchema["user_vote_option_id"];
   created_at: string;
 }
 
