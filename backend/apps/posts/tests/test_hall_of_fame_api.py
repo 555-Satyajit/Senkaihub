@@ -10,7 +10,15 @@ from django.utils import timezone
 from apps.posts import apex_selectors
 from apps.posts.apex_selectors import get_hall_of_fame
 from apps.posts.apex_services import build_hof_snapshot, invalidate_hof_cache
-from apps.posts.models import HallOfFameEntry, PollOption, Post, PostCategory, SoulShard
+from apps.posts.models import (
+    HallOfFameEntry,
+    PollOption,
+    PollVote,
+    Post,
+    PostBookmark,
+    PostCategory,
+    SoulShard,
+)
 from apps.posts.periods import latest_closed_period_key, period_key_for
 from apps.users.tests.factories import UserFactory
 
@@ -164,10 +172,24 @@ def test_inactive_category_scope_stays_readable(client, category):
 def test_viewer_state_is_per_viewer(client, category):
     entry = _entry(category)
     viewer = UserFactory()
+    other = _entry(category, 2)
     SoulShard.objects.create(post=entry.post, user=viewer)
-    assert _get(client, period_key=KEY)["entries"][0]["post"]["is_sharded"] is False
+    PostBookmark.objects.create(post=other.post, user=viewer)
+    option = PollOption.objects.create(post=other.post, text="A", order=0)
+    PollVote.objects.create(post=other.post, option=option, user=viewer)
+    PollVote.objects.create(post=other.post, option=option, user=UserFactory())
+
+    def state():
+        return [
+            (e["post"]["is_sharded"], e["post"]["is_bookmarked"], e["post"]["user_vote_option_id"])
+            for e in _get(client, period_key=KEY)["entries"]
+        ]
+
+    assert state() == [(False, False, None)] * 2
     client.force_login(viewer)
-    assert _get(client, period_key=KEY)["entries"][0]["post"]["is_sharded"] is True
+    assert state() == [(True, False, None), (False, True, option.id)]
+    client.force_login(UserFactory())
+    assert state() == [(False, False, None)] * 2
 
 
 def test_live_shard_state_is_overlaid(client, category, fake_valkey):
@@ -192,10 +214,10 @@ def test_query_count_on_a_cache_hit(category, django_assert_num_queries):
     load(viewer)
     with django_assert_num_queries(3):  # posts, poll options, champion badges
         load(AnonymousUser())
-    with django_assert_num_queries(6):  # + shards, bookmarks, votes
+    with django_assert_num_queries(3):  # viewer state comes with the posts
         load(viewer)
     entries[-1].post.delete()
-    with django_assert_num_queries(7):  # + privacy of deleted posts' authors
+    with django_assert_num_queries(4):  # + privacy of deleted posts' authors
         load(viewer)
 
 
@@ -215,6 +237,7 @@ def test_survives_a_cache_outage(client, category, monkeypatch):
         raise ConnectionError("valkey down")
 
     monkeypatch.setattr(apex_selectors.cache, "get", down)
+    monkeypatch.setattr(apex_selectors.cache, "get_many", down)
     monkeypatch.setattr(apex_selectors.cache, "set", down)
     assert len(_get(client, period_key=KEY)["entries"]) == 1
     assert len(_get(client, PERIODS_URL)["items"]) == 1
@@ -263,3 +286,26 @@ def test_periods_cache_is_cleared_with_the_entries(client, category):
     assert len(_get(client, PERIODS_URL)["items"]) == 1
     invalidate_hof_cache("weekly", "2026-W11", ["all"], [])
     assert len(_get(client, PERIODS_URL)["items"]) == 2
+
+
+@pytest.mark.parametrize(
+    ("url", "loader"), [(URL, "_hof_rows"), (PERIODS_URL, "_load_hof_periods")]
+)
+def test_a_slow_reader_cannot_bring_back_replaced_rows(client, category, monkeypatch, url, loader):
+    """The reader loads its rows, a write commits and invalidates, then the reader caches them."""
+    _entry(category)
+    params = {"period_key": KEY} if url == URL else {}
+    real_load = getattr(apex_selectors, loader)
+
+    def write_after_the_read(*args):
+        rows = real_load(*args)
+        _entry(category, 2)
+        _entry(category, key="2026-W19")
+        invalidate_hof_cache("weekly", KEY, ["all"], [])
+        return rows
+
+    with monkeypatch.context() as patch:
+        patch.setattr(apex_selectors, loader, write_after_the_read)
+        _get(client, url, **params)
+    body = _get(client, url, **params)
+    assert len(body["entries" if url == URL else "items"]) == 2

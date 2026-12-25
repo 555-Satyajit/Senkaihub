@@ -6,7 +6,7 @@ from uuid import UUID
 
 from django.conf import settings
 from django.core.cache import cache
-from django.db.models import Case, Exists, OuterRef, Q, When
+from django.db.models import Case, Exists, OuterRef, Q, QuerySet, Subquery, When
 from ninja.errors import HttpError
 
 from apps.users.models import Follow
@@ -130,6 +130,34 @@ def _viewer_state(viewer, posts: Iterable[Post | int]) -> tuple[set[int], set[in
             )
         )
     return sharded_ids, bookmarked_ids, vote_map
+
+
+def with_viewer_state(posts: QuerySet[Post], viewer) -> QuerySet[Post]:
+    """Annotate what _viewer_state looks up, to save its three queries. No-op when logged out.
+
+    Read the annotations back with annotated_viewer_state.
+    """
+    viewer_id = _viewer_id(viewer)
+    if viewer_id is None:
+        return posts
+    of_viewer = {"user_id": viewer_id, "post_id": OuterRef("pk")}
+    return posts.annotate(
+        viewer_sharded=Exists(SoulShard.objects.filter(**of_viewer)),
+        viewer_bookmarked=Exists(PostBookmark.objects.filter(**of_viewer)),
+        viewer_vote=Subquery(PollVote.objects.filter(**of_viewer).values("option_id")[:1]),
+    )
+
+
+def annotated_viewer_state(
+    posts: Iterable[Post],
+) -> tuple[set[int], set[int], dict[int, int]]:
+    """_viewer_state's result, read from posts loaded through with_viewer_state."""
+    posts = list(posts)
+    return (
+        {p.id for p in posts if getattr(p, "viewer_sharded", False)},
+        {p.id for p in posts if getattr(p, "viewer_bookmarked", False)},
+        {p.id: vote for p in posts if (vote := getattr(p, "viewer_vote", None)) is not None},
+    )
 
 
 def _overlay_live_post_shards_by_id(items: list[dict], post_ids: list[int], viewer) -> None:

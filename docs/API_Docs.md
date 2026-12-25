@@ -309,7 +309,7 @@ cd frontend; pnpm test -- --run
   - **Deletion and privacy** (checked on every request, never cached, so they apply at once):
     - Post deleted: `post: null`, `post_removed: true`, snapshot intact.
     - Author now private: `post: null`, `private_creator: true`, and the snapshot's `author_username` and `author_avatar_url` are `""` and `author_display_name` is `"Private creator"`. This also covers deleted posts, through `HallOfFameEntry.author`.
-  - **Caching:** Raw entry rows live under `apex:hof:{type}:{key}:{scope}` and the first page of periods under `apex:hof:periods:{type}:{scope}`, both with no TTL and cleared by `invalidate_hof_cache`. Empty results are not cached, so a request that races the compute task can't pin an empty list. A cache hit costs 3 queries for anonymous viewers, 6 when logged in (viewer state), and 1 more if a winning post was deleted. A cache outage falls back to Postgres.
+  - **Caching:** Raw entry rows live under `apex:hof:{type}:{key}:{scope}` and the first page of periods under `apex:hof:periods:{type}:{scope}`, both with no TTL and cleared by `invalidate_hof_cache`. Each value is stored with the `apex:hof:ver` read before its query and ignored once that version changes, so a slow request can't bring back rows a write has just replaced. Empty results are not cached. A cache hit costs 3 queries (posts with viewer state, poll options, champion badges), or 4 if a winning post was deleted. A cache outage falls back to Postgres.
 - **Periods & Keys (UTC):**
   - `weekly`: `YYYY-WNN` (ISO week, Monday `00:00 UTC` to next Monday `00:00 UTC`)
   - `monthly`: `YYYY-MM` (1st of month `00:00 UTC` to 1st of next month `00:00 UTC`)
@@ -338,7 +338,7 @@ cd frontend; pnpm test -- --run
   - `python manage.py compute_hall_of_fame --period-type {weekly,monthly,yearly} [--period-key <key>] [--force] [--allow-open]`
   - Defaults `--period-key` to `latest_closed_period_key(period_type, now)` and prints rows written per scope.
 - **Cache Invalidation (post-commit):**
-  - `invalidate_hof_cache(period_type, period_key, scopes, author_ids)` deletes `apex:hof:{type}:{key}:{scope}`, `apex:hof:periods:{type}:{scope}`, and `profile:{username}` for every affected author after commit (logging errors safely without crashing).
+  - `invalidate_hof_cache(period_type, period_key, scopes, author_ids)` writes a new `apex:hof:ver`, then deletes `apex:hof:{type}:{key}:{scope}`, `apex:hof:periods:{type}:{scope}`, and `profile:{username}` for every affected author after commit (logging errors safely without crashing).
 - **Admin Override (`HallOfFameEntryAdmin`):**
   - **Permissions:** Standard Django model permissions (`posts.*_halloffameentry`); staff without `change_halloffameentry` receive `403` on the recompute view.
   - **Manual curation:** Admins can add/edit `period_type`, `period_key`, `scope`, `rank`, and `post` (validated against period key format, `"all"` or existing category slug, rank `1..10`, and both slot/post uniqueness constraints as form errors). Saving automatically sets `is_manual=True`, `curated_by`, `author`, `snapshot`, `shards`, `comments`, and `score`, and invalidates affected caches on commit. Deleting entries (`delete_model` / `delete_queryset`) also invalidates affected caches on commit.

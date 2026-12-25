@@ -15,6 +15,10 @@ def gallery_zset_key(scope: str, lane: GalleryLane) -> str:
     return f"apex:gallery:{scope}:{lane}"
 
 
+# Changes on every Hall of Fame write; cached results carry the value they were read under.
+APEX_HOF_CACHE_VER_KEY = "apex:hof:ver"
+
+
 def hof_entries_key(period_type: str, period_key: str, scope: str) -> str:
     return f"apex:hof:{period_type}:{period_key}:{scope}"
 

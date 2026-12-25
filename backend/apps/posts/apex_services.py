@@ -16,6 +16,7 @@ from apps.users.selectors import profile_cache_key
 
 from . import shard_store
 from .apex_keys import (
+    APEX_HOF_CACHE_VER_KEY,
     GalleryLane,
     gallery_built_key,
     gallery_lock_key,
@@ -196,6 +197,9 @@ def invalidate_hof_cache(
         return
 
     try:
+        # The new version comes first: a reader that loaded rows before this write can then no
+        # longer store them as current, even if it does so after the delete.
+        cache.set(APEX_HOF_CACHE_VER_KEY, uuid4().hex[:12], timeout=None)
         cache.delete_many(keys)
     except Exception:
         logger.exception(
