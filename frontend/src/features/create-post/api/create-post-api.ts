@@ -12,9 +12,8 @@ export interface CreatePostPayload {
   caption: string;
   category_slug: string;
   clan_name?: string | null;
-  image_url?: string | null;
-  thumbnail_url?: string | null;
-  blur_data_url?: string;
+  /** A ready upload from POST /api/media/post-uploads. It works for one post only. */
+  image_upload_id?: PostCreateSchema["image_upload_id"];
   is_spoiler: boolean;
   include_in_gallery?: PostCreateSchema["include_in_gallery"];
   /** Defaults to "original" on the server. */
@@ -49,27 +48,6 @@ export async function fetchPostCategories(): Promise<ApiPostCategory[]> {
   });
   if (!res.ok) {
     throw new Error("Failed to load post categories");
-  }
-  return res.json();
-}
-
-export interface UploadedPostImage {
-  url: string;
-  thumbnail_url: string;
-  blur_data_url: string;
-}
-
-export async function uploadPostImage(file: File): Promise<UploadedPostImage> {
-  const formData = new FormData();
-  formData.append("file", file);
-  const res = await fetch(`${API_BASE}/api/media/post-image`, {
-    method: "POST",
-    credentials: "include",
-    headers: await csrfHeaders(),
-    body: formData,
-  });
-  if (!res.ok) {
-    throw new ApiRequestError(res.status, await res.json().catch(() => null));
   }
   return res.json();
 }

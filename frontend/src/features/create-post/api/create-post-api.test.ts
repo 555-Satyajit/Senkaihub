@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ApiRequestError } from "@/lib/api/errors";
-import { createPost, uploadPostImage, type CreatePostPayload } from "./create-post-api";
+import { createPost, type CreatePostPayload } from "./create-post-api";
 
 vi.mock("@/lib/api/client", () => ({
   API_BASE_URL: "https://api.test",
@@ -11,7 +11,7 @@ const payload: CreatePostPayload = {
   title: "Dragon",
   caption: "ink",
   category_slug: "fan-art",
-  image_url: "https://media.test/p1.webp",
+  image_upload_id: "u1",
   is_spoiler: false,
   include_in_gallery: true,
   spoiler_threshold: "",
@@ -29,14 +29,14 @@ afterEach(() => {
 });
 
 describe("createPost", () => {
-  it("sends the gallery opt-in and the idempotency key", async () => {
+  it("sends the upload id, the gallery opt-in and the idempotency key", async () => {
     fetchMock.mockResolvedValue(Response.json({ public_id: "p1" }, { status: 201 }));
 
     await createPost(payload, "key-1");
 
     const [url, init] = fetchMock.mock.calls[0];
     expect(url).toBe("https://api.test/api/posts/");
-    expect(JSON.parse(String(init?.body))).toMatchObject({ include_in_gallery: true });
+    expect(JSON.parse(String(init?.body))).toEqual(payload);
     expect(init?.headers).toMatchObject({ "Idempotency-Key": "key-1", "X-CSRFToken": "token" });
   });
 
@@ -58,17 +58,5 @@ describe("createPost", () => {
     fetchMock.mockResolvedValue(new Response("<html>Bad gateway</html>", { status: 502 }));
 
     await expect(createPost(payload)).rejects.toMatchObject({ status: 502, body: null });
-  });
-});
-
-describe("uploadPostImage", () => {
-  it("surfaces the server's message when the image is rejected", async () => {
-    const body = { code: "invalid_image", message: "Use a JPEG, PNG or WebP image.", fields: null };
-    fetchMock.mockResolvedValue(Response.json(body, { status: 400 }));
-
-    await expect(uploadPostImage(new File(["x"], "x.gif"))).rejects.toMatchObject({
-      status: 400,
-      message: body.message,
-    });
   });
 });

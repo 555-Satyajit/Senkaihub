@@ -14,7 +14,6 @@ import {
 } from "lucide-react";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
-import { Progress } from "@/components/ui/progress";
 import {
   Select,
   SelectContent,
@@ -22,15 +21,6 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import {
-  Attachment,
-  AttachmentContent,
-  AttachmentDescription,
-  AttachmentMedia,
-  AttachmentTitle,
-  AttachmentAction,
-  AttachmentActions,
-} from "@/components/ui/attachment";
 import {
   Popover,
   PopoverContent,
@@ -60,12 +50,19 @@ import { newIdempotencyKey } from "@/lib/idempotency";
 import {
   createPost,
   fetchPostCategories,
-  uploadPostImage,
   type ApiPostCategory,
-  type UploadedPostImage,
 } from "../api/create-post-api";
 import { ApexGallerySwitch } from "../components/ApexGallerySwitch";
+import { PostImageAttachment } from "../components/PostImageAttachment";
 import { canEnterApexGallery } from "../model/apex-gallery";
+import {
+  IMAGE_AGAIN_MESSAGE,
+  canSubmitPost,
+  needsImageAgain,
+  submissionFor,
+  type PostSubmission,
+} from "../model/post-submission";
+import { IMAGE_ACCEPT, isPostUploadBusy, usePostImageUpload } from "@/features/media";
 
 function mapClassificationToCategory(classification: PostClassification): PostCategory {
   switch (classification) {
@@ -116,10 +113,9 @@ export function CreatePostContainer() {
       })
       .catch(() => {});
   }, []);
-  const [imageUrl, setImageUrl] = useState<string>("");
-  const [imageFile, setImageFile] = useState<File | null>(null);
-  const [fileName, setFileName] = useState<string>("");
-  const [fileSize, setFileSize] = useState<string>("");
+  const [image, setImage] = useState<{ file: File; previewUrl: string } | null>(null);
+  const [imageProblem, setImageProblem] = useState<string | null>(null);
+  const imageUpload = usePostImageUpload();
   const [isSpoiler, setIsSpoiler] = useState(false);
   const [spoilerThreshold, setSpoilerThreshold] = useState(SPOILER_SAFE_OPTIONS[2]);
   const [includeInGallery, setIncludeInGallery] = useState(false);
@@ -128,32 +124,42 @@ export function CreatePostContainer() {
   const [pollDuration, setPollDuration] = useState("1 day");
   const [isImagePreviewOpen, setIsImagePreviewOpen] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
-  const [uploadProgress, setUploadProgress] = useState(0);
   const [submitError, setSubmitError] = useState<string | null>(null);
-  const pendingSubmission = useRef<{
-    key: string;
-    file: File | null;
-    upload: UploadedPostImage | null;
-  } | null>(null);
+  const pendingSubmission = useRef<PostSubmission | null>(null);
+
+  // The preview is an object URL, which stays in memory until it is revoked.
+  const previewUrl = image?.previewUrl ?? "";
+  useEffect(() => {
+    if (previewUrl) return () => URL.revokeObjectURL(previewUrl);
+  }, [previewUrl]);
 
   const charCount = rawText.length;
   const isNearLimit = charCount >= MAX_CAPTION_CHARS - 50;
   const isOverLimit = charCount > MAX_CAPTION_CHARS;
-  const canEnterGallery = canEnterApexGallery(selectedCategory, imageUrl);
+  const upload = imageUpload.state;
+  const isUploading = isPostUploadBusy(upload);
+  const canEnterGallery = canEnterApexGallery(
+    selectedCategory,
+    image !== null && upload.phase !== "failed"
+  );
 
   const handleSelectCategory = (cat: ApiPostCategory) => {
     setSelectedCategory(cat);
     setOpenCategoryCombobox(false);
-    if (!canEnterApexGallery(cat, imageUrl)) {
+    if (!cat.is_gallery_eligible) {
       setIncludeInGallery(false);
     }
   };
 
+  const clearImage = () => {
+    imageUpload.reset();
+    setImage(null);
+    setImageProblem(null);
+    setIsImagePreviewOpen(false);
+  };
+
   const handleRemoveImage = () => {
-    setImageUrl("");
-    setImageFile(null);
-    setFileName("");
-    setFileSize("");
+    clearImage();
     setIncludeInGallery(false);
   };
 
@@ -168,34 +174,31 @@ export function CreatePostContainer() {
   };
 
   const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-    if (e.target.files?.[0]) {
-      const file = e.target.files[0];
-      setImageFile(file);
-      setFileName(file.name);
-      setFileSize(`${(file.size / (1024 * 1024)).toFixed(2)} MB`);
-      const reader = new FileReader();
-      reader.onload = (ev) => {
-        if (typeof ev.target?.result === "string") {
-          setImageUrl(ev.target.result);
-        }
-      };
-      reader.readAsDataURL(file);
-    }
+    const file = e.target.files?.[0];
+    e.target.value = ""; // so choosing the same file again still fires a change
+    if (!file) return;
+    const problem = imageUpload.start(file);
+    setImageProblem(problem);
+    if (problem) return; // keep the image that was already there
+    setSubmitError(null);
+    setImage({ file, previewUrl: URL.createObjectURL(file) });
   };
+
+  const canPost = canSubmitPost({ title, text: rawText, isOverLimit, upload: upload.phase });
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!title.trim() || (!rawText.trim() && !imageUrl) || isOverLimit) return;
+    if (!canPost || isSubmitting) return;
 
     setIsSubmitting(true);
     setSubmitError(null);
 
-    // One idempotency key per post attempt; a retry reuses it (and the already-uploaded image)
-    // so a timeout followed by "Post" again can't create a duplicate or orphan another upload.
-    if (!pendingSubmission.current || pendingSubmission.current.file !== imageFile) {
-      pendingSubmission.current = { key: newIdempotencyKey(), file: imageFile, upload: null };
-    }
-    const pending = pendingSubmission.current;
+    const submission = submissionFor(
+      pendingSubmission.current,
+      upload.phase === "ready" ? upload.uploadId : null,
+      newIdempotencyKey
+    );
+    pendingSubmission.current = submission;
 
     const validPollOptions = showPoll
       ? pollOptions.map((o) => o.trim()).filter(Boolean)
@@ -204,40 +207,30 @@ export function CreatePostContainer() {
     const categorySlug = selectedCategory?.slug || "";
     const clanName = selectedClan.startsWith("Public Feed") ? null : selectedClan;
 
-    let finalImageUrl = imageUrl && !imageUrl.startsWith("data:") ? imageUrl : "";
-    let finalThumbUrl = "";
-    let finalBlurDataUrl = "";
     try {
-      if (imageFile) {
-        if (!pending.upload) {
-          setUploadProgress(35);
-          pending.upload = await uploadPostImage(imageFile);
-        }
-        finalImageUrl = pending.upload.url;
-        finalThumbUrl = pending.upload.thumbnail_url;
-        finalBlurDataUrl = pending.upload.blur_data_url;
-        setUploadProgress(100);
-      }
       await createPost(
         {
           title: title.trim(),
           caption: rawText.trim(),
           category_slug: categorySlug,
           clan_name: clanName,
-          image_url: finalImageUrl || null,
-          thumbnail_url: finalThumbUrl || null,
-          blur_data_url: finalBlurDataUrl,
+          image_upload_id: submission.uploadId,
           is_spoiler: isSpoiler,
           include_in_gallery: canEnterGallery && includeInGallery,
           spoiler_threshold: isSpoiler ? spoilerThreshold : "",
           poll_options: validPollOptions.length >= 2 ? validPollOptions : undefined,
           poll_duration: validPollOptions.length >= 2 ? pollDuration : undefined,
         },
-        pending.key
+        submission.key
       );
     } catch (err) {
       setIsSubmitting(false);
-      setSubmitError(err instanceof Error ? err.message : "Failed to create post.");
+      if (needsImageAgain(err)) {
+        clearImage(); // keeps the gallery choice for the image they add next
+        setSubmitError(IMAGE_AGAIN_MESSAGE);
+      } else {
+        setSubmitError(err instanceof Error ? err.message : "Failed to create post.");
+      }
       return;
     }
 
@@ -245,8 +238,6 @@ export function CreatePostContainer() {
     setIsSubmitting(false);
     router.push("/feed");
   };
-
-  const canPost = Boolean(title.trim() && (rawText.trim() || imageUrl) && !isOverLimit);
 
   // SVG Circular Ring Progress calculations
   const radius = 10;
@@ -257,7 +248,8 @@ export function CreatePostContainer() {
   return (
     <form onSubmit={handleSubmit} className="w-full max-w-5xl mx-auto flex flex-col gap-6 sm:gap-8">
       {/* 1. Top Action Bar — sticky on mobile so Post is always reachable */}
-      <div className="sticky top-0 z-10 bg-background/95 backdrop-blur-sm flex items-center justify-between gap-4 py-3 sm:py-4 border-b border-border/40">
+      <div className="sticky top-16 z-10 bg-background/95 md:top-21 backdrop-blur-sm py-3 sm:py-4 border-b border-border/40">
+        <div className="flex items-center justify-between gap-4">
         <div className="flex items-center gap-3">
           <button
             type="button"
@@ -326,119 +318,44 @@ export function CreatePostContainer() {
             }`}
             style={canPost ? { background: "var(--gradient-btn)" } : undefined}
           >
-            {isSubmitting ? "Posting..." : "Post"}
+            {isSubmitting ? "Posting..." : isUploading ? "Uploading…" : "Post"}
           </Button>
         </div>
+        </div>
+
+        {/* In the sticky bar, so it's seen wherever the page is scrolled to. */}
+        {(submitError || imageProblem) && (
+          <p role="alert" className="mt-3 rounded-lg border border-destructive/40 bg-destructive/10 px-4 py-3 text-sm text-foreground">
+            {submitError ?? imageProblem}
+          </p>
+        )}
       </div>
 
-      {submitError && (
-        <div role="alert" className="rounded-xl bg-destructive/10 border border-destructive/30 px-4 py-3 text-sm text-destructive">
-          {submitError}
-        </div>
-      )}
-
       {/* 2. Airy Layout: Single-column when text-only, Two-column when media is attached */}
-      <div className={`grid grid-cols-1 gap-6 lg:gap-12 items-start ${imageUrl ? "lg:grid-cols-[1.1fr_0.9fr]" : "max-w-2xl w-full mx-auto"}`}>
+      <div className={`grid grid-cols-1 gap-6 lg:gap-12 items-start ${image ? "lg:grid-cols-[1.1fr_0.9fr]" : "max-w-2xl w-full mx-auto"}`}>
         {/* Hidden File Input */}
         <input
           ref={fileInputRef}
           type="file"
-          accept="image/*"
+          accept={IMAGE_ACCEPT}
           onChange={handleFileChange}
           className="hidden"
           aria-label="Upload media"
         />
 
-        {/* Media Preview Stage (Only shown when an image is selected) */}
-        {imageUrl && (
-          <div className="flex flex-col gap-3 min-w-0 order-2 lg:order-1">
-            <div className="relative group rounded-2xl overflow-hidden bg-secondary/40">
-              <button
-                type="button"
-                onClick={() => setIsImagePreviewOpen(true)}
-                className="relative w-full aspect-[4/3] sm:aspect-[16/11] block cursor-zoom-in"
-                aria-label="View full image"
-              >
-                <Image
-                  src={imageUrl}
-                  alt={fileName || "Post media preview"}
-                  fill
-                  className={`object-cover transition-all ${isSpoiler ? "blur-md scale-105" : ""}`}
-                  unoptimized
-                />
-                {isSpoiler && (
-                  <div className="absolute inset-0 bg-background/70 backdrop-blur-sm flex flex-col items-center justify-center gap-1.5 text-center p-4">
-                    <ShieldAlert className="w-7 h-7 text-primary" />
-                    <span className="text-xs font-semibold text-foreground">
-                      Spoiler Protected ({spoilerThreshold})
-                    </span>
-                  </div>
-                )}
-              </button>
-              <div className="absolute inset-x-0 bottom-0 p-3 sm:p-4 bg-gradient-to-t from-background/90 via-background/50 to-transparent flex flex-col gap-2">
-                {isSubmitting && imageFile && (
-                  <Progress value={uploadProgress} className="h-1.5 w-full" />
-                )}
-                <div className="flex items-center justify-between gap-3">
-                <div className="min-w-0">
-                  <p className="text-xs font-medium text-foreground truncate">{fileName || "Selected image"}</p>
-                  {fileSize && <p className="text-[11px] text-muted-foreground">{fileSize}</p>}
-                </div>
-                <div className="flex items-center gap-2 shrink-0">
-                  <Button
-                    type="button"
-                    variant="secondary"
-                    size="sm"
-                    onClick={() => fileInputRef.current?.click()}
-                    className="min-h-[36px] rounded-full text-xs cursor-pointer"
-                  >
-                    Replace
-                  </Button>
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    size="icon"
-                    onClick={handleRemoveImage}
-                    className="min-w-[36px] min-h-[36px] rounded-full bg-background/70 hover:bg-destructive hover:text-destructive-foreground cursor-pointer"
-                    aria-label="Remove image"
-                  >
-                    <X className="w-4 h-4" />
-                  </Button>
-                </div>
-                </div>
-              </div>
-            </div>
-
-            <Attachment state={isSubmitting ? "uploading" : "done"} size="default" className="w-full border-border/50 bg-card/60">
-              <AttachmentMedia variant="image">
-                <Image
-                  src={imageUrl}
-                  alt={fileName || "Attached artwork"}
-                  width={40}
-                  height={40}
-                  className="rounded-lg object-cover"
-                  unoptimized
-                />
-              </AttachmentMedia>
-              <AttachmentContent>
-                <AttachmentTitle className="truncate font-semibold text-xs text-foreground">
-                  {fileName || "image.webp"}
-                </AttachmentTitle>
-                <AttachmentDescription className="text-[11px] text-muted-foreground">
-                  {isSubmitting ? "Uploading to R2..." : fileSize || "Ready to upload"}
-                </AttachmentDescription>
-              </AttachmentContent>
-              <AttachmentActions>
-                <AttachmentAction
-                  aria-label="Remove attachment"
-                  onClick={handleRemoveImage}
-                  className="text-muted-foreground hover:text-destructive"
-                >
-                  <X className="w-4 h-4" />
-                </AttachmentAction>
-              </AttachmentActions>
-            </Attachment>
-          </div>
+        {image && (
+          <PostImageAttachment
+            previewUrl={image.previewUrl}
+            fileName={image.file.name}
+            fileSize={`${(image.file.size / (1024 * 1024)).toFixed(2)} MB`}
+            upload={upload}
+            spoilerFor={isSpoiler ? spoilerThreshold : null}
+            disabled={isSubmitting}
+            onOpenPreview={() => setIsImagePreviewOpen(true)}
+            onReplace={() => fileInputRef.current?.click()}
+            onRemove={handleRemoveImage}
+            onRetry={() => imageUpload.start(image.file)}
+          />
         )}
 
         {/* Writing & Metadata Column (First on mobile, Right on desktop) */}
@@ -517,20 +434,6 @@ export function CreatePostContainer() {
                 </PopoverContent>
               </Popover>
             </div>
-
-        {/* Error Alert if local storage write failed */}
-        {submitError && (
-          <div className="mx-4 sm:mx-6 mt-3 p-3 rounded-xl bg-destructive/15 border border-destructive/40 text-destructive text-xs font-medium flex items-center justify-between">
-            <span>{submitError}</span>
-            <button
-              type="button"
-              onClick={() => setSubmitError(null)}
-              className="text-destructive font-bold text-xs underline ml-2 cursor-pointer"
-            >
-              Dismiss
-            </button>
-          </div>
-        )}
 
         {/* Post Title (Required) */}
         <input
@@ -632,14 +535,15 @@ export function CreatePostContainer() {
             <button
               type="button"
               onClick={() => fileInputRef.current?.click()}
+              disabled={isSubmitting}
               className={`inline-flex items-center gap-2 min-h-[40px] px-3.5 py-2 rounded-full text-xs font-medium transition-colors cursor-pointer ${
-                imageUrl
+                image
                   ? "bg-primary/15 text-primary"
                   : "text-muted-foreground hover:text-foreground hover:bg-secondary/70"
               }`}
             >
               <ImageIcon className="w-4 h-4" />
-              <span>{imageUrl ? "Change Image" : "Image"}</span>
+              <span>{image ? "Change Image" : "Image"}</span>
             </button>
 
             <button
@@ -706,13 +610,13 @@ export function CreatePostContainer() {
       <Dialog open={isImagePreviewOpen} onOpenChange={setIsImagePreviewOpen}>
         <DialogContent className="max-w-4xl w-[95vw] p-2 sm:p-4 bg-background/95 border-border/60 rounded-2xl">
           <DialogTitle className="sr-only">
-            {fileName || "Full image preview"}
+            {image?.file.name ?? "Full image preview"}
           </DialogTitle>
-          {imageUrl && (
+          {image && (
             <div className="relative w-full h-[75vh] max-h-[800px]">
               <Image
-                src={imageUrl}
-                alt={fileName || "Full image preview"}
+                src={image.previewUrl}
+                alt={image.file.name}
                 fill
                 className="object-contain"
                 unoptimized
