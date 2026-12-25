@@ -13,7 +13,11 @@ from PIL import Image, ImageCms
 from apps.media import images, scanners, services, storage
 from apps.media.models import MediaUpload
 from apps.media.scanners import UploadRejected
-from apps.media.tasks import MAX_RETRIES, process_post_upload_task
+from apps.media.tasks import (
+    MAX_RETRIES,
+    process_post_upload_task,
+    purge_discarded_banners_task,
+)
 from apps.media.tests.images import image_bytes, png_declaring
 from apps.users.tests.factories import UserFactory
 
@@ -396,3 +400,69 @@ def test_very_tall_images_shrink_to_what_webp_can_store():
     result = images.to_post_webp(_png(Image.new("RGB", (400, 20_000), "red")))
     assert result.height == images.WEBP_MAX_SIDE
     assert _open(result.full).size == (result.width, result.height)
+
+
+# --- Purge of unused uploads ---
+
+
+@pytest.fixture
+def ready_upload(fake_r2):
+    def ready_upload(*, hours_old=25, **fields) -> MediaUpload:
+        upload = MediaUpload.objects.create(
+            owner=UserFactory(),
+            kind=fields.pop("kind", MediaUpload.Kind.POST),
+            status=MediaUpload.Status.READY,
+            content_type="image/png",
+            **fields,
+        )
+        upload.result_key, upload.thumb_key = f"{upload.id.hex}.webp", f"{upload.id.hex}_t.webp"
+        upload.save()
+        created_at = timezone.now() - timedelta(hours=hours_old)
+        MediaUpload.objects.filter(pk=upload.pk).update(created_at=created_at)
+        for key in (upload.result_key, upload.thumb_key):
+            fake_r2.objects[key] = b"webp"
+        return upload
+
+    return ready_upload
+
+
+@pytest.mark.django_db
+def test_purge_discards_only_old_unclaimed_post_uploads(
+    ready_upload, fake_r2, django_capture_on_commit_callbacks
+):
+    unused = ready_upload()
+    kept = [
+        ready_upload(hours_old=23),
+        ready_upload(claimed_at=timezone.now()),
+        ready_upload(kind=MediaUpload.Kind.BANNER),
+    ]
+    with django_capture_on_commit_callbacks(execute=True):
+        purge_discarded_banners_task()
+
+    unused.refresh_from_db()
+    assert (unused.status, unused.result_key, unused.thumb_key) == ("discarded", "", "")
+    assert set(fake_r2.objects) == {key for u in kept for key in (u.result_key, u.thumb_key)}
+    assert all(MediaUpload.objects.get(pk=u.pk).status == "ready" for u in kept)
+
+
+@pytest.mark.django_db
+def test_purge_retries_when_only_the_thumbnail_delete_failed(
+    ready_upload, fake_r2, monkeypatch, django_capture_on_commit_callbacks
+):
+    upload = ready_upload()
+
+    def thumb_delete_fails(key):
+        if key == upload.thumb_key:
+            raise EndpointConnectionError(endpoint_url="https://r2.test")
+        fake_r2.delete(key)
+
+    with monkeypatch.context() as patch:
+        patch.setattr(storage, "delete", thumb_delete_fails)
+        with django_capture_on_commit_callbacks(execute=True):
+            purge_discarded_banners_task()
+    assert set(fake_r2.objects) == {upload.thumb_key}
+
+    purge_discarded_banners_task()
+    assert fake_r2.objects == {}
+    upload.refresh_from_db()
+    assert (upload.result_key, upload.thumb_key) == ("", "")

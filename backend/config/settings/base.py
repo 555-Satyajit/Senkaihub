@@ -179,7 +179,7 @@ CELERY_BEAT_SCHEDULER = "django_celery_beat.schedulers:DatabaseScheduler"
 CELERY_BEAT_SCHEDULE = {
     "purge-discarded-banners": {
         "task": "apps.media.tasks.purge_discarded_banners_task",
-        "schedule": 3600,  # seconds; retries R2 deletes that failed when a banner was discarded
+        "schedule": 3600,  # seconds; retries failed R2 deletes and drops unused post images
     },
     # Valkey write-behind flushes (apps.posts.tasks). Each run drains up to 1000 dirty ids.
     "flush-soul-shards": {

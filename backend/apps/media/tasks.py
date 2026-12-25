@@ -36,4 +36,9 @@ PROCESS_TASKS = {
 
 @shared_task
 def purge_discarded_banners_task() -> None:
-    services.purge_discarded_banners()
+    """Hourly cleanup for every kind of upload.
+
+    Keeps its original name: the database scheduler would go on running a renamed task's old row.
+    """
+    services.purge_discarded_uploads()
+    services.discard_unused_post_uploads()

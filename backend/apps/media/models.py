@@ -36,6 +36,9 @@ class MediaUpload(models.Model):
     width = models.PositiveIntegerField(null=True, blank=True)
     height = models.PositiveIntegerField(null=True, blank=True)
     bytes = models.PositiveIntegerField(null=True, blank=True)
+    # Post images only: when a post took this upload. It stays set if that post is deleted, so an
+    # upload is single-use and its files outlive the post (Hall of Fame snapshots show them).
+    claimed_at = models.DateTimeField(null=True, blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
 

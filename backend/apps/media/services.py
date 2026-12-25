@@ -21,6 +21,8 @@ UPLOADS_PER_HOUR = 20
 # An upload that sits in a state longer than this is treated as lost (e.g. no worker running).
 PENDING_TIMEOUT = timedelta(minutes=10)
 PROCESSING_TIMEOUT = timedelta(minutes=2)
+# How long a processed post image waits for its post before it is deleted.
+UNUSED_POST_UPLOAD_TTL = timedelta(hours=24)
 IMMUTABLE_CACHE_CONTROL = "public, max-age=31536000, immutable"
 
 ERROR_MESSAGES = {
@@ -169,6 +171,32 @@ def post_image_urls(upload: MediaUpload) -> dict[str, str | None]:
     }
 
 
+def claim_post_upload(owner, upload_id) -> MediaUpload:
+    """Take the owner's ready post upload for a new post. Each upload can be used once.
+
+    Call it in the transaction that creates the post: the row stays locked until that commits,
+    so a second post (or the purge) can't take the same upload, and a rollback frees it.
+    """
+    upload = (
+        MediaUpload.objects.select_for_update()
+        .filter(
+            pk=upload_id,
+            owner=owner,
+            kind=MediaUpload.Kind.POST,
+            status=MediaUpload.Status.READY,
+            claimed_at__isnull=True,
+        )
+        .first()
+    )
+    if upload is None:
+        raise RuleViolation(
+            "invalid_image_upload", "That image can't be used. Upload it again and retry."
+        )
+    upload.claimed_at = timezone.now()
+    upload.save(update_fields=["claimed_at", "updated_at"])
+    return upload
+
+
 def banner_url(upload: MediaUpload) -> str | None:
     if upload.status != MediaUpload.Status.READY:
         return None
@@ -296,8 +324,8 @@ def process_post_upload(upload_id) -> None:
 def _discard(uploads: list[MediaUpload]) -> None:
     """Mark uploads discarded now and delete their files once that commits.
 
-    A discarded row keeps its result_key until the file is really gone, so a failed delete is
-    retried by purge_discarded_banners instead of leaking the file.
+    A discarded row keeps its keys until the files are really gone, so a failed delete is
+    retried by purge_discarded_uploads instead of leaking the files.
     """
     if not uploads:
         return
@@ -308,25 +336,38 @@ def _discard(uploads: list[MediaUpload]) -> None:
     def delete_files():
         for upload in uploads:
             _delete_quietly(upload.source_key)
-            _delete_result(upload.pk, upload.result_key)
+            _delete_results(upload.pk, upload.result_key, upload.thumb_key)
 
     transaction.on_commit(delete_files)
 
 
-def _delete_result(upload_id, result_key: str) -> None:
-    if result_key and _delete_quietly(result_key):
+def _delete_results(upload_id, result_key: str, thumb_key: str) -> None:
+    deleted = [_delete_quietly(key) for key in (result_key, thumb_key)]
+    if all(deleted):
         MediaUpload.objects.filter(pk=upload_id, status=MediaUpload.Status.DISCARDED).update(
-            result_key=""
+            result_key="", thumb_key=""
         )
 
 
-def purge_discarded_banners() -> None:
+def purge_discarded_uploads() -> None:
     """Retry deleting files of discarded uploads whose first delete failed."""
     leftovers = MediaUpload.objects.filter(status=MediaUpload.Status.DISCARDED).exclude(
-        result_key=""
+        result_key="", thumb_key=""
     )
-    for upload_id, result_key in leftovers.values_list("pk", "result_key"):
-        _delete_result(upload_id, result_key)
+    for upload_id, result_key, thumb_key in leftovers.values_list("pk", "result_key", "thumb_key"):
+        _delete_results(upload_id, result_key, thumb_key)
+
+
+def discard_unused_post_uploads() -> None:
+    """Discard processed post images that no post took within UNUSED_POST_UPLOAD_TTL."""
+    with transaction.atomic():
+        unused = MediaUpload.objects.select_for_update().filter(
+            kind=MediaUpload.Kind.POST,
+            status=MediaUpload.Status.READY,
+            claimed_at__isnull=True,
+            created_at__lt=timezone.now() - UNUSED_POST_UPLOAD_TTL,
+        )
+        _discard(list(unused))
 
 
 def discard_unused_banners(owner) -> None:
