@@ -39,6 +39,11 @@ describe("toProfileView", () => {
     expect(view.achievements).toEqual([]);
   });
 
+  it("marks only verified artists as verified", () => {
+    expect(toProfileView(profile).isVerifiedArtist).toBe(false);
+    expect(toProfileView({ ...profile, is_verified_artist: true }).isVerifiedArtist).toBe(true);
+  });
+
   it("falls back to the username when there is no display name", () => {
     expect(toProfileView({ ...profile, display_name: "" }).name).toBe("gojo");
   });

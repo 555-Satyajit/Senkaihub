@@ -3,12 +3,13 @@
 import { useState } from "react";
 import Image from "next/image";
 import Link from "next/link";
-import { ShieldCheck, UserCheck, UserPlus, MessageSquare } from "lucide-react";
+import { UserCheck, UserPlus, MessageSquare } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { SoulShardIcon } from "@/components/icons/soul-shard-icon";
 import { ClanBannerGuildIcon } from "@/components/icons/clan-banner-guild-icon";
 import { ApexChampionBadge } from "@/features/hall-of-fame";
 import { UserProfile } from "../model/profile-types";
+import { VerifiedArtistBadge } from "./VerifiedArtistBadge";
 
 interface ProfileHeaderCardProps {
   profile: UserProfile;
@@ -134,12 +135,12 @@ export function ProfileHeaderCard({
               )}
             </div>
 
-            {/* Name, Verified Badge & Clan */}
+            {/* Name, badges & clan */}
             <div className="flex items-center justify-center flex-wrap gap-1.5 mt-3">
               <h2 className="font-heading font-black text-lg md:text-[20px] text-foreground leading-tight">
                 {profile.name}
               </h2>
-              <ShieldCheck className="w-4 h-4 text-accent" />
+              {profile.isVerifiedArtist && <VerifiedArtistBadge />}
               {profile.apexChampion && (
                 <ApexChampionBadge champion={profile.apexChampion} size="md" />
               )}
