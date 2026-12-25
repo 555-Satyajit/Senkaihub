@@ -6,7 +6,7 @@ import { isPostUploadBusy, postStatusPollInterval, stateFromPostStatus } from ".
 
 const status = (overrides: Partial<PostUploadStatus>): PostUploadStatus => ({
   id: "u1", status: "processing", image_url: null, thumbnail_url: null, blur_data_url: null,
-  error_code: null, error_message: null, ...overrides,
+  ai_metadata_detected: false, error_code: null, error_message: null, ...overrides,
 });
 
 describe("stateFromPostStatus", () => {

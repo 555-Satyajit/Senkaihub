@@ -2,6 +2,7 @@ from collections.abc import Collection
 
 from django.contrib.auth import get_user_model
 from django.db import IntegrityError, transaction
+from django.db.models import Q
 from django.utils import timezone
 
 from common.errors import RuleViolation
@@ -129,13 +130,18 @@ def update_resolution_note(signal: IntegritySignal, note: str) -> None:
     signal.resolution_note = note
 
 
-def lock_reporters(signals: Collection[IntegritySignal]) -> list[int]:
+def lock_reporters(
+    signals: Collection[IntegritySignal], *, also: Collection[int] = ()
+) -> list[int]:
     """Lock everyone who reported these signals, in id order like recompute_trust_levels.
+
+    `also` adds users the same transaction will write to later, such as an author getting a strike.
 
     Call it once for all signals of a transaction: locking per signal could deadlock with that job.
     """
     reporters = Report.objects.filter(signal__in=signals).order_by().values("reporter_id")
-    users = get_user_model().objects.select_for_update(no_key=True).filter(pk__in=reporters)
+    users = get_user_model().objects.select_for_update(no_key=True)
+    users = users.filter(Q(pk__in=reporters) | Q(pk__in=also))
     return list(users.order_by("pk").values_list("pk", flat=True))
 
 

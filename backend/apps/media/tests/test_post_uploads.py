@@ -67,6 +67,7 @@ def test_start_returns_a_presigned_url_for_the_original(user_client, fake_r2):
         "image_url": None,
         "thumbnail_url": None,
         "blur_data_url": None,
+        "ai_metadata_detected": False,
         "error_code": None,
         "error_message": None,
     }
@@ -198,6 +199,7 @@ def test_full_flow_ends_ready_with_three_urls(process, fake_r2):
         "image_url": f"https://media.test/{base}.webp",
         "thumbnail_url": f"https://media.test/{base}_thumb.webp",
         "blur_data_url": upload.blur_data_url,
+        "ai_metadata_detected": False,
         "error_code": None,
         "error_message": None,
     }

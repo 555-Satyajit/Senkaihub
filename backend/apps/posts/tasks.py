@@ -8,6 +8,7 @@ from django.db.models import F
 from apps.users.services import recompute_shards_earned
 
 from . import shard_store
+from .apex_hof_review import publish_provisional_hof
 from .apex_services import (
     GalleryLane,
     compute_latest_closed_hall_of_fame,
@@ -189,6 +190,14 @@ def compute_hall_of_fame_task(period_type: PeriodType) -> int:
     period_key, written = compute_latest_closed_hall_of_fame(period_type)
     logger.info("Hall of Fame %s %s: wrote %d entries", period_type, period_key, written)
     return written
+
+
+@shared_task(ignore_result=True)
+def publish_provisional_hof_task() -> int:
+    """Hourly: publish Hall of Fame entries whose review window is over."""
+    published = publish_provisional_hof()
+    logger.info("Hall of Fame: published %d entries", published)
+    return published
 
 
 @shared_task(ignore_result=True)

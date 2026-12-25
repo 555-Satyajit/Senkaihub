@@ -36,6 +36,8 @@ class MediaUpload(models.Model):
     width = models.PositiveIntegerField(null=True, blank=True)
     height = models.PositiveIntegerField(null=True, blank=True)
     bytes = models.PositiveIntegerField(null=True, blank=True)
+    # Post images only: AI generator tags found in the original (scanners.ai_metadata), or null.
+    ai_metadata = models.JSONField(null=True, blank=True)
     # Post images only: when a post took this upload. It stays set if that post is deleted, so an
     # upload is single-use and its files outlive the post (Hall of Fame snapshots show them).
     claimed_at = models.DateTimeField(null=True, blank=True)

@@ -18,7 +18,8 @@ from ninja.errors import HttpError
 from apps.media import storage
 from apps.media.selectors import mentions_post_upload
 from apps.media.services import claim_post_upload, post_image_urls
-from apps.moderation.services import attach_upload_signals
+from apps.moderation.models import IntegritySignal
+from apps.moderation.services import attach_upload_signals, record_signal
 from apps.users.services import recompute_shards_earned
 from common.errors import RuleViolation
 from common.external_url import validate_external_url
@@ -26,7 +27,7 @@ from common.ip_hash import hash_ip
 
 from . import shard_store
 from .apex_keys import APEX_GALLERY_CACHE_VER_KEY, GALLERY_LANES, gallery_zset_key
-from .apex_status import shard_counts_for_apex
+from .apex_status import is_apex_banned, shard_counts_for_apex
 from .models import (
     CommentSoulShard,
     PollOption,
@@ -49,6 +50,7 @@ MAX_BLUR_DATA_URL_LENGTH = 4096
 POST_IDEMPOTENCY_TTL = 24 * 60 * 60  # seconds a replayed Idempotency-Key returns the same post
 POST_IDEMPOTENCY_LOCK_TTL = 30
 MAX_APEX_REASON = 200
+AI_CONFLICT_HOLD_REASON = "ai_metadata_conflict"
 
 
 def _is_webp_data_url(value: str) -> bool:
@@ -87,8 +89,19 @@ def _clean_source_url(raw: str, provenance: str) -> str:
     return url
 
 
-def _validate_gallery_opt_in(category: PostCategory, image_url: str, provenance: str) -> None:
-    """A post opting into the gallery needs an image, an eligible category, and to be no repost."""
+def _validate_gallery_opt_in(
+    author, category: PostCategory, image_url: str, provenance: str
+) -> None:
+    """Entering the gallery takes an author who isn't banned and an eligible, non-repost image."""
+    if is_apex_banned(author):
+        raise RuleViolation(
+            "apex_banned", "You can't enter posts into The Apex right now.", status=403
+        )
+    _validate_gallery_post(category, image_url, provenance)
+
+
+def _validate_gallery_post(category: PostCategory, image_url: str, provenance: str) -> None:
+    """A gallery post needs an image, an eligible category, and to be no repost."""
     if provenance == Post.Provenance.REPOST:
         raise RuleViolation("gallery_repost", "Reposts can't enter the Apex Gallery.", status=422)
     if not category.is_active or not category.is_gallery_eligible or not image_url:
@@ -169,7 +182,7 @@ def create_post(author, data: PostCreateIn) -> Post:
         raise HttpError(400, "Invalid or inactive post category.")
 
     if data.include_in_gallery:
-        _validate_gallery_opt_in(category, image_url, data.provenance)
+        _validate_gallery_opt_in(author, category, image_url, data.provenance)
 
     spoiler_threshold = ""
     if data.is_spoiler:
@@ -200,6 +213,8 @@ def create_post(author, data: PostCreateIn) -> Post:
     )
     if upload is not None:
         attach_upload_signals(upload, post)
+        if upload.ai_metadata and provenance == Post.Provenance.ORIGINAL:
+            _hold_ai_conflict(post, upload)
     if cleaned_poll_options:
         PollOption.objects.bulk_create(
             [
@@ -209,6 +224,24 @@ def create_post(author, data: PostCreateIn) -> Post:
         )
 
     return post
+
+
+def _hold_ai_conflict(post: Post, upload) -> None:
+    """The post says "original" but its file carries AI tags: it waits for an admin.
+
+    It stays in the feed. If the artist is right, the admin dismisses the signal, which releases
+    the post.
+    """
+    hold_post(post, AI_CONFLICT_HOLD_REASON)
+    record_signal(
+        kind=IntegritySignal.Kind.PROVENANCE_CONFLICT,
+        severity=IntegritySignal.Severity.MEDIUM,
+        post=post,
+        upload=upload,
+        subject_user=post.author,
+        details={"declared": post.provenance, "generator": upload.ai_metadata["generator"]},
+        dedupe_key="ai_metadata",
+    )
 
 
 def create_post_once(author, data: PostCreateIn, idempotency_key: str = "") -> Post:
@@ -611,7 +644,11 @@ def update_post(user, public_id: UUID, data: PostUpdateIn) -> Post:
 
     if data.include_in_gallery is not None:
         if data.include_in_gallery:
-            _validate_gallery_opt_in(post.category, post.image_url, post.provenance)
+            image = (post.category, post.image_url, post.provenance)
+            if post.include_in_gallery:  # already in: a banned author can still edit the post
+                _validate_gallery_post(*image)
+            else:
+                _validate_gallery_opt_in(user, *image)
         post.include_in_gallery = data.include_in_gallery
         update_fields.append("include_in_gallery")
 
