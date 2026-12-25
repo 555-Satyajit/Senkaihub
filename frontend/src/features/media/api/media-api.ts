@@ -8,6 +8,8 @@ export type BannerUploadSlot = components["schemas"]["BannerUploadStartOut"];
 export type UploadStatus = components["schemas"]["UploadStatusOut"];
 export type PostUploadSlot = components["schemas"]["PostUploadStartOut"];
 export type PostUploadStatus = components["schemas"]["PostUploadStatusOut"];
+export type ProofUploadSlot = components["schemas"]["ProofUploadStartOut"];
+export type ProofUploadStatus = components["schemas"]["ProofUploadStatusOut"];
 
 /** Asks the API for a presigned R2 URL the browser can PUT the prepared banner to. */
 export async function startBannerUpload(file: Blob): Promise<BannerUploadSlot> {
@@ -25,7 +27,7 @@ export async function startBannerUpload(file: Blob): Promise<BannerUploadSlot> {
  */
 export async function uploadToR2(
   file: Blob,
-  slot: BannerUploadSlot | PostUploadSlot,
+  slot: BannerUploadSlot | PostUploadSlot | ProofUploadSlot,
   onProgress: (fraction: number) => void,
   signal?: AbortSignal,
 ): Promise<void> {
@@ -89,6 +91,32 @@ export async function confirmPostUpload(uploadId: string): Promise<PostUploadSta
 
 export async function fetchPostUploadStatus(uploadId: string): Promise<PostUploadStatus> {
   const { data, error, response } = await apiClient.GET("/api/media/post-uploads/{upload_id}", {
+    params: { path: { upload_id: uploadId } },
+  });
+  if (error) throw new ApiRequestError(response.status, error);
+  return data;
+}
+
+/** Asks the API for a presigned URL to PUT a private proof image to. */
+export async function startProofUpload(file: Blob): Promise<ProofUploadSlot> {
+  const { data, error, response } = await apiClient.POST("/api/media/proof-uploads", {
+    body: { content_type: file.type, size: file.size },
+  });
+  if (error) throw new ApiRequestError(response.status, error);
+  return data;
+}
+
+export async function confirmProofUpload(uploadId: string): Promise<ProofUploadStatus> {
+  const { data, error, response } = await apiClient.POST(
+    "/api/media/proof-uploads/{upload_id}/confirm",
+    { params: { path: { upload_id: uploadId } } },
+  );
+  if (error) throw new ApiRequestError(response.status, error);
+  return data;
+}
+
+export async function fetchProofUploadStatus(uploadId: string): Promise<ProofUploadStatus> {
+  const { data, error, response } = await apiClient.GET("/api/media/proof-uploads/{upload_id}", {
     params: { path: { upload_id: uploadId } },
   });
   if (error) throw new ApiRequestError(response.status, error);

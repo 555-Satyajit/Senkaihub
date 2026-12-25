@@ -9,8 +9,8 @@ import {
 } from "./apex-api";
 import type { ApiApexGallery, ApiHallOfFameEntry, ApiPostCategory } from "./apex-mappers";
 
-const fanArt: ApiPostCategory = { id: 1, name: "Fan Art", slug: "fan-art", is_gallery_eligible: true };
-const review: ApiPostCategory = { id: 2, name: "Review", slug: "review", is_gallery_eligible: false };
+const fanArt: ApiPostCategory = { id: 1, name: "Fan Art", slug: "fan-art", is_gallery_eligible: true, is_ai_category: false };
+const review: ApiPostCategory = { id: 2, name: "Review", slug: "review", is_gallery_eligible: false, is_ai_category: false };
 
 const post: ApiApexGallery["items"][number] = {
   public_id: "p1",
@@ -29,6 +29,7 @@ const post: ApiApexGallery["items"][number] = {
   apex_champion: { count: 2, best_rank: 1, latest_period_type: "weekly", latest_period_key: "2026-W50" },
   provenance: "original",
   source_url: "",
+  is_verified_oc: false,
   spoiler_threshold: "",
   poll_duration: "",
   poll_options: [],

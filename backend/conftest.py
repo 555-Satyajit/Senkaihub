@@ -10,32 +10,46 @@ class FakeR2:
     """In-memory stand-in for apps.media.storage's R2 calls, so tests never hit the network."""
 
     def __init__(self):
-        self.objects: dict[str, bytes] = {}
+        self.objects: dict[str, bytes] = {}  # the public bucket
+        self.private: dict[str, bytes] = {}
         self.meta: dict[str, dict] = {}
 
-    def presigned_put_url(self, key, *, content_type, content_length, expires_in):
-        return f"https://r2.test/put/{key}?type={content_type}&length={content_length}"
+    def _bucket(self, private):
+        if private:
+            storage.private_bucket()  # raises when there is none, as the real calls do
+        return self.private if private else self.objects
 
-    def download(self, key, *, max_bytes):
-        if key not in self.objects:
+    def presigned_put_url(self, key, *, content_type, content_length, expires_in, private=False):
+        self._bucket(private)
+        folder = "put-private" if private else "put"
+        return f"https://r2.test/{folder}/{key}?type={content_type}&length={content_length}"
+
+    def presigned_private_url(self, key, *, expires_in):
+        self._bucket(True)
+        return f"https://r2.test/private/{key}?expires={expires_in}"
+
+    def download(self, key, *, max_bytes, private=False):
+        objects = self._bucket(private)
+        if key not in objects:
             raise storage.ObjectMissing(key)
-        if len(self.objects[key]) > max_bytes:
+        if len(objects[key]) > max_bytes:
             raise storage.ObjectTooLarge(key)
-        return self.objects[key]
+        return objects[key]
 
-    def upload(self, key, data, *, content_type, cache_control):
-        self.objects[key] = data
+    def upload(self, key, data, *, content_type, cache_control, private=False):
+        self._bucket(private)[key] = data
         self.meta[key] = {"content_type": content_type, "cache_control": cache_control}
 
-    def delete(self, key):
-        self.objects.pop(key, None)
+    def delete(self, key, *, private=False):
+        self._bucket(private).pop(key, None)
 
 
 @pytest.fixture
 def fake_r2(monkeypatch, settings):
     settings.R2_PUBLIC_BASE_URL = "https://media.test"
     fake = FakeR2()
-    for name in ("presigned_put_url", "download", "upload", "delete"):
+    names = ("presigned_put_url", "presigned_private_url", "download", "upload", "delete")
+    for name in names:
         monkeypatch.setattr(storage, name, getattr(fake, name))
     return fake
 

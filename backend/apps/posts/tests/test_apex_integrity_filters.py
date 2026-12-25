@@ -7,6 +7,7 @@ import pytest
 from django.test import Client
 from django.utils import timezone
 
+from apps.media.models import MediaUpload
 from apps.posts import apex_services, shard_store
 from apps.posts.apex_keys import gallery_zset_key
 from apps.posts.apex_services import compute_hall_of_fame, rebuild_gallery_sets
@@ -177,15 +178,31 @@ def test_hold_survives_a_missing_or_failing_valkey(
     assert posts["original"].apex_status == S.HELD
 
 
+def test_ai_work_can_opt_in_only_in_ai_categories(posts, client):
+    """The same rule as provenance_apex_q, or the opt-in would succeed and show nothing."""
+    client.force_login(posts["original"].author)
+    for title, may_enter in (("ai in art", False), ("assisted in art", False), ("ai in ai", True)):
+        response = client.patch(
+            f"/api/posts/{posts[title].public_id}",
+            {"include_in_gallery": True},
+            content_type="application/json",
+        )
+        assert response.status_code == (200 if may_enter else 422)
+        assert may_enter or response.json()["code"] == "gallery_ai_category"
+
+
 def test_reposts_cannot_opt_in_on_create_or_edit(categories, posts, client):
     author = posts["repost"].author
     client.force_login(author)
+    upload = MediaUpload.objects.create(
+        owner=author, kind="post", status="ready", content_type="image/png", result_key="posts/1/a"
+    )
     created = client.post(
         "/api/posts/",
         {
             "title": "Found this",
             "category_slug": "fan-art",
-            "image_url": "https://media.test/posts/1/a.webp",
+            "image_upload_id": str(upload.id),
             "provenance": "repost",
             "source_url": "https://www.pixiv.net/artworks/1",
             "include_in_gallery": True,

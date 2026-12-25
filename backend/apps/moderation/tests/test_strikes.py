@@ -10,6 +10,7 @@ from django.test import Client
 from django.urls import reverse
 from django.utils import timezone
 
+from apps.media.models import MediaUpload
 from apps.moderation.models import IntegritySignal, Strike
 from apps.moderation.queue_services import (
     QueueAction,
@@ -209,10 +210,13 @@ def _request(user, method, url, **data):
 def test_opting_in_while_banned_is_forbidden(settings, artist, category, moderator):
     settings.R2_PUBLIC_BASE_URL = "https://media.test"
     issue_strike(artist, "stolen_art", by=moderator)
+    upload = MediaUpload.objects.create(
+        owner=artist, kind="post", status="ready", content_type="image/png", result_key="posts/1/a"
+    )
     new = {
         "title": "New",
         "category_slug": "art",
-        "image_url": f"https://media.test/posts/{artist.pk}/a.webp",
+        "image_upload_id": str(upload.id),
     }
     res = _request(artist, "post", "/api/posts/", **new, include_in_gallery=True)
     assert (res.status_code, res.json()["code"]) == (403, "apex_banned")

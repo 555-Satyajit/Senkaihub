@@ -11,9 +11,9 @@ from django.db.models import (
     Subquery,
     When,
 )
-from django.db.models.functions import Coalesce
+from django.db.models.functions import Coalesce, Now
 
-from apps.posts.models import Post
+from apps.posts.models import OriginalProof, Post
 
 from .models import IntegritySignal, Strike
 
@@ -47,21 +47,34 @@ def _severity_rank(field: str) -> Case:
     return Case(*[When(**{field: value}, then=rank) for value, rank in _SEVERITY_RANK.items()])
 
 
+# A value of the queue's `kind` filter next to IntegritySignal.Kind: Verified OC proofs to review.
+PROOF_KIND = "proof"
+
+
 def review_queue(*, kind: str = "", severity: str = "", apex_status: str = "") -> QuerySet[Post]:
-    """Posts with open signals: highest severity first, then the one waiting longest.
+    """Posts with open signals or a pending proof: highest severity first, then the longest wait.
 
     `kind` and `severity` must match the same open signal. Every open signal of a listed post is
-    in `post.open_signals`, whatever the filters, so a decision is never made on partial evidence.
+    in `post.open_signals` and its pending proof, if any, in `post.pending_proofs`, whatever the
+    filters, so a decision is never made on partial evidence. A proof has no severity: posts with
+    only a proof come last, and a severity filter leaves them out.
     """
     is_open = Q(integrity_signals__status=IntegritySignal.Status.OPEN)
     matching = IntegritySignal.objects.filter(
         post=OuterRef("pk"), status=IntegritySignal.Status.OPEN
     )
-    if kind:
-        matching = matching.filter(kind=kind)
+    pending = OriginalProof.objects.filter(status=OriginalProof.Status.PENDING)
+    has_proof = Exists(pending.filter(post=OuterRef("pk")))
     if severity:
         matching = matching.filter(severity=severity)
-    posts = Post.objects.filter(Exists(matching))
+    if kind == PROOF_KIND:
+        posts = Post.objects.filter(has_proof)
+        if severity:
+            posts = posts.filter(Exists(matching))
+    elif kind or severity:
+        posts = Post.objects.filter(Exists(matching.filter(kind=kind) if kind else matching))
+    else:
+        posts = Post.objects.filter(Exists(matching) | has_proof)
     if apex_status:
         posts = posts.filter(apex_status=apex_status)
 
@@ -78,13 +91,23 @@ def review_queue(*, kind: str = "", severity: str = "", apex_status: str = "") -
     )
     return (
         posts.annotate(
-            top_severity=Max(_severity_rank("integrity_signals__severity"), filter=is_open),
-            oldest_signal=Min("integrity_signals__created_at", filter=is_open),
+            # Without open signals both would be null, which Postgres sorts first.
+            top_severity=Coalesce(
+                Max(_severity_rank("integrity_signals__severity"), filter=is_open), 0
+            ),
+            waiting_since=Coalesce(
+                Min("integrity_signals__created_at", filter=is_open),
+                Subquery(pending.filter(post=OuterRef("pk")).values("created_at")[:1]),
+                Now(),
+            ),
             author_strikes=Coalesce(Subquery(strikes), 0),
         )
         .select_related("author")
         .prefetch_related(
-            Prefetch("integrity_signals", queryset=open_signals, to_attr="open_signals")
+            Prefetch("integrity_signals", queryset=open_signals, to_attr="open_signals"),
+            Prefetch(
+                "proofs", queryset=pending.prefetch_related("uploads"), to_attr="pending_proofs"
+            ),
         )
-        .order_by("-top_severity", "oldest_signal", "id")
+        .order_by("-top_severity", "waiting_since", "id")
     )

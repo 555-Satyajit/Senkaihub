@@ -3,13 +3,16 @@ from uuid import UUID
 
 from django.http import HttpRequest
 from ninja import Router, Status
+from ninja.security import django_auth
 from ninja.throttling import BaseThrottle, UserRateThrottle
 
 from common.auth import onboarded_auth
+from common.errors import ErrorOut
 from common.ip_hash import hash_ip
 
 from .apex_selectors import get_hall_of_fame, list_gallery, list_hof_periods
 from .apex_services import GalleryLane
+from .proof_services import latest_proof, submit_proof
 from .schemas import (
     ApexGalleryOut,
     ApexPeriodType,
@@ -28,6 +31,9 @@ from .schemas import (
     PostDetailOut,
     PostOut,
     PostUpdateIn,
+    ProofIn,
+    ProofOut,
+    ProofStateOut,
     ShardToggleOut,
 )
 from .selectors import (
@@ -249,3 +255,31 @@ def remove_post(request: HttpRequest, public_id: UUID):
     """Delete a post owned by the authenticated user."""
     delete_post(request.user, public_id)
     return Status(204, None)
+
+
+@router.post(
+    "/{public_id}/proof",
+    response={
+        201: ProofOut,
+        400: ErrorOut,
+        401: ErrorOut,
+        404: ErrorOut,
+        409: ErrorOut,
+        422: ErrorOut,
+    },
+    auth=onboarded_auth,
+)
+def submit_post_proof(request: HttpRequest, public_id: UUID, payload: ProofIn):
+    """Send private process images that show the post is the author's own work."""
+    proof = submit_proof(request.user, public_id, upload_ids=payload.upload_ids, note=payload.note)
+    return Status(201, proof)
+
+
+@router.get(
+    "/{public_id}/proof",
+    response={200: ProofStateOut, 401: ErrorOut, 404: ErrorOut},
+    auth=django_auth,
+)
+def get_post_proof(request: HttpRequest, public_id: UUID):
+    """The state of the newest proof of the author's own post."""
+    return {"proof": latest_proof(request.user, public_id)}

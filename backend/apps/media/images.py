@@ -157,8 +157,3 @@ def encode_post(image: Image.Image) -> PostImages:
         thumb=_webp(_shrink(image, POST_THUMB_WIDTH), 80, icc_profile),
         blur_data_url=f"data:image/webp;base64,{base64.b64encode(_webp(blur, 60)).decode('ascii')}",
     )
-
-
-def to_post_webp(data: bytes) -> PostImages:
-    """Decode with the same guards as banners (formats, pixel cap, bomb check) and encode."""
-    return encode_post(open_image(data))

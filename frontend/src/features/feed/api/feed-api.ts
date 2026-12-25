@@ -1,13 +1,10 @@
-import { PostItem, PostCategory } from "../model/feed-types";
+import { PostItem, PostCategory, PostProvenance } from "../model/feed-types";
 
 import { mapApiApexChampion } from "@/features/hall-of-fame";
 import { API_BASE_URL as API_BASE, csrfHeaders } from "@/lib/api/client";
 import type { components } from "@/lib/api/schema";
 
 type FeedPostSchema = components["schemas"]["FeedPostOut"];
-
-/** How the work was made; fixed after creation. Only originals and AI work in AI categories compete in The Apex. */
-export type PostProvenance = NonNullable<FeedPostSchema["provenance"]>;
 
 export interface ApiFeedPost {
   public_id: string;
@@ -30,6 +27,7 @@ export interface ApiFeedPost {
   apex_champion?: FeedPostSchema["apex_champion"];
   provenance: PostProvenance;
   source_url: NonNullable<FeedPostSchema["source_url"]>;
+  is_verified_oc: FeedPostSchema["is_verified_oc"];
   spoiler_threshold: string;
   poll_duration: string;
   poll_options: { id: number; text: string; votes_count: number; order: number }[];
@@ -95,6 +93,9 @@ export function mapApiPostToPostItem(p: ApiFeedPost): PostItem {
     isApexGallery: p.is_apex_gallery ?? false,
     isBoosted: p.is_boosted ?? false,
     apexChampion: mapApiApexChampion(p.apex_champion),
+    provenance: p.provenance,
+    sourceUrl: p.source_url,
+    isVerifiedOc: p.is_verified_oc,
     userVoteOptionId: p.user_vote_option_id,
     commentsCount: p.comments_count,
     clanPointsEarned: 0,

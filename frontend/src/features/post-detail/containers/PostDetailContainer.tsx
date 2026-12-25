@@ -13,7 +13,7 @@ import {
   ShieldAlert,
   BarChart2
 } from "lucide-react";
-import { PostItem } from "@/features/feed/model/feed-types";
+import { PostBadges, type PostItem } from "@/features/feed";
 import { usePostActions } from "@/features/feed/hooks/usePostActions";
 import { usePostView } from "@/features/feed/hooks/usePostView";
 import { pollOptionViews } from "@/features/feed/model/poll";
@@ -23,7 +23,7 @@ import { Badge } from "@/components/ui/badge";
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import { FeedRightSidebar } from "@/features/feed/components/FeedRightSidebar";
 import { CommentThreadContainer } from "@/features/comments";
-import { ApexChampionBadge, ApexGalleryBadge, useRecordApexShard } from "@/features/hall-of-fame";
+import { useRecordApexShard } from "@/features/hall-of-fame";
 import { PostMoreMenuContainer } from "./PostMoreMenuContainer";
 import { SoulShardIcon } from "@/components/icons/soul-shard-icon";
 
@@ -117,7 +117,7 @@ export function PostDetailContainer({ post }: PostDetailContainerProps) {
           >
             <Bookmark className={`w-4 h-4 ${isBookmarked ? "fill-primary" : ""}`} />
           </Button>
-          <PostMoreMenuContainer postId={post.id} authorUsername={post.author.username} />
+          <PostMoreMenuContainer post={post} />
         </div>
       </div>
 
@@ -151,10 +151,7 @@ export function PostDetailContainer({ post }: PostDetailContainerProps) {
                     >
                       {post.author.username}
                     </Link>
-                    {post.isApexGallery && <ApexGalleryBadge />}
-                    {post.apexChampion && (
-                      <ApexChampionBadge champion={post.apexChampion} size="sm" />
-                    )}
+                    <PostBadges {...post} />
                     <Badge 
                       variant="outline"
                       className="text-[9px] md:text-[10px] font-semibold px-1.5 py-0 md:px-2 md:py-0.5 rounded-md border-border/80 bg-secondary/80 text-foreground shrink-0"

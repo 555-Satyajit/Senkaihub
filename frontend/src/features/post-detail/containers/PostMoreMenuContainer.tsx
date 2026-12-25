@@ -1,7 +1,7 @@
 "use client";
 
 import { useRef, useState } from "react";
-import { Flag, MoreHorizontal } from "lucide-react";
+import { BadgeCheck, Flag, MoreHorizontal } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
@@ -10,20 +10,24 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { useCurrentUser } from "@/features/auth";
+import type { PostItem } from "@/features/feed";
 import { ReportPostDialogContainer, canReportPost } from "@/features/report";
+import { VerifyOcDialogContainer, canVerifyPost } from "@/features/verified-oc";
 
 interface PostMoreMenuContainerProps {
-  postId: string;
-  authorUsername: string;
+  post: PostItem;
 }
 
-/** The post page's menu. Report is its only item, so it's hidden when the viewer can't report. */
-export function PostMoreMenuContainer({ postId, authorUsername }: PostMoreMenuContainerProps) {
+/** The post page's menu: verify your own work, or report someone else's. Hidden when it'd be empty. */
+export function PostMoreMenuContainer({ post }: PostMoreMenuContainerProps) {
   const { user } = useCurrentUser();
   const triggerRef = useRef<HTMLButtonElement>(null);
   const [isReportOpen, setIsReportOpen] = useState(false);
+  const [isVerifyOpen, setIsVerifyOpen] = useState(false);
+  const canReport = canReportPost(user?.username, post.author.username);
+  const canVerify = canVerifyPost(user?.username, post);
 
-  if (!canReportPost(user?.username, authorUsername)) return null;
+  if (!canReport && !canVerify) return null;
 
   return (
     <>
@@ -35,18 +39,36 @@ export function PostMoreMenuContainer({ postId, authorUsername }: PostMoreMenuCo
           <MoreHorizontal aria-hidden="true" />
         </DropdownMenuTrigger>
         <DropdownMenuContent align="end" className="w-44">
-          <DropdownMenuItem variant="destructive" onClick={() => setIsReportOpen(true)}>
-            <Flag aria-hidden="true" />
-            Report post
-          </DropdownMenuItem>
+          {canVerify && (
+            <DropdownMenuItem onClick={() => setIsVerifyOpen(true)}>
+              <BadgeCheck aria-hidden="true" />
+              Verify as OC
+            </DropdownMenuItem>
+          )}
+          {canReport && (
+            <DropdownMenuItem variant="destructive" onClick={() => setIsReportOpen(true)}>
+              <Flag aria-hidden="true" />
+              Report post
+            </DropdownMenuItem>
+          )}
         </DropdownMenuContent>
       </DropdownMenu>
-      <ReportPostDialogContainer
-        postId={postId}
-        open={isReportOpen}
-        onOpenChange={setIsReportOpen}
-        returnFocusRef={triggerRef}
-      />
+      {canVerify && (
+        <VerifyOcDialogContainer
+          postId={post.id}
+          open={isVerifyOpen}
+          onOpenChange={setIsVerifyOpen}
+          returnFocusRef={triggerRef}
+        />
+      )}
+      {canReport && (
+        <ReportPostDialogContainer
+          postId={post.id}
+          open={isReportOpen}
+          onOpenChange={setIsReportOpen}
+          returnFocusRef={triggerRef}
+        />
+      )}
     </>
   );
 }

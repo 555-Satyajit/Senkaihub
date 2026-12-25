@@ -179,7 +179,12 @@ CELERY_BEAT_SCHEDULER = "django_celery_beat.schedulers:DatabaseScheduler"
 CELERY_BEAT_SCHEDULE = {
     "purge-discarded-banners": {
         "task": "apps.media.tasks.purge_discarded_banners_task",
-        "schedule": 3600,  # seconds; retries failed R2 deletes and drops unused post images
+        "schedule": 3600,  # seconds; retries failed R2 deletes, drops unused and abandoned uploads
+    },
+    # Copy detection for posts whose own check was lost.
+    "check-missed-duplicates": {
+        "task": "apps.media.tasks.check_missed_duplicates_task",
+        "schedule": crontab(minute=40),
     },
     # Valkey write-behind flushes (apps.posts.tasks). Each run drains up to 1000 dirty ids.
     "flush-soul-shards": {
@@ -251,10 +256,15 @@ R2_ACCESS_KEY_ID = env("R2_ACCESS_KEY_ID", default="")
 R2_SECRET_ACCESS_KEY = env("R2_SECRET_ACCESS_KEY", default="")
 R2_BUCKET_NAME = env("R2_BUCKET_NAME", default="")
 R2_PUBLIC_BASE_URL = env("R2_PUBLIC_BASE_URL", default="").rstrip("/")
+# Proof files (Verified OC) go here: a second bucket without a public address. Empty turns proofs
+# off; they never fall back to the public bucket.
+R2_PRIVATE_BUCKET = env("R2_PRIVATE_BUCKET", default="")
 
 MEDIA_BANNER_MAX_BYTES = 10 * 1024 * 1024
 MEDIA_POST_MAX_BYTES = 10 * 1024 * 1024
 POST_UPLOADS_PER_HOUR = 30
+MEDIA_PROOF_MAX_BYTES = 10 * 1024 * 1024
+PROOF_UPLOADS_PER_HOUR = 12
 # NSFW check on post uploads (apps.media.scanners.nsfw). It fails closed: when it is on and
 # OPENAI_API_KEY is missing or wrong, every post upload is refused. Off here, on in production.
 OPENAI_API_KEY = env("OPENAI_API_KEY", default="")
@@ -289,6 +299,9 @@ TRUST_TL2_MAX_REJECTED_REPORTS = env.int("TRUST_TL2_MAX_REJECTED_REPORTS", defau
 TRUST_REPORT_WEIGHTS = {0: 0, 1: 0.5, 2: 1, 3: 1}
 INTEGRITY_REPORT_HOLD_WEIGHT = env.float("INTEGRITY_REPORT_HOLD_WEIGHT", default=2.0)
 REPORTS_PER_DAY = 20
+
+# Copies of an image (apps.media.duplicates): how many of the 64 hash bits may differ.
+INTEGRITY_PHASH_MAX_DISTANCE = env.int("INTEGRITY_PHASH_MAX_DISTANCE", default=8)
 
 # Shard anomalies on Hall of Fame finalists (apps.moderation.shard_anomalies).
 ANOMALY_SPIKE_MIN_SHARDS = env.int("ANOMALY_SPIKE_MIN_SHARDS", default=10)

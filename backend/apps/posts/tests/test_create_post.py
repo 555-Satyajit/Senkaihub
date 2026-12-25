@@ -152,56 +152,6 @@ def test_get_categories_returns_active_only(db):
     assert "hidden-cat" not in slugs
 
 
-@pytest.fixture
-def two_artists(db, settings):
-    settings.R2_PUBLIC_BASE_URL = MEDIA
-    return _signed_in("artist_a"), _signed_in("artist_b")
-
-
-@pytest.mark.django_db
-def test_create_post_with_own_uploaded_image(two_artists, category):
-    (client_a, a), _ = two_artists
-    res = _create(
-        client_a,
-        category,
-        image_url=f"{MEDIA}/posts/{a.id}/abc.webp",
-        thumbnail_url=f"{MEDIA}/posts/{a.id}/abc_thumb.webp",
-        blur_data_url=TINY_WEBP_DATA_URL,
-    )
-    assert res.status_code == 201
-
-
-@pytest.mark.django_db
-@pytest.mark.parametrize("field", ["image_url", "thumbnail_url"])
-def test_create_post_rejects_another_users_image(two_artists, category, field):
-    (_, a), (client_b, b) = two_artists
-    own = {
-        "image_url": f"{MEDIA}/posts/{b.id}/mine.webp",
-        "thumbnail_url": f"{MEDIA}/posts/{b.id}/mine_thumb.webp",
-    }
-    own[field] = f"{MEDIA}/posts/{a.id}/abc.webp"
-    res = _create(client_b, category, **own)
-    assert res.status_code == 400
-    assert not Post.objects.filter(author=b).exists()
-
-
-@pytest.mark.django_db
-@pytest.mark.parametrize(
-    "blur",
-    [
-        "https://evil.test/x.webp",
-        "data:image/png;base64,iVBORw0KGgo=",
-        "data:image/webp;base64," + "A" * 4097,
-        "data:image/webp;base64,!!!!",
-    ],
-)
-def test_create_post_rejects_bad_blur_data_url(authed_client, category, blur):
-    client, _ = authed_client
-    res = _create(client, category, caption="Hi", blur_data_url=blur)
-    assert res.status_code == 400
-    assert res.json()["code"] == "invalid_blur_placeholder"
-
-
 @pytest.mark.django_db(transaction=True)
 def test_categories_include_is_gallery_eligible_and_admin_changelist_clears_cache():
     cache.clear()
@@ -269,7 +219,7 @@ def test_create_post_include_in_gallery_success(authed_client, settings):
     res = _create(
         client,
         eligible,
-        image_url=f"{MEDIA}/posts/{user.id}/art.webp",
+        image_upload_id=str(_upload(user).id),
         include_in_gallery=True,
     )
     assert res.status_code == 201
@@ -288,7 +238,7 @@ def test_create_post_include_in_gallery_rejects_ineligible_category(
     res = _create(
         client,
         category,
-        image_url=f"{MEDIA}/posts/{user.id}/art.webp",
+        image_upload_id=str(_upload(user).id),
         include_in_gallery=True,
     )
     assert res.status_code == 422
@@ -332,7 +282,7 @@ def test_create_post_include_in_gallery_idempotent_replay(authed_client, setting
             "title": "Idem Art",
             "caption": "",
             "category_slug": eligible.slug,
-            "image_url": f"{MEDIA}/posts/{user.id}/idem.webp",
+            "image_upload_id": str(_upload(user).id),
             "include_in_gallery": True,
         }
     )
@@ -554,58 +504,21 @@ def test_a_rejected_post_does_not_use_up_its_upload(authed_client, category, med
 
 
 @pytest.mark.django_db
-@pytest.mark.parametrize(
-    "legacy",
-    [
-        {"image_url": f"{MEDIA}/posts/1/a.webp"},
-        {"thumbnail_url": f"{MEDIA}/posts/1/a_thumb.webp"},
-        {"blur_data_url": TINY_WEBP_DATA_URL},
-    ],
-)
-def test_upload_id_and_legacy_image_fields_conflict(authed_client, category, media, legacy):
+def test_image_urls_from_the_client_are_ignored(authed_client, category, media):
+    """An image can only come from an upload, which has been through the scanners (#50)."""
     client, user = authed_client
-    upload = _upload(user)
-    res = _create(client, category, image_upload_id=str(upload.id), **legacy)
-    assert _error(res) == (422, "image_conflict")
-    # Empty strings, which the current form sends, are not a conflict.
-    res = _create(client, category, image_upload_id=str(upload.id), image_url="", blur_data_url="")
+    urls = {
+        "image_url": f"{MEDIA}/posts/{user.id}/{'0' * 32}.webp",
+        "thumbnail_url": "https://evil.test/a.webp",
+        "blur_data_url": "data:image/png;base64,AAAA",
+    }
+    res = _create(client, category, caption="Hi", **urls)
     assert res.status_code == 201
-
-
-@pytest.mark.django_db
-@pytest.mark.parametrize("key", ["result_key", "thumb_key"])
-@pytest.mark.parametrize("field", ["image_url", "thumbnail_url"])
-def test_pipeline_images_cannot_come_in_as_legacy_urls(authed_client, category, media, field, key):
-    client, user = authed_client
+    assert {name: res.json()[name] for name in urls} == dict.fromkeys(urls, "")
+    assert _create(client, category, **urls).status_code == 422  # nothing but an image: no post
     upload = _upload(user)
-    fields = {"image_url": f"{MEDIA}/posts/{user.id}/{'0' * 32}.webp"}
-    fields[field] = f"{MEDIA}/{getattr(upload, key)}"
-    assert _error(_create(client, category, **fields)) == (400, "invalid_image_upload")
-
-
-@pytest.mark.django_db
-@pytest.mark.parametrize("field", ["image_url", "thumbnail_url"])
-@pytest.mark.parametrize(
-    "rewrite",
-    [
-        lambda url: f"{url}?v=1",
-        lambda url: f"{url}#x",
-        lambda url: f"{url[:-10]}\\{url[-10:]}",
-        lambda url: f"{url[:-10]}\t{url[-10:]}",
-        lambda url: f"{url[:-6]}%{ord(url[-6]):x}{url[-5:]}",
-        lambda url: url.replace("/posts/", "/posts/./"),
-    ],
-    ids=["query", "fragment", "backslash", "tab", "escaped", "dot-segment"],
-)
-def test_legacy_urls_must_be_written_exactly_as_issued(
-    authed_client, category, media, field, rewrite
-):
-    client, user = authed_client
-    upload = _upload(user)
-    fields = {"image_url": f"{MEDIA}/posts/{user.id}/{'0' * 32}.webp"}
-    fields[field] = rewrite(f"{MEDIA}/{upload.result_key}")
-    assert _create(client, category, **fields).status_code == 400
-    assert not Post.objects.exists()
+    res = _create(client, category, image_upload_id=str(upload.id), **urls)
+    assert res.json()["image_url"] == f"{MEDIA}/{upload.result_key}"
 
 
 @pytest.mark.django_db

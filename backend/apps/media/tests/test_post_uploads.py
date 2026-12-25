@@ -370,7 +370,7 @@ def test_a_failing_delivery_keeps_files_another_is_about_to_publish(
     assert upload.status == MediaUpload.Status.READY
     assert set(fake_r2.objects) == {upload.result_key, upload.thumb_key}
     services.fail_upload(upload.pk, "processing_error")  # B's retries run out
-    services.purge_discarded_banners()
+    services.purge_leftover_files()
     assert set(fake_r2.objects) == {upload.result_key, upload.thumb_key}
 
 
@@ -396,7 +396,7 @@ def test_files_that_could_not_be_deleted_are_retried_by_the_purge(
     upload.refresh_from_db()
     assert upload.result_key in fake_r2.objects  # still owed a delete
 
-    services.purge_discarded_banners()
+    services.purge_leftover_files()
     assert not any(key.startswith("posts/") for key in fake_r2.objects)
     upload.refresh_from_db()
     assert (upload.result_key, upload.thumb_key) == ("", "")
@@ -416,7 +416,11 @@ def test_a_broker_outage_puts_the_upload_back_to_pending(
     assert MediaUpload.objects.get(pk=upload_id).status == MediaUpload.Status.PENDING
 
 
-# --- images.to_post_webp ---
+# --- images.encode_post ---
+
+
+def _encode(data: bytes) -> images.PostImages:
+    return images.encode_post(images.open_image(data))
 
 
 def _open(data: bytes) -> Image.Image:
@@ -430,14 +434,14 @@ def _png(image: Image.Image, **kwargs) -> bytes:
 
 
 def test_small_images_are_not_enlarged():
-    result = images.to_post_webp(image_bytes((300, 200)))
+    result = _encode(image_bytes((300, 200)))
     assert (result.width, result.height) == (300, 200)
     assert _open(result.full).size == _open(result.thumb).size == (300, 200)
 
 
 def test_transparency_is_kept_including_palette_pngs():
-    rgba = images.to_post_webp(_png(Image.new("RGBA", (50, 50), (255, 0, 0, 0))))
-    palette = images.to_post_webp(_png(Image.new("P", (50, 50), 0), transparency=0))
+    rgba = _encode(_png(Image.new("RGBA", (50, 50), (255, 0, 0, 0))))
+    palette = _encode(_png(Image.new("P", (50, 50), 0), transparency=0))
     for result in (rgba, palette):
         assert _open(result.full).convert("RGBA").getpixel((5, 5))[3] == 0
 
@@ -450,14 +454,14 @@ def test_rgb_profile_is_kept_and_exif_and_xmp_are_dropped():
     Image.new("RGB", (600, 600), "red").save(
         out, "WEBP", icc_profile=icc, exif=exif.tobytes(), xmp=b"<x>SecretXmp</x>"
     )
-    result = images.to_post_webp(out.getvalue())
+    result = _encode(out.getvalue())
     for data in (result.full, result.thumb):
         assert _open(data).info["icc_profile"] == icc
         assert b"SecretCam" not in data and b"SecretXmp" not in data
 
 
 def test_very_tall_images_shrink_to_what_webp_can_store():
-    result = images.to_post_webp(_png(Image.new("RGB", (400, 20_000), "red")))
+    result = _encode(_png(Image.new("RGB", (400, 20_000), "red")))
     assert result.height == images.WEBP_MAX_SIDE
     assert _open(result.full).size == (result.width, result.height)
 
@@ -511,7 +515,7 @@ def test_purge_retries_when_only_the_thumbnail_delete_failed(
 ):
     upload = ready_upload()
 
-    def thumb_delete_fails(key):
+    def thumb_delete_fails(key, **kwargs):
         if key == upload.thumb_key:
             raise EndpointConnectionError(endpoint_url="https://r2.test")
         fake_r2.delete(key)
@@ -526,3 +530,37 @@ def test_purge_retries_when_only_the_thumbnail_delete_failed(
     assert fake_r2.objects == {}
     upload.refresh_from_db()
     assert (upload.result_key, upload.thumb_key) == ("", "")
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize("status", ["pending", "processing"])
+def test_the_hourly_job_ends_abandoned_uploads_and_deletes_the_original(
+    user_client, fake_r2, status
+):
+    old, recent = (MediaUpload.objects.get(pk=_start(user_client).json()["id"]) for _ in "ab")
+    for upload in (old, recent):
+        fake_r2.objects[upload.source_key] = b"original"
+    MediaUpload.objects.update(status=status)
+    long_ago = timezone.now() - services.ABANDONED_AFTER - timedelta(seconds=1)
+    MediaUpload.objects.filter(pk=old.pk).update(created_at=long_ago, updated_at=long_ago)
+    purge_discarded_banners_task()
+    assert set(fake_r2.objects) == {recent.source_key}
+    states = dict(MediaUpload.objects.values_list("pk", "status"))
+    assert states == {old.pk: "failed", recent.pk: status}
+
+
+@pytest.mark.django_db
+def test_an_original_that_could_not_be_deleted_is_retried(user_client, fake_r2, monkeypatch):
+    def down(*args, **kwargs):
+        raise EndpointConnectionError(endpoint_url="https://r2.test")
+
+    upload = _processing(user_client, fake_r2)
+    with monkeypatch.context() as outage:
+        outage.setattr(storage, "delete", down)
+        services.process_post_upload(upload.pk)
+    upload.refresh_from_db()
+    assert upload.status == "ready" and upload.source_key in fake_r2.objects
+    purge_discarded_banners_task()
+    assert set(fake_r2.objects) == {upload.result_key, upload.thumb_key}  # still in use
+    upload.refresh_from_db()
+    assert upload.source_key == ""

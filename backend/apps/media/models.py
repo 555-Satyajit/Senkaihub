@@ -10,6 +10,7 @@ class MediaUpload(models.Model):
     class Kind(models.TextChoices):
         BANNER = "banner"
         POST = "post"
+        PROOF = "proof"  # private: its files live in R2_PRIVATE_BUCKET and have no public URL
 
     class Status(models.TextChoices):
         PENDING = "pending"  # upload URL issued, file not confirmed yet
@@ -25,7 +26,8 @@ class MediaUpload(models.Model):
     kind = models.CharField(max_length=20, choices=Kind.choices)
     status = models.CharField(max_length=20, choices=Status.choices, default=Status.PENDING)
     content_type = models.CharField(max_length=50)
-    source_key = models.CharField(max_length=300)
+    # The original, until its file is deleted. It still has its metadata, which can include GPS.
+    source_key = models.CharField(max_length=300, blank=True)
     result_key = models.CharField(max_length=300, blank=True)
     # Post images only: the 480px thumbnail and the inline blur placeholder.
     thumb_key = models.CharField(max_length=300, blank=True)
@@ -36,10 +38,16 @@ class MediaUpload(models.Model):
     width = models.PositiveIntegerField(null=True, blank=True)
     height = models.PositiveIntegerField(null=True, blank=True)
     bytes = models.PositiveIntegerField(null=True, blank=True)
-    # Post images only: AI generator tags found in the original (scanners.ai_metadata), or null.
+    # Post images and proofs: AI generator tags found in the original (scanners.ai_metadata).
     ai_metadata = models.JSONField(null=True, blank=True)
-    # Post images only: when a post took this upload. It stays set if that post is deleted, so an
-    # upload is single-use and its files outlive the post (Hall of Fame snapshots show them).
+    # Post images only: perceptual hashes of the image and its mirror (scanners.phash), as signed
+    # 64-bit numbers; null when the image is too plain to compare.
+    phash = models.BigIntegerField(null=True, blank=True)
+    phash_mirror = models.BigIntegerField(null=True, blank=True)
+    # When the post using this image was compared with everyone else's (media.duplicates).
+    duplicates_checked_at = models.DateTimeField(null=True, blank=True)
+    # When a post or a proof took this upload, which makes it single-use. It stays set if the post
+    # is deleted, so a post image outlives its post (Hall of Fame snapshots show it).
     claimed_at = models.DateTimeField(null=True, blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
@@ -49,3 +57,7 @@ class MediaUpload(models.Model):
 
     def __str__(self) -> str:
         return f"{self.kind} {self.id} ({self.status})"
+
+    @property
+    def is_private(self) -> bool:
+        return self.kind == self.Kind.PROOF

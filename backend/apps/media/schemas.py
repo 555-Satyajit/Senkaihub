@@ -37,6 +37,23 @@ class PostUploadStatusOut(Schema):
     error_message: str | None = None
 
 
+class ProofUploadIn(BannerUploadIn):
+    """Same request as a banner: the file's type and exact size."""
+
+
+class ProofUploadStartOut(BannerUploadStartOut):
+    """Same answer as a banner: where and how to PUT the file."""
+
+
+class ProofUploadStatusOut(Schema):
+    """Proofs are private, so there is no URL here, not even for the uploader."""
+
+    id: UUID
+    status: Literal["pending", "processing", "ready", "failed", "discarded"]
+    error_code: str | None = None
+    error_message: str | None = None
+
+
 class UploadStatusOut(Schema):
     id: UUID
     status: Literal["pending", "processing", "ready", "failed", "discarded"]

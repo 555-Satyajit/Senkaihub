@@ -4,6 +4,7 @@ import { useRef, useState } from "react";
 import Image from "next/image";
 import Link from "next/link";
 import {
+  BadgeCheck,
   MessageCircle,
   Send,
   Bookmark,
@@ -40,8 +41,10 @@ import { pollOptionViews } from "../model/poll";
 import { usePostView } from "../hooks/usePostView";
 import { usePostActions } from "../hooks/usePostActions";
 import { useCurrentUser } from "@/features/auth";
-import { ApexChampionBadge, ApexGalleryBadge, useRecordApexShard } from "@/features/hall-of-fame";
+import { useRecordApexShard } from "@/features/hall-of-fame";
 import { ReportPostDialogContainer, canReportPost } from "@/features/report";
+import { VerifyOcDialogContainer, canVerifyPost } from "@/features/verified-oc";
+import { PostBadges } from "./PostBadges";
 
 interface FeedPostCardProps {
   post: PostItem;
@@ -99,6 +102,8 @@ export function FeedPostCard({
   });
   const isOwner = !readOnly && Boolean(user?.username && user.username === post.author.username);
   const canReport = !readOnly && canReportPost(user?.username, post.author.username);
+  const canVerify = !readOnly && canVerifyPost(user?.username, post);
+  const [isVerifyOpen, setIsVerifyOpen] = useState(false);
   const menuTriggerRef = useRef<HTMLButtonElement>(null);
   const [isReportOpen, setIsReportOpen] = useState(false);
   const [isEditOpen, setIsEditOpen] = useState(false);
@@ -178,8 +183,7 @@ export function FeedPostCard({
               >
                 {post.author.username || post.author.name}
               </Link>
-              {post.isApexGallery && <ApexGalleryBadge />}
-              {post.apexChampion && <ApexChampionBadge champion={post.apexChampion} size="sm" />}
+              <PostBadges {...post} />
             </div>
             <div className="flex items-center gap-1.5 text-[11px] md:text-xs text-muted-foreground mt-0.5 truncate">
               <span className="truncate">{post.author.clan || "Public Feed"}</span>
@@ -250,6 +254,12 @@ export function FeedPostCard({
                     <Pencil className="w-4 h-4 mr-2" />
                     <span>Edit post</span>
                   </DropdownMenuItem>
+                  {canVerify && (
+                    <DropdownMenuItem onClick={() => setIsVerifyOpen(true)} className="cursor-pointer">
+                      <BadgeCheck className="w-4 h-4 mr-2" />
+                      <span>Verify as OC</span>
+                    </DropdownMenuItem>
+                  )}
                   <DropdownMenuItem
                     variant="destructive"
                     onClick={() => {
@@ -606,6 +616,14 @@ export function FeedPostCard({
           postId={post.id}
           open={isReportOpen}
           onOpenChange={setIsReportOpen}
+          returnFocusRef={menuTriggerRef}
+        />
+      )}
+      {canVerify && (
+        <VerifyOcDialogContainer
+          postId={post.id}
+          open={isVerifyOpen}
+          onOpenChange={setIsVerifyOpen}
           returnFocusRef={menuTriggerRef}
         />
       )}

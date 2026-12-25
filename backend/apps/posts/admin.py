@@ -122,6 +122,7 @@ class PostAdmin(ModelAdmin):
         # Fixed after creation in v1; editing here would skip the source-link validation.
         "provenance",
         "source_url",
+        "is_verified_oc",  # set by approving a proof in the integrity queue
         # Changed only through the Apex actions below, so the reason and timestamp stay in sync.
         "apex_status",
         "apex_status_reason",

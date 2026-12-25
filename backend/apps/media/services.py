@@ -1,16 +1,20 @@
 import logging
 import uuid
+from collections.abc import Collection
 from datetime import timedelta
+from uuid import UUID
 
 from django.conf import settings
 from django.contrib.auth import get_user_model
-from django.core.cache import cache
 from django.db import transaction
+from django.db.models import Q
 from django.utils import timezone
+from PIL import Image
 
 from apps.media import images, selectors, storage
 from apps.media.models import MediaUpload
-from apps.media.scanners import UploadRejected, scan_post_upload
+from apps.media.scanners import Scanner, UploadRejected, scan_post_upload
+from apps.media.scanners.ai_metadata import detect_ai_metadata
 from common.errors import RuleViolation
 
 logger = logging.getLogger(__name__)
@@ -21,9 +25,13 @@ UPLOADS_PER_HOUR = 20
 # An upload that sits in a state longer than this is treated as lost (e.g. no worker running).
 PENDING_TIMEOUT = timedelta(minutes=10)
 PROCESSING_TIMEOUT = timedelta(minutes=2)
-# How long a processed post image waits for its post before it is deleted.
+# How long a processed post image or proof waits to be used before it is deleted.
 UNUSED_POST_UPLOAD_TTL = timedelta(hours=24)
+# When the hourly job gives up on an unfinished upload nobody asks about any more. Longer than the
+# timeouts above, so it never ends one that a slow queue would still finish.
+ABANDONED_AFTER = timedelta(hours=1)
 IMMUTABLE_CACHE_CONTROL = "public, max-age=31536000, immutable"
+PRIVATE_CACHE_CONTROL = "private, no-store"
 
 ERROR_MESSAGES = {
     "invalid_image": "That file isn't a JPEG, PNG, or WebP image we can read.",
@@ -80,7 +88,11 @@ def _start_upload(
             source_key=f"uploads/{kind}s/{owner.id}/{upload_id.hex}",
         )
     url = storage.presigned_put_url(
-        upload.source_key, content_type=content_type, content_length=size, expires_in=UPLOAD_URL_TTL
+        upload.source_key,
+        content_type=content_type,
+        content_length=size,
+        expires_in=UPLOAD_URL_TTL,
+        private=upload.is_private,
     )
     return upload, url
 
@@ -104,6 +116,25 @@ def start_post_upload(owner, *, content_type: str, size: int) -> tuple[MediaUplo
         size=size,
         max_bytes=settings.MEDIA_POST_MAX_BYTES,
         per_hour=settings.POST_UPLOADS_PER_HOUR,
+    )
+
+
+def start_proof_upload(owner, *, content_type: str, size: int) -> tuple[MediaUpload, str]:
+    """Like a post image, but for the private bucket. Refused when there isn't one."""
+    try:
+        storage.private_bucket()
+    except storage.PrivateBucketMissing:
+        logger.error("R2_PRIVATE_BUCKET is unset or public; refusing a proof upload")
+        raise RuleViolation(
+            "proofs_unavailable", "Proofs can't be uploaded right now. Try again later.", status=503
+        ) from None
+    return _start_upload(
+        owner,
+        kind=MediaUpload.Kind.PROOF,
+        content_type=content_type,
+        size=size,
+        max_bytes=settings.MEDIA_PROOF_MAX_BYTES,
+        per_hour=settings.PROOF_UPLOADS_PER_HOUR,
     )
 
 
@@ -198,18 +229,47 @@ def claim_post_upload(owner, upload_id) -> MediaUpload:
     return upload
 
 
+def claim_proof_uploads(owner, upload_ids: Collection[UUID]) -> list[MediaUpload]:
+    """Take the owner's ready proof uploads for one proof. Same rules as claim_post_upload."""
+    uploads = list(
+        MediaUpload.objects.select_for_update()
+        .filter(
+            pk__in=upload_ids,
+            owner=owner,
+            kind=MediaUpload.Kind.PROOF,
+            status=MediaUpload.Status.READY,
+            claimed_at__isnull=True,
+        )
+        .order_by("pk")
+    )
+    if len(uploads) != len(set(upload_ids)):
+        raise RuleViolation(
+            "invalid_proof_upload", "One of those images can't be used. Upload it again and retry."
+        )
+    now = timezone.now()
+    MediaUpload.objects.filter(pk__in=[u.pk for u in uploads]).update(
+        claimed_at=now, updated_at=now
+    )
+    return uploads
+
+
+def discard_proof_uploads(uploads: Collection[MediaUpload]) -> None:
+    """A proof was rejected or its post is gone: delete its files once that commits."""
+    _discard([upload for upload in uploads if upload.kind == MediaUpload.Kind.PROOF])
+
+
 def banner_url(upload: MediaUpload) -> str | None:
     if upload.status != MediaUpload.Status.READY:
         return None
     return storage.public_url(upload.result_key)
 
 
-def _delete_quietly(key: str) -> bool:
+def _delete_quietly(key: str, *, private: bool = False) -> bool:
     """Delete an R2 object; returns whether it is gone. Never fails the caller over cleanup."""
     if not key:
         return True
     try:
-        storage.delete(key)
+        storage.delete(key, private=private)
     except storage.STORAGE_ERRORS:
         logger.warning("Could not delete R2 object %s", key, exc_info=True)
         return False
@@ -231,14 +291,17 @@ def fail_upload(upload_id, code: str, message: str = "") -> None:
     )
     if not failed:
         return  # it moved on meanwhile, so its files may be in use
-    _delete_quietly(upload.source_key)
     # Read again: a worker may have recorded result files since the first read.
     upload.refresh_from_db()
-    _delete_results(upload.pk, upload.result_key, upload.thumb_key)
+    _delete_source(upload)
+    _delete_results(upload)
 
 
-def _upload_webp(key: str, data: bytes) -> None:
-    storage.upload(key, data, content_type="image/webp", cache_control=IMMUTABLE_CACHE_CONTROL)
+def _upload_webp(key: str, data: bytes, *, private: bool = False) -> None:
+    cache_control = PRIVATE_CACHE_CONTROL if private else IMMUTABLE_CACHE_CONTROL
+    storage.upload(
+        key, data, content_type="image/webp", cache_control=cache_control, private=private
+    )
 
 
 def process_banner_upload(upload_id) -> None:
@@ -270,7 +333,7 @@ def process_banner_upload(upload_id) -> None:
         bytes=len(webp),
         updated_at=timezone.now(),
     )
-    _delete_quietly(upload.source_key)
+    _delete_source(upload)
     # Lost the race: it timed out, or another delivery of this task already finished it. The
     # key is the same for every delivery, so keep the file if a row still points at it.
     if not updated and not MediaUpload.objects.filter(result_key=result_key).exists():
@@ -282,14 +345,36 @@ def process_post_upload(upload_id) -> None:
 
     Storage errors and ScannerUnavailable propagate so the Celery task can retry them.
     """
+    _process_image(
+        upload_id, folder="posts", max_bytes=settings.MEDIA_POST_MAX_BYTES, scan=scan_post_upload
+    )
+
+
+def process_proof_upload(upload_id) -> None:
+    """Convert a proof image inside the private bucket, on the same terms as a post image.
+
+    Only its AI tags are read, for the admin who reviews it. It is never sent to another service
+    or compared with other people's images.
+    """
+    _process_image(
+        upload_id, folder="proofs", max_bytes=settings.MEDIA_PROOF_MAX_BYTES, scan=_note_ai_metadata
+    )
+
+
+def _note_ai_metadata(upload: MediaUpload, data: bytes, image: Image.Image) -> None:
+    if found := detect_ai_metadata(data, image):
+        MediaUpload.objects.filter(pk=upload.pk).update(ai_metadata=found)
+
+
+def _process_image(upload_id, *, folder: str, max_bytes: int, scan: Scanner) -> None:
     upload = MediaUpload.objects.filter(pk=upload_id).first()
     if upload is None or upload.status != MediaUpload.Status.PROCESSING:
         return
 
     try:
-        data = storage.download(upload.source_key, max_bytes=settings.MEDIA_POST_MAX_BYTES)
+        data = storage.download(upload.source_key, max_bytes=max_bytes, private=upload.is_private)
         image = images.open_image(data)
-        scan_post_upload(upload, data, image)
+        scan(upload, data, image)
         result = images.encode_post(image)
     except storage.ObjectMissing:
         return fail_upload(upload.id, "upload_missing")
@@ -300,8 +385,8 @@ def process_post_upload(upload_id) -> None:
     except UploadRejected as exc:
         return fail_upload(upload.id, exc.code, exc.message)
 
-    result_key = f"posts/{upload.owner_id}/{upload.id.hex}.webp"
-    thumb_key = f"posts/{upload.owner_id}/{upload.id.hex}_thumb.webp"
+    result_key = f"{folder}/{upload.owner_id}/{upload.id.hex}.webp"
+    thumb_key = f"{folder}/{upload.owner_id}/{upload.id.hex}_thumb.webp"
     row = MediaUpload.objects.filter(pk=upload.id)
     processing = row.filter(status=MediaUpload.Status.PROCESSING)
     # Recorded before anything is written, so whatever fails from here on can be cleaned up.
@@ -310,8 +395,8 @@ def process_post_upload(upload_id) -> None:
     # Every delivery of this task writes the same two files, so an R2 error here deletes nothing:
     # another delivery may be about to publish them. A retry overwrites them, and once retries run
     # out fail_upload deletes them, when the upload can no longer become ready.
-    _upload_webp(result_key, result.full)
-    _upload_webp(thumb_key, result.thumb)
+    _upload_webp(result_key, result.full, private=upload.is_private)
+    _upload_webp(thumb_key, result.thumb, private=upload.is_private)
     updated = processing.update(
         status=MediaUpload.Status.READY,
         blur_data_url=result.blur_data_url,
@@ -320,18 +405,19 @@ def process_post_upload(upload_id) -> None:
         bytes=len(result.full),
         updated_at=timezone.now(),
     )
-    _delete_quietly(upload.source_key)
+    _delete_source(upload)
     if not updated and not row.filter(status=MediaUpload.Status.READY).exists():
         # It failed meanwhile, and that cleanup may have run before these files were written.
         row.update(result_key=result_key, thumb_key=thumb_key)
-        _delete_results(upload.id, result_key, thumb_key)
+        upload.result_key, upload.thumb_key = result_key, thumb_key
+        _delete_results(upload)
 
 
 def _discard(uploads: list[MediaUpload]) -> None:
     """Mark uploads discarded now and delete their files once that commits.
 
-    A discarded row keeps its result_key until the file is really gone, so a failed delete is
-    retried by purge_discarded_banners instead of leaking the file.
+    A discarded row keeps its keys until the files are really gone, so a failed delete is retried
+    by purge_leftover_files instead of leaking the file.
     """
     if not uploads:
         return
@@ -341,8 +427,8 @@ def _discard(uploads: list[MediaUpload]) -> None:
 
     def delete_files():
         for upload in uploads:
-            _delete_quietly(upload.source_key)
-            _delete_results(upload.pk, upload.result_key, upload.thumb_key)
+            _delete_source(upload)
+            _delete_results(upload)
 
     transaction.on_commit(delete_files)
 
@@ -351,29 +437,65 @@ def _discard(uploads: list[MediaUpload]) -> None:
 DEAD_STATUSES = (MediaUpload.Status.DISCARDED, MediaUpload.Status.FAILED)
 
 
-def _delete_results(upload_id, result_key: str, thumb_key: str) -> None:
+def _delete_source(upload: MediaUpload) -> None:
+    """Delete the original of an upload that is done. Its key stays until the file is gone."""
+    if upload.source_key and _delete_quietly(upload.source_key, private=upload.is_private):
+        MediaUpload.objects.filter(pk=upload.pk).update(source_key="")
+
+
+def _delete_results(upload: MediaUpload) -> None:
     """Delete a dead upload's files. A key stays on the row until its file is really gone."""
-    row = MediaUpload.objects.filter(pk=upload_id, status__in=DEAD_STATUSES)
-    if result_key and _delete_quietly(result_key):
+    row = MediaUpload.objects.filter(pk=upload.pk, status__in=DEAD_STATUSES)
+    if upload.result_key and _delete_quietly(upload.result_key, private=upload.is_private):
         row.update(result_key="")
-    if thumb_key and _delete_quietly(thumb_key):
+    if upload.thumb_key and _delete_quietly(upload.thumb_key, private=upload.is_private):
         row.update(thumb_key="")
 
 
-def purge_discarded_banners() -> None:
-    """Retry deleting files of discarded or failed uploads (any kind) that are still there."""
-    leftovers = MediaUpload.objects.filter(status__in=DEAD_STATUSES).exclude(
-        result_key="", thumb_key=""
+def purge_leftover_files() -> None:
+    """Retry failed deletes: originals of finished uploads, and every file of dead ones."""
+    dead = Q(status__in=DEAD_STATUSES)
+    finished = dead | Q(status=MediaUpload.Status.READY)
+    leftovers = MediaUpload.objects.filter(
+        (finished & ~Q(source_key="")) | (dead & ~Q(result_key="", thumb_key=""))
     )
-    for upload_id, result_key, thumb_key in leftovers.values_list("pk", "result_key", "thumb_key"):
-        _delete_results(upload_id, result_key, thumb_key)
+    fields = ("pk", "kind", "status", "source_key", "result_key", "thumb_key")
+    for upload in leftovers.only(*fields).iterator():
+        _delete_source(upload)
+        if upload.status in DEAD_STATUSES:
+            _delete_results(upload)
+
+
+def fail_abandoned_uploads() -> None:
+    """Time out uploads that were never confirmed, or whose worker died, and delete their files.
+
+    A status request does the same, but nobody sends one once the tab is closed.
+    """
+    before = timezone.now() - ABANDONED_AFTER
+    abandoned = MediaUpload.objects.filter(
+        Q(status=MediaUpload.Status.PENDING, created_at__lt=before)
+        | Q(status=MediaUpload.Status.PROCESSING, updated_at__lt=before)
+    )
+    for upload_id in list(abandoned.values_list("pk", flat=True)):
+        fail_upload(upload_id, "timed_out")
+
+
+def delete_files_of_deleted_proof_upload(sender, instance: MediaUpload, **kwargs) -> None:
+    """The row is going, most likely with its owner's account, so its private files go too.
+
+    There is no row left to retry from: this is tried once.
+    """
+    if instance.kind != MediaUpload.Kind.PROOF:
+        return
+    keys = (instance.source_key, instance.result_key, instance.thumb_key)
+    transaction.on_commit(lambda: [_delete_quietly(key, private=True) for key in keys])
 
 
 def discard_unused_post_uploads() -> None:
-    """Discard processed post images that no post took within UNUSED_POST_UPLOAD_TTL."""
+    """Discard processed post images and proofs that nobody used within UNUSED_POST_UPLOAD_TTL."""
     with transaction.atomic():
         unused = MediaUpload.objects.select_for_update().filter(
-            kind=MediaUpload.Kind.POST,
+            kind__in=(MediaUpload.Kind.POST, MediaUpload.Kind.PROOF),
             status=MediaUpload.Status.READY,
             claimed_at__isnull=True,
             created_at__lt=timezone.now() - UNUSED_POST_UPLOAD_TTL,
@@ -399,45 +521,3 @@ def discard_banner_url(owner, url: str) -> None:
         upload = selectors.ready_banner_for_url(owner, url)
         if upload is not None:
             _discard([upload])
-
-
-POST_IMAGES_PER_HOUR = 30
-MAX_POST_IMAGE_BYTES = 10 * 1024 * 1024
-
-
-def _check_post_image_quota(owner) -> None:
-    """Per-user hourly cap on post image uploads (each one is decoded and re-encoded here)."""
-    key = f"media:post_images:{owner.pk}"
-    if cache.add(key, 1, timeout=3600):
-        return
-    try:
-        count = cache.incr(key)
-    except ValueError:  # expired between add() and incr()
-        cache.set(key, 1, timeout=3600)
-        return
-    if count > POST_IMAGES_PER_HOUR:
-        raise RuleViolation(
-            "too_many_uploads", "You've uploaded a lot of images. Try again later.", status=429
-        )
-
-
-def store_post_image(owner, data: bytes) -> dict:
-    """Convert an uploaded post image to WebP (full + thumbnail + blur) and store it in R2."""
-    if not data or len(data) > MAX_POST_IMAGE_BYTES:
-        raise RuleViolation("file_too_large", "Images must be non-empty and under 10 MB.")
-    _check_post_image_quota(owner)
-    try:
-        result = images.to_post_webp(data)
-    except images.InvalidImage as exc:
-        raise RuleViolation(exc.code, error_message(exc.code)) from None
-
-    file_id = uuid.uuid4().hex
-    full_key = f"posts/{owner.id}/{file_id}.webp"
-    thumb_key = f"posts/{owner.id}/{file_id}_thumb.webp"
-    _upload_webp(full_key, result.full)
-    _upload_webp(thumb_key, result.thumb)
-    return {
-        "url": storage.public_url(full_key),
-        "thumbnail_url": storage.public_url(thumb_key),
-        "blur_data_url": result.blur_data_url,
-    }

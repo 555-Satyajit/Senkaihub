@@ -102,3 +102,8 @@ jobs:
 
       - name: Tests
         run: pytest -q
+
+      - name: Postgres-only tests
+        env:
+          TEST_DATABASE_URL: postgres://senkaihub:senkaihub@localhost:5432/senkaihub
+        run: pytest -q apps/media/tests/test_phash.py

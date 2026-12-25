@@ -2,7 +2,7 @@ from datetime import datetime
 from typing import Literal
 from uuid import UUID
 
-from ninja import Schema
+from ninja import Field, Schema
 
 Provenance = Literal["original", "repost", "ai_assisted", "ai_generated"]
 ApexPeriodType = Literal["weekly", "monthly", "yearly"]
@@ -20,6 +20,8 @@ class PostCategoryOut(Schema):
     name: str
     slug: str
     is_gallery_eligible: bool = False
+    # AI work competes in The Apex only in these.
+    is_ai_category: bool = False
 
 
 class PollOptionOut(Schema):
@@ -112,6 +114,7 @@ class FeedPostOut(Schema):
     apex_champion: ApexChampionOut | None = None
     provenance: Provenance = "original"
     source_url: str = ""
+    is_verified_oc: bool = False
     spoiler_threshold: str
     poll_duration: str
     poll_options: list[PollOptionOut]
@@ -192,11 +195,8 @@ class PostCreateIn(Schema):
     caption: str = ""
     category_slug: str
     clan_name: str | None = None
-    # A ready upload from /api/media/post-uploads. The three URL fields below are deprecated (#50).
+    # A ready upload from /api/media/post-uploads: the only way to give a post an image.
     image_upload_id: UUID | None = None
-    image_url: str | None = None
-    thumbnail_url: str | None = None
-    blur_data_url: str = ""
     is_spoiler: bool = False
     include_in_gallery: bool = False
     provenance: Provenance = "original"
@@ -204,6 +204,24 @@ class PostCreateIn(Schema):
     spoiler_threshold: str = ""
     poll_options: list[str] | None = None
     poll_duration: str = "1 day"
+
+
+class ProofIn(Schema):
+    # Ready uploads from /api/media/proof-uploads.
+    upload_ids: list[UUID] = Field(min_length=1, max_length=3)
+    note: str = Field("", max_length=300)
+
+
+class ProofOut(Schema):
+    """What the author may see of their proof. The images stay between them and the admins."""
+
+    status: Literal["pending", "approved", "rejected"]
+    created_at: datetime
+    reviewed_at: datetime | None = None
+
+
+class ProofStateOut(Schema):
+    proof: ProofOut | None = None
 
 
 class PostOut(Schema):
