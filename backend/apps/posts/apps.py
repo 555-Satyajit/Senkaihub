@@ -8,11 +8,17 @@ class PostsConfig(AppConfig):
     def ready(self):
         from django.db.models.signals import pre_delete
 
-        from .models import OriginalProof
+        from .apex_services import keep_spoiler_of_deleted_post
+        from .models import OriginalProof, Post
         from .proof_services import discard_files_of_deleted_proof
 
         pre_delete.connect(
             discard_files_of_deleted_proof,
             sender=OriginalProof,
             dispatch_uid="posts.discard_files_of_deleted_proof",
+        )
+        pre_delete.connect(
+            keep_spoiler_of_deleted_post,
+            sender=Post,
+            dispatch_uid="posts.keep_spoiler_of_deleted_post",
         )

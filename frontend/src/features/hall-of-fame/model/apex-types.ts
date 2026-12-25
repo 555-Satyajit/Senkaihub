@@ -40,6 +40,7 @@ export interface HofSnapshot {
   thumbnailUrl: string;
   imageUrl: string;
   blurDataUrl: string;
+  isSpoiler: boolean;
   categorySlug: string;
   categoryName: string;
   authorUsername: string;

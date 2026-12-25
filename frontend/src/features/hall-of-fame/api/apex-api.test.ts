@@ -54,6 +54,7 @@ const entry: ApiHallOfFameEntry = {
     thumbnail_url: "t",
     image_url: "i",
     blur_data_url: "b",
+    is_spoiler: true,
     category_slug: "fan-art",
     category_name: "Fan Art",
     author_username: "aki",
@@ -143,6 +144,7 @@ describe("fetchHallOfFame", () => {
         thumbnailUrl: "t",
         imageUrl: "i",
         blurDataUrl: "b",
+        isSpoiler: true,
         categorySlug: "fan-art",
         categoryName: "Fan Art",
         authorUsername: "aki",
@@ -153,6 +155,12 @@ describe("fetchHallOfFame", () => {
       privateCreator: false,
       awardedAt: "2026-12-14T00:15:00Z",
     });
+  });
+
+  it("marks a live spoiler that has no threshold", async () => {
+    const spoiler = { ...entry, post: { ...post, is_spoiler: true, spoiler_threshold: "" } };
+    respond({ period_type: "weekly", period_key: "2026-W50", scope: "all", entries: [spoiler] });
+    expect((await fetchHallOfFame()).entries[0].post?.spoilerSafeFor).toBe("Spoiler");
   });
 
   it("keeps the snapshot when the post is gone", async () => {

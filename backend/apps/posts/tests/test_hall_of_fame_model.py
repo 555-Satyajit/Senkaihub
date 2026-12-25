@@ -16,6 +16,7 @@ SNAPSHOT_KEYS = {
     "thumbnail_url",
     "image_url",
     "blur_data_url",
+    "is_spoiler",
     "category_slug",
     "category_name",
     "author_username",

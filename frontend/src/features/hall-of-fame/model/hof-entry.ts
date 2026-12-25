@@ -8,7 +8,7 @@ export interface HofCard {
   title: string;
   imageUrl: string;
   blurDataUrl: string;
-  /** Why the picture is blurred; only live posts know. */
+  /** The warning on a blurred picture, or null when it isn't a spoiler. */
   spoiler: string | null;
   authorName: string;
   authorAvatar: string;
@@ -24,7 +24,7 @@ export function hofCard({ post, snapshot, privateCreator }: HallOfFameEntry): Ho
       title: post.title || "Untitled artwork",
       imageUrl: post.thumbnailUrl || post.imageUrl,
       blurDataUrl: post.blurDataUrl ?? "",
-      spoiler: post.spoilerSafeFor ?? null,
+      spoiler: post.spoilerSafeFor ? `Spoiler: ${post.spoilerSafeFor}` : null,
       authorName: post.author.name,
       authorAvatar: post.author.avatar,
       authorHref: `/profile/${post.author.username}`,
@@ -35,7 +35,7 @@ export function hofCard({ post, snapshot, privateCreator }: HallOfFameEntry): Ho
     title: snapshot.title || "Untitled artwork",
     imageUrl: snapshot.thumbnailUrl || snapshot.imageUrl,
     blurDataUrl: snapshot.blurDataUrl,
-    spoiler: null,
+    spoiler: snapshot.isSpoiler ? "Spoiler" : null,
     authorName: privateCreator ? "Private creator" : snapshot.authorDisplayName || "Unknown artist",
     authorAvatar: privateCreator ? "" : snapshot.authorAvatarUrl,
     authorHref: null,

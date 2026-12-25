@@ -83,6 +83,7 @@ def build_hof_snapshot(post: Post) -> dict:
         "thumbnail_url": post.thumbnail_url,
         "image_url": post.image_url,
         "blur_data_url": post.blur_data_url,
+        "is_spoiler": post.is_spoiler,
         "category_slug": category.slug,
         "category_name": category.name,
         "author_username": author["username"],
@@ -218,6 +219,25 @@ def invalidate_hof_cache(
         logger.exception(
             "Failed to invalidate Hall of Fame cache for %s %s", period_type, period_key
         )
+
+
+def keep_spoiler_of_deleted_post(sender, instance: Post, **kwargs) -> None:
+    """Hall of Fame entries outlive their post, so they take over its final spoiler flag.
+
+    While the post exists its own flag is used, so edits don't need to touch the entries. A signal,
+    because posts are also deleted in the admin and along with their author.
+    """
+    outdated = [
+        entry
+        for entry in HallOfFameEntry.objects.select_for_update().filter(post_id=instance.pk)
+        if entry.snapshot.get("is_spoiler") is not instance.is_spoiler
+    ]
+    for entry in outdated:
+        entry.snapshot["is_spoiler"] = instance.is_spoiler
+        transaction.on_commit(
+            partial(invalidate_hof_cache, entry.period_type, entry.period_key, [entry.scope], [])
+        )
+    HallOfFameEntry.objects.bulk_update(outdated, ["snapshot"])
 
 
 def acquire_hof_scope_lock(period_type: str, period_key: str, scope: str) -> None:
