@@ -226,3 +226,21 @@ def test_failures_hold_nothing_and_never_log_the_key(api, make_post, monkeypatch
 def test_httpx_request_log_is_off(settings):
     # At INFO it prints the whole URL, API key included.
     assert settings.LOGGING["loggers"]["httpx"]["level"] == "WARNING"
+
+
+def test_only_a_finished_search_is_remembered_for_long(api, make_post, monkeypatch):
+    kept = {}
+    real_set = cache.set
+    monkeypatch.setattr(
+        cache, "set", lambda key, *args, **kw: kept.update({key: kw}) or real_set(key, *args, **kw)
+    )
+    post = make_post()
+    monkeypatch.setattr(saucenao, "_record", lambda *args: 1 / 0)
+    api.results = [pixiv(555)]
+    with pytest.raises(ZeroDivisionError):
+        saucenao.check_reverse_image(post.id)
+    assert kept == {}
+    cache.clear()
+    api.results = []
+    saucenao.check_reverse_image(post.id)
+    assert kept[f"integrity:saucenao:post:{post.id}"]["timeout"] == saucenao.CHECKED_TTL

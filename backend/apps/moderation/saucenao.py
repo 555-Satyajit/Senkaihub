@@ -251,8 +251,9 @@ def check_reverse_image(post_id: int) -> None:
     post = _finalist(post_id)
     if post is None:
         return
-    # Taken before searching, so two runs can't both spend budget on this post.
-    if not cache.add(_checked_key(post_id), 1, timeout=CHECKED_TTL):
+    # Taken before searching, so two runs can't both spend budget on this post. Only a finished
+    # search keeps it for long: a crash or an error is tried again within the review window.
+    if not cache.add(_checked_key(post_id), 1, timeout=FAILED_TTL):
         return
     try:
         if not _spend_budget():
@@ -265,9 +266,9 @@ def check_reverse_image(post_id: int) -> None:
         raise
     except SearchFailed as exc:
         logger.warning("SauceNAO search for post %s failed: %s", post_id, exc)
-        cache.set(_checked_key(post_id), 1, timeout=FAILED_TTL)
         return
     links = ArtistLink.objects.filter(user=post.author_id, status=ArtistLink.Status.VERIFIED)
     severity, evidence = judge(matches, set(links.values_list("platform", "handle")))
     if evidence:
         _record(post_id, severity, evidence)
+    cache.set(_checked_key(post_id), 1, timeout=CHECKED_TTL)
