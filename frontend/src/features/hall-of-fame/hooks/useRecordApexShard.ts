@@ -9,11 +9,11 @@ import { withHofShardResult } from "../model/hof-entry";
 import { apexKeys } from "./apex-keys";
 
 /**
- * Keeps cached gallery and Hall of Fame pages right after a shard is given or taken back anywhere in the app. Sharding
- * is a toggle, so a card showing the old state would undo it on the next click. A post can be cached
- * under several categories, lanes and periods.
+ * Keeps cached gallery and Hall of Fame pages right after a shard is given or taken back anywhere
+ * in the app. Sharding is a toggle, so a card showing the old state would undo it on the next click.
+ * A post can be cached under several categories, lanes and periods.
  */
-export function useRecordGalleryShard() {
+export function useRecordApexShard() {
   const queryClient = useQueryClient();
   return useCallback(
     (postId: string, result: PostShardResult) => {

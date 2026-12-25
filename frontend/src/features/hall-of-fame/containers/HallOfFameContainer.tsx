@@ -9,7 +9,7 @@ import { HofPeriodPicker, HofScopePicker } from "../components/HofFilters";
 import { useGalleryCategories } from "../hooks/useGalleryCategories";
 import { useHallOfFame } from "../hooks/useHallOfFame";
 import { useHofPeriods } from "../hooks/useHofPeriods";
-import { useRecordGalleryShard } from "../hooks/useRecordGalleryShard";
+import { useRecordApexShard } from "../hooks/useRecordApexShard";
 import {
   ALL_SCOPES,
   HOF_PERIOD_TYPES,
@@ -32,7 +32,7 @@ export function HallOfFameContainer() {
   const winners = useHallOfFame(view);
   const archive = useHofPeriods({ periodType, scope });
   const categories = useGalleryCategories();
-  const recordShard = useRecordGalleryShard();
+  const recordShard = useRecordApexShard();
 
   const show = (next: Partial<HofView>) =>
     router.replace(hofViewHref({ ...view, ...next }, search), { scroll: false });
@@ -44,6 +44,21 @@ export function HallOfFameContainer() {
   }, [cleanHref, router]);
 
   const shownKey = winners.data?.periodKey ?? periodKey;
+  const previousKey = shownKey && previousPeriodKey(archive.periods, shownKey);
+
+  // The archive starts at the newest period, so an old empty one may need more of it before the
+  // button to the winners before it can show. A failed page waits for "Load older" instead.
+  const { hasMore, isLoadingMore, loadMore } = archive;
+  const searchArchive =
+    winners.data?.entries.length === 0 &&
+    !previousKey &&
+    hasMore &&
+    !isLoadingMore &&
+    archive.loadMoreError === null;
+  useEffect(() => {
+    if (searchArchive) loadMore();
+  }, [searchArchive, loadMore]);
+
   const listError = archive.error ?? categories.error;
 
   return (
@@ -108,7 +123,7 @@ export function HallOfFameContainer() {
           error={winners.error}
           errorCode={winners.errorCode}
           onRetry={winners.retry}
-          previousKey={shownKey && previousPeriodKey(archive.periods, shownKey)}
+          previousKey={previousKey}
           onPeriodChange={(key) => show({ periodKey: key })}
           onAllCategories={() => show({ scope: ALL_SCOPES })}
           onSharded={recordShard}

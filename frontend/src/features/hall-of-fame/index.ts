@@ -4,7 +4,7 @@ export * from "./model/apex-format";
 export * from "./model/apex-tabs";
 export * from "./model/hof-view";
 export * from "./hooks/useApexGallery";
-export * from "./hooks/useRecordGalleryShard";
+export * from "./hooks/useRecordApexShard";
 export * from "./hooks/useHallOfFame";
 export * from "./hooks/useHofPeriods";
 export * from "./hooks/useGalleryCategories";

@@ -87,8 +87,8 @@ export function HallOfFameSection({
         actionLabel={previousKey && `See ${formatPeriodLabel(page.periodType, previousKey)}`}
         onAction={() => onPeriodChange(previousKey)}
       >
-        Winners appear after a short review. A post needs at least 5 different people to shard it
-        within the period.
+        Winners appear after a short review. A post needs shards from enough different people within
+        the period.
       </HofMessage>
     );
   }
