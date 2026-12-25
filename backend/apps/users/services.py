@@ -253,7 +253,9 @@ def recompute_trust_levels(users=None, *, now=None, batch_size: int = TRUST_BATC
     last_pk = 0
     while True:
         with transaction.atomic():
-            batch = list(base.select_for_update().filter(pk__gt=last_pk)[:batch_size])
+            # no_key: don't block, or deadlock with, inserts that only reference these users.
+            rows = base.select_for_update(no_key=True).filter(pk__gt=last_pk)
+            batch = list(rows[:batch_size])
             if not batch:
                 return changed_total
             last_pk = batch[-1].pk

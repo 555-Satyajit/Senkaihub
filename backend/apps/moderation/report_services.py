@@ -26,6 +26,7 @@ logger = logging.getLogger(__name__)
 
 MAX_REPORT_NOTE = 500
 QUOTA_WINDOW = timedelta(hours=24)
+HOLD_REASON = "reports"  # Post.apex_status_reason of a hold made here
 HIGH_SEVERITY_REASONS = {Report.Reason.NSFW, Report.Reason.STOLEN_ART}
 
 
@@ -70,13 +71,13 @@ def report_post(reporter, data: ReportIn) -> Report:
         signal.details = {
             **signal.details,
             "reports": signal_reports.count(),
-            "weight": report_weight(signal_reports),
+            "weight": report_weight(signal_reports, post),
         }
         signal.save(update_fields=["details"])
 
         open_reports = Report.objects.filter(post=post, signal__status=IntegritySignal.Status.OPEN)
-        if report_weight(open_reports) >= settings.INTEGRITY_REPORT_HOLD_WEIGHT:
-            hold_post(post, "reports")
+        if report_weight(open_reports, post) >= settings.INTEGRITY_REPORT_HOLD_WEIGHT:
+            hold_post(post, HOLD_REASON)
     return report
 
 
@@ -84,12 +85,36 @@ def _post_not_found() -> RuleViolation:
     return RuleViolation("not_found", "Post not found.", status=404)
 
 
-def report_weight(reports: QuerySet[Report]) -> float:
-    """Summed trust weight of the people behind these reports.
+def _overruled_reporters(post: Post) -> QuerySet[Report]:
+    """Ids of people whose report on this post an admin already dismissed or released it despite.
+
+    They can still report it for another reason, which admins see, but no longer help hold it.
+    """
+    overruled = Q(signal__status=IntegritySignal.Status.DISMISSED)
+    if post.apex_status == Post.ApexStatus.ELIGIBLE and post.apex_status_changed_at:
+        # An eligible post's last status change is its release.
+        overruled |= Q(created_at__lte=post.apex_status_changed_at)
+    return Report.objects.filter(overruled, post=post).order_by().values("reporter_id")
+
+
+def reports_settled(post: Post) -> bool:
+    """Whether reports hold this post but none of them is open or was confirmed since the hold."""
+    if post.apex_status != Post.ApexStatus.HELD or post.apex_status_reason != HOLD_REASON:
+        return False
+    still_stands = Q(status=IntegritySignal.Status.OPEN) | Q(
+        status=IntegritySignal.Status.CONFIRMED, resolved_at__gte=post.apex_status_changed_at
+    )
+    signals = IntegritySignal.objects.filter(post=post, kind=IntegritySignal.Kind.REPORT)
+    return not signals.filter(still_stands).exists()
+
+
+def report_weight(reports: QuerySet[Report], post: Post) -> float:
+    """Summed trust weight of the people behind these reports of `post`.
 
     Each person counts once, however many reasons they gave, so nobody can hold a post alone by
-    reporting it twice.
+    reporting it twice. People an admin already overruled on this post don't count.
     """
+    reports = reports.exclude(reporter__in=_overruled_reporters(post))
     levels = dict(reports.order_by().values_list("reporter_id", "reporter__trust_level"))
     return float(sum(settings.TRUST_REPORT_WEIGHTS.get(level, 0) for level in levels.values()))
 

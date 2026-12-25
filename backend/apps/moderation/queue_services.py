@@ -15,7 +15,8 @@ from apps.posts.services import exclude_post, hold_post, release_post
 from common.errors import RuleViolation
 
 from .models import IntegritySignal
-from .services import resolve_signal, update_resolution_note
+from .report_services import reports_settled
+from .services import lock_reporters, resolve_signal, update_resolution_note
 
 
 class QueueAction(models.TextChoices):
@@ -68,6 +69,7 @@ def decide_post(
                 for signal in signals:
                     update_resolution_note(signal, note)
         else:
+            lock_reporters(signals)
             for signal in signals:
                 # An empty note keeps what an earlier hold or admin edit wrote.
                 resolve_signal(
@@ -85,3 +87,22 @@ def decide_post(
         else:
             release_post(post)
     return post, len(signals)
+
+
+def decide_signal(signal: IntegritySignal, *, by, confirmed: bool, note: str = "") -> None:
+    """Confirm or dismiss one signal outside the queue.
+
+    Dismissing the last report that held a post releases it: with no open signals left, the post
+    would stay held without ever showing up in the queue again.
+    """
+    with transaction.atomic():
+        # Same lock order as decide_post and report_post: the post first, then its signals.
+        post = Post.objects.select_for_update().filter(pk=signal.post_id).first()
+        resolve_signal(signal, by=by, confirmed=confirmed, note=note)
+        if (
+            post is not None
+            and not confirmed
+            and signal.kind == IntegritySignal.Kind.REPORT
+            and reports_settled(post)
+        ):
+            release_post(post)

@@ -7,6 +7,7 @@ from io import BytesIO
 import httpx
 import pytest
 from django.apps import apps
+from django.db import DatabaseError
 from PIL import Image
 
 from apps.media import scanners
@@ -123,6 +124,75 @@ def test_request_holds_one_small_jpeg(openai, process):
     assert (sent.format, sent.size) == ("JPEG", (512, 256))
 
 
+def _sent_image(request) -> Image.Image:
+    url = json.loads(request.content)["input"][0]["image_url"]["url"]
+    return Image.open(BytesIO(base64.b64decode(url.split(",")[1])))
+
+
+def _png(image: Image.Image) -> bytes:
+    out = BytesIO()
+    image.save(out, "PNG")
+    return out.getvalue()
+
+
+@pytest.mark.parametrize(
+    ("size", "published_short_side"),
+    [((800, 16000), 800), ((16000, 800), 80), ((300, 40000), 122)],
+)
+def test_long_images_are_scanned_in_readable_tiles(openai, process, size, published_short_side):
+    assert process(_png(Image.new("RGB", size, "red")))["status"] == "ready"
+    sent = [_sent_image(request).size for request in openai.requests]
+    assert 2 <= len(sent) <= 25
+    assert all(max(tile) <= 512 for tile in sent)
+    # Never a sliver: at least 250 px across, or half of what gets published.
+    assert all(min(tile) >= min(250, published_short_side // 2) for tile in sent)
+
+
+def test_tiles_cover_the_whole_image():
+    image = Image.new("L", (800, 5000))
+    image.putdata([y // 20 for y in range(5000) for _ in range(800)])
+    tiles = list(nsfw._tiles(image))
+    rows = [(t.getpixel((0, 0))[0], t.getpixel((0, t.height - 1))[0]) for t in tiles]
+    assert (rows[0][0], rows[-1][1]) == (0, 249)
+    assert all(after[0] < before[1] for before, after in zip(rows, rows[1:], strict=False))
+
+
+def test_one_flagged_tile_rejects_a_long_image(openai, process, fake_r2):
+    image = Image.new("RGB", (800, 16000), "white")
+    image.paste("red", (0, 15000, 800, 16000))
+
+    def reply(request):
+        r, g, _ = _sent_image(request).convert("RGB").resize((1, 1)).getpixel((0, 0))
+        return httpx.Response(200, json=_answer(sexual=r - g > 60))
+
+    openai.reply = reply
+    assert process(_png(image))["error_code"] == "nsfw_rejected"
+    assert len(openai.requests) > 2
+    assert fake_r2.objects == {}
+
+
+def test_a_flagged_image_is_rejected_even_if_the_signal_is_not_saved(
+    openai, process, fake_r2, monkeypatch
+):
+    def fails(**kwargs):
+        raise DatabaseError("down")
+
+    monkeypatch.setattr(nsfw, "record_signal", fails)
+    openai.reply = lambda request: httpx.Response(200, json=_answer(sexual=True))
+    body = process(image_bytes())
+    assert (body["status"], body["error_code"]) == ("failed", "nsfw_rejected")
+    assert fake_r2.objects == {}
+
+
+def test_16_bit_grayscale_is_scanned_and_published_with_its_real_tones(openai, process, fake_r2):
+    body = process(_png(Image.new("I;16", (2100, 3000), 128 * 256)))
+    assert body["status"] == "ready"
+    upload = MediaUpload.objects.get(pk=body["id"])
+    published = Image.open(BytesIO(fake_r2.objects[upload.result_key]))
+    for image in (_sent_image(openai.requests[0]), published):
+        assert abs(image.convert("L").getpixel((10, 10)) - 128) <= 3
+
+
 def _timeout(request):
     raise httpx.ReadTimeout("slow", request=request)
 
@@ -159,7 +229,7 @@ def test_a_retry_that_gets_an_answer_recovers(openai, process):
     openai.reply = lambda request: (
         httpx.Response(503) if len(openai.requests) == 1 else httpx.Response(200, json=_answer())
     )
-    assert process(image_bytes())["status"] == "ready"
+    assert process(image_bytes((1000, 800)))["status"] == "ready"
     assert len(openai.requests) == 2
 
 

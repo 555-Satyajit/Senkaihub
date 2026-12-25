@@ -1,7 +1,9 @@
 import base64
 import json
+from importlib import import_module
 
 import pytest
+from django.apps import apps
 from django.contrib.auth import get_user_model
 from django.core.cache import cache
 from django.core.exceptions import ValidationError
@@ -14,9 +16,10 @@ from apps.media.tests.images import image_bytes
 from apps.moderation.models import IntegritySignal
 from apps.moderation.services import record_signal
 from apps.posts.apex_keys import APEX_GALLERY_CACHE_VER_KEY
-from apps.posts.models import Post, PostCategory
+from apps.posts.models import HallOfFameEntry, Post, PostCategory
 from apps.posts.schemas import PostCreateIn
 from apps.posts.services import create_post, delete_post
+from apps.users.tests.factories import UserFactory
 from common.errors import RuleViolation
 
 User = get_user_model()
@@ -569,16 +572,39 @@ def test_upload_id_and_legacy_image_fields_conflict(authed_client, category, med
 
 
 @pytest.mark.django_db
-@pytest.mark.parametrize("suffix", ["", "?v=1", "#x"])
+@pytest.mark.parametrize("key", ["result_key", "thumb_key"])
 @pytest.mark.parametrize("field", ["image_url", "thumbnail_url"])
-def test_pipeline_images_cannot_come_in_as_legacy_urls(
-    authed_client, category, media, field, suffix
+def test_pipeline_images_cannot_come_in_as_legacy_urls(authed_client, category, media, field, key):
+    client, user = authed_client
+    upload = _upload(user)
+    fields = {"image_url": f"{MEDIA}/posts/{user.id}/{'0' * 32}.webp"}
+    fields[field] = f"{MEDIA}/{getattr(upload, key)}"
+    assert _error(_create(client, category, **fields)) == (400, "invalid_image_upload")
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize("field", ["image_url", "thumbnail_url"])
+@pytest.mark.parametrize(
+    "rewrite",
+    [
+        lambda url: f"{url}?v=1",
+        lambda url: f"{url}#x",
+        lambda url: f"{url[:-10]}\\{url[-10:]}",
+        lambda url: f"{url[:-10]}\t{url[-10:]}",
+        lambda url: f"{url[:-6]}%{ord(url[-6]):x}{url[-5:]}",
+        lambda url: url.replace("/posts/", "/posts/./"),
+    ],
+    ids=["query", "fragment", "backslash", "tab", "escaped", "dot-segment"],
+)
+def test_legacy_urls_must_be_written_exactly_as_issued(
+    authed_client, category, media, field, rewrite
 ):
     client, user = authed_client
     upload = _upload(user)
     fields = {"image_url": f"{MEDIA}/posts/{user.id}/{'0' * 32}.webp"}
-    fields[field] = f"{MEDIA}/{upload.result_key}{suffix}"
-    assert _error(_create(client, category, **fields)) == (400, "invalid_image_upload")
+    fields[field] = rewrite(f"{MEDIA}/{upload.result_key}")
+    assert _create(client, category, **fields).status_code == 400
+    assert not Post.objects.exists()
 
 
 @pytest.mark.django_db
@@ -654,3 +680,30 @@ def test_two_posts_can_never_share_an_upload(authed_client, category, media):
         Post.objects.create(
             author=user, category=category, title="Copy", image_upload=post.image_upload
         )
+
+
+@pytest.mark.django_db
+def test_backfill_claims_uploads_that_posts_and_snapshots_already_use(category):
+    user = UserFactory()
+    by_url, by_thumb, by_snapshot, unused = (_upload(user) for _ in range(4))
+    banner = _upload(user, kind=MediaUpload.Kind.BANNER)
+    Post.objects.create(
+        author=user, category=category, title="A", image_url=f"{MEDIA}/{by_url.result_key}?v=1"
+    )
+    Post.objects.create(
+        author=user, category=category, title="B", thumbnail_url=f"{MEDIA}/{by_thumb.thumb_key}"
+    )
+    HallOfFameEntry.objects.create(
+        period_type="weekly",
+        period_key="2026-W50",
+        rank=1,
+        score=1,
+        snapshot={"image_url": f"{MEDIA}/{by_snapshot.result_key}"},
+    )
+
+    migration = import_module("apps.posts.migrations.0015_claim_uploads_in_use")
+    migration.claim_uploads_in_use(apps, None)
+
+    claimed = MediaUpload.objects.filter(claimed_at__isnull=False)
+    assert set(claimed) == {by_url, by_thumb, by_snapshot}
+    assert set(MediaUpload.objects.filter(claimed_at__isnull=True)) == {unused, banner}

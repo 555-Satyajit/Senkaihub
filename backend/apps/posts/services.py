@@ -2,6 +2,7 @@ import base64
 import binascii
 import hashlib
 import logging
+import re
 from datetime import timedelta
 from functools import partial
 from uuid import UUID, uuid4
@@ -62,11 +63,15 @@ def _is_webp_data_url(value: str) -> bool:
 
 
 def _is_own_post_media(url: str, author) -> bool:
-    """True if url is a public R2 URL for an image this author uploaded via /media/post-image."""
+    """True if url is a public R2 URL for an image this author uploaded via /media/post-image.
+
+    The whole key must look like one we issue: a query, escape or backslash could reach another
+    file's address in a browser while hiding it from mentions_post_upload.
+    """
     if not settings.R2_PUBLIC_BASE_URL:
         return True  # storage not configured (local dev / tests without R2)
     key = storage.key_from_public_url(url)
-    return key is not None and key.startswith(f"posts/{author.id}/")
+    return re.fullmatch(rf"posts/{author.id}/[A-Za-z0-9_-]+\.webp", key or "") is not None
 
 
 def _clean_source_url(raw: str, provenance: str) -> str:

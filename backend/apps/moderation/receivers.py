@@ -3,7 +3,8 @@
 from django.contrib.auth import get_user_model
 from django.db.models import F
 
-from .models import IntegritySignal, Report
+from .models import IntegritySignal
+from .services import lock_reporters
 
 
 def credit_reporters(sender, integrity_signal: IntegritySignal, **kwargs) -> None:
@@ -16,5 +17,5 @@ def credit_reporters(sender, integrity_signal: IntegritySignal, **kwargs) -> Non
         return
     confirmed = integrity_signal.status == IntegritySignal.Status.CONFIRMED
     counter = "reports_upheld" if confirmed else "reports_rejected"
-    reporters = Report.objects.filter(signal=integrity_signal).order_by().values("reporter_id")
+    reporters = lock_reporters([integrity_signal])
     get_user_model().objects.filter(pk__in=reporters).update(**{counter: F(counter) + 1})

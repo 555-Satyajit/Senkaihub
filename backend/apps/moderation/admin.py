@@ -4,7 +4,8 @@ from unfold.admin import ModelAdmin
 from common.errors import RuleViolation
 
 from .models import IntegritySignal, Report
-from .services import resolve_signal, update_resolution_note
+from .queue_services import decide_signal
+from .services import update_resolution_note
 
 
 @admin.register(IntegritySignal)
@@ -32,7 +33,7 @@ class IntegritySignalAdmin(ModelAdmin):
         resolved = 0
         for signal in queryset.filter(status=IntegritySignal.Status.OPEN):
             try:
-                resolve_signal(
+                decide_signal(
                     signal, by=request.user, confirmed=confirmed, note=signal.resolution_note
                 )
             except RuleViolation:
@@ -61,6 +62,14 @@ class ReportAdmin(ModelAdmin):
     list_select_related = ("post", "reporter")
     readonly_fields = [f.name for f in Report._meta.fields]
 
-    # Deleting stays allowed: refusing it would also block deleting a reported post or its reporter.
     def has_add_permission(self, request):
         return False
+
+    def has_delete_permission(self, request, obj=None):
+        # Reports go with their post or reporter, and the admin refuses that delete unless this is
+        # allowed too. So whoever may delete either one doesn't need delete_report as well.
+        return (
+            super().has_delete_permission(request, obj)
+            or request.user.has_perm("posts.delete_post")
+            or request.user.has_perm("users.delete_user")
+        )

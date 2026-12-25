@@ -10,9 +10,9 @@ from django.utils import timezone
 
 from apps.moderation.models import IntegritySignal, Report
 from apps.moderation.queue_services import decide_post, evidence_token
-from apps.moderation.services import record_signal, resolve_signal
+from apps.moderation.services import lock_reporters, record_signal, resolve_signal
 from apps.posts.models import Post, PostCategory
-from apps.posts.services import delete_post
+from apps.posts.services import delete_post, release_post
 from apps.users.models import Follow
 from apps.users.tests.factories import UserFactory
 from common.errors import RuleViolation
@@ -340,6 +340,90 @@ def test_reports_after_a_decision_open_a_new_signal(post):
     assert IntegritySignal.objects.filter(dedupe_key="report:spam:3", status="open").exists()
 
 
+def _held_by_two(post, *reasons):
+    """Two trusted users hold the post, one per reason; returns them."""
+    reporters = [_report(post, reason, trust_level=2) for reason in reasons]
+    post.refresh_from_db()
+    assert (post.apex_status, post.apex_status_reason) == ("held", "reports")
+    return reporters
+
+
+def _resolve_in_admin(action, **signals):
+    client = Client()
+    client.force_login(UserFactory(is_staff=True, is_superuser=True))
+    ids = IntegritySignal.objects.filter(status="open", **signals).values_list("pk", flat=True)
+    data = {"action": action, "_selected_action": list(ids)}
+    assert client.post("/admin/moderation/integritysignal/", data).status_code == 302
+
+
+def _status(post):
+    post.refresh_from_db()
+    return post.apex_status
+
+
+def test_dismissing_the_last_report_signal_in_the_admin_releases_the_post(post):
+    _held_by_two(post, "spam", "nsfw")
+    _resolve_in_admin("dismiss_signals", dedupe_key="report:spam")
+    assert _status(post) == "held"  # the other report still needs a decision
+    _resolve_in_admin("dismiss_signals")
+    assert _status(post) == "eligible"
+
+
+@pytest.mark.parametrize("confirm_first", [True, False])
+def test_a_confirmed_report_keeps_the_hold_when_another_is_dismissed(post, confirm_first):
+    _held_by_two(post, "spam", "nsfw")
+    steps = [("confirm_signals", "report:spam"), ("dismiss_signals", "report:nsfw")]
+    for action, key in steps if confirm_first else reversed(steps):
+        _resolve_in_admin(action, dedupe_key=key)
+    assert _status(post) == "held"
+
+
+def test_dismissing_reports_leaves_other_holds_and_exclusions_alone(post):
+    for apex_status, reason in (("held", "admin mod"), ("excluded", "reports")):
+        _report(post, "spam" if apex_status == "held" else "nsfw")
+        Post.objects.filter(pk=post.pk).update(apex_status=apex_status, apex_status_reason=reason)
+        _resolve_in_admin("dismiss_signals")
+        assert _status(post) == apex_status
+
+
+def test_dismissing_a_signal_whose_post_is_gone_still_works(post):
+    _report(post)
+    delete_post(post.author, post.public_id)
+    _resolve_in_admin("dismiss_signals")
+    assert IntegritySignal.objects.get().status == "dismissed"
+
+
+def test_a_release_overrules_the_reports_made_before_it(post):
+    early = _held_by_two(post, "spam", "spam")
+    release_post(post)
+    _report(post, trust_level=0)
+    assert _status(post) == "eligible"
+    _report(post, "nsfw", reporter=early[0])
+    _report(post, "nsfw", reporter=early[1])
+    assert _status(post) == "eligible"
+    # The evidence stays open for admins, and people who hadn't reported yet can hold it again.
+    assert IntegritySignal.objects.filter(status="open").count() == 2
+    _held_by_two(post, "spam", "nsfw")
+
+
+def test_dismissed_reporters_cannot_hold_the_post_under_another_reason(post):
+    early = _held_by_two(post, "spam", "spam")
+    _decide(post, "dismiss")
+    for reporter in early:
+        _report(post, "nsfw", reporter=reporter)
+    assert _status(post) == "eligible"
+    signal = IntegritySignal.objects.get(status="open")
+    assert signal.details == {"reason": "nsfw", "reports": 2, "weight": 0.0}
+    _held_by_two(post, "nsfw", "nsfw")
+
+
+def test_reporters_are_locked_together_in_id_order(post):
+    second, first = UserFactory(), UserFactory()
+    for reporter, reason in ((first, "spam"), (second, "nsfw"), (first, "nsfw")):
+        _report(post, reason, reporter=reporter)
+    assert lock_reporters(IntegritySignal.objects.all()) == sorted([first.pk, second.pk])
+
+
 def test_a_report_after_the_page_loaded_blocks_the_decision(post):
     first = _report(post)
     seen = [evidence_token(IntegritySignal.objects.get())]
@@ -393,3 +477,14 @@ def test_admins_cannot_write_reports(post):
     assert "doesn't have permission" not in page.content.decode()
     client.post(f"/admin/posts/post/{post.pk}/delete/", {"post": "yes"})
     assert not Post.objects.exists()
+
+
+@pytest.mark.parametrize(
+    ("codenames", "allowed"),
+    [(("view_post", "delete_post"), True), (("view_post",), False)],
+)
+def test_moderators_who_can_delete_posts_can_delete_reported_ones(post, codenames, allowed):
+    _report(post)
+    client = _staff(*codenames)
+    client.post(f"/admin/posts/post/{post.pk}/delete/", {"post": "yes"})
+    assert Post.objects.exists() is not allowed
