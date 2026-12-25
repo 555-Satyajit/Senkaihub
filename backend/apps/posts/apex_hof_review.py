@@ -18,6 +18,7 @@ from .apex_services import (
     provisional_entry,
     rank_hall_of_fame,
 )
+from .apex_status import is_apex_banned
 from .models import HallOfFameEntry, Post
 from .periods import period_bounds
 
@@ -111,14 +112,19 @@ def revoke_hof_entry(entry: HallOfFameEntry, *, by, reason: str) -> HallOfFameEn
     return current
 
 
-def _rejections(entries: list[HallOfFameEntry], apex_status: dict[int, str]) -> dict[int, str]:
+def _rejections(
+    entries: list[HallOfFameEntry], posts: dict[int, Post], now: datetime
+) -> dict[int, str]:
     """Why each of these provisional entries can never be published (pk -> reason)."""
     reasons = {}
     for entry in entries:
-        if entry.post_id not in apex_status:
+        post = posts.get(entry.post_id)
+        if post is None:
             reasons[entry.pk] = "system: post deleted during review"
-        elif apex_status[entry.post_id] == Post.ApexStatus.EXCLUDED:
+        elif post.apex_status == Post.ApexStatus.EXCLUDED:
             reasons[entry.pk] = "system: post excluded from The Apex"
+        elif is_apex_banned(post.author, now):
+            reasons[entry.pk] = "system: author banned from The Apex"
     return reasons
 
 
@@ -128,10 +134,10 @@ def _review_scope(period_type: str, period_key: str, scope: str, now: datetime) 
     with transaction.atomic():
         entries = _lock_scope(period_type, period_key, scope)
         provisional = [entry for entry in entries if entry.status == Status.PROVISIONAL]
-        posts = Post.objects.filter(id__in=[entry.post_id for entry in provisional])
-        apex_status = dict(posts.values_list("id", "apex_status"))
-
-        reasons = _rejections(provisional, apex_status)
+        posts = Post.objects.select_related("author").in_bulk(
+            [entry.post_id for entry in provisional if entry.post_id is not None]
+        )
+        reasons = _rejections(provisional, posts, now)
         if reasons:
             _revoke_and_refill(entries, reasons, now)
 
@@ -141,7 +147,7 @@ def _review_scope(period_type: str, period_key: str, scope: str, now: datetime) 
             for entry in provisional
             if entry.status == Status.PROVISIONAL
             and entry.awarded_at <= due_before
-            and apex_status[entry.post_id] == Post.ApexStatus.ELIGIBLE
+            and posts[entry.post_id].apex_status == Post.ApexStatus.ELIGIBLE
         ]
         if due:
             HallOfFameEntry.objects.filter(pk__in=[entry.pk for entry in due]).update(

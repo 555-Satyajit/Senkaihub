@@ -37,7 +37,7 @@ from .apex_services import (
     score_trending,
     spotlight_cache_key,
 )
-from .apex_status import apex_allowed_q, provenance_apex_q
+from .apex_status import apex_allowed_q, not_banned_q, provenance_apex_q
 from .models import ApexSpotlight, HallOfFameEntry, Post, PostCategory
 from .periods import (
     PeriodType,
@@ -96,7 +96,7 @@ def _cache_add(key: str, value, timeout: int) -> bool:
 
 
 def _live_gallery_post_q() -> Q:
-    """Current visibility, opt-in, category, Apex status, and provenance rule for the gallery."""
+    """What must hold right now for the gallery to show a post, however old the ranking is."""
     return (
         Q(
             author__is_private=False,
@@ -106,6 +106,7 @@ def _live_gallery_post_q() -> Q:
             category__is_gallery_eligible=True,
         )
         & ~Q(image_url="")
+        & not_banned_q()
         & apex_allowed_q()
         & provenance_apex_q()
     )

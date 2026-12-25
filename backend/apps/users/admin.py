@@ -23,6 +23,7 @@ class UserAdmin(BaseUserAdmin, ModelAdmin):
                     "trust_level",
                     "trust_level_updated_at",
                     "is_verified_artist",
+                    "apex_banned_until",
                     "reports_upheld",
                     "reports_rejected",
                 )
@@ -30,10 +31,11 @@ class UserAdmin(BaseUserAdmin, ModelAdmin):
         ),
     )
     # The trust level is computed (nightly task or the action below); report counts come from
-    # resolved reports.
+    # resolved reports and the ban from strikes.
     readonly_fields = (
         "trust_level",
         "trust_level_updated_at",
+        "apex_banned_until",
         "reports_upheld",
         "reports_rejected",
     )

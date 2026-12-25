@@ -294,3 +294,17 @@ def test_admin_revoke_action(client, posts, admin_user):
     change = reverse("admin:posts_halloffameentry_change", args=[entry.pk])
     assert client.get(change).status_code == 200
     assert client.post(change, {"rank": 1}).status_code == 403
+
+
+def test_entries_of_banned_authors_are_replaced(posts):
+    compute()
+    author = posts[0].author
+    author.apex_banned_until = DUE + timedelta(days=1)
+    author.save()
+    assert publish_provisional_hof(now=DUE) == 9
+    assert placed(Status.PUBLISHED) == titles(*range(1, 10))
+    revoked = HallOfFameEntry.objects.get(status=Status.REVOKED)
+    assert revoked.revoked_reason == "system: author banned from The Apex"
+    assert posts[0].id not in HallOfFameEntry.objects.filter(status=Status.PROVISIONAL).values_list(
+        "post_id", flat=True
+    )

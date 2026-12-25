@@ -25,6 +25,13 @@
     </form>
   </div>
 
+  {% if strike_limit_count %}
+  <a
+    href="{% url 'admin:moderation_integritysignal_changelist' %}?kind__exact=strike_limit&amp;status__exact=open"
+    class="p-4 rounded-xl border border-base-200 dark:border-base-800 text-sm font-medium text-primary-600 hover:underline"
+  >{{ strike_limit_count }} user{{ strike_limit_count|pluralize }} reached the strike limit and need{{ strike_limit_count|pluralize:"s," }} a review</a>
+  {% endif %}
+
   {% for row in rows %}
   {% with post=row.post %}
   <div class="p-6 rounded-xl border border-base-200 dark:border-base-800 bg-white dark:bg-base-900 flex flex-col gap-4">
@@ -46,7 +53,7 @@
         <a href="{% url 'admin:posts_post_change' post.pk %}" class="font-semibold text-primary-600 hover:underline">{{ post.title }}</a>
         <span class="text-sm">
           <a href="{% url 'admin:users_user_change' post.author_id %}" class="hover:underline">@{{ post.author.username }}</a>
-          <span class="opacity-70">(trust level {{ post.author.trust_level }})</span>
+          <span class="opacity-70">(trust level {{ post.author.trust_level }}{% if post.author_strikes %}, {{ post.author_strikes }} active strike{{ post.author_strikes|pluralize }}{% endif %})</span>
         </span>
         <span class="text-xs opacity-80">
           Apex: <strong>{{ post.get_apex_status_display }}</strong> ·
@@ -94,6 +101,18 @@
       <button type="submit" name="action" value="dismiss" class="px-3 py-1.5 text-sm rounded-lg bg-base-200 dark:bg-base-800 font-medium cursor-pointer">Dismiss</button>
       <button type="submit" name="action" value="hold" class="px-3 py-1.5 text-sm rounded-lg bg-base-200 dark:bg-base-800 font-medium cursor-pointer">Hold</button>
       <button type="submit" name="action" value="confirm" class="bg-primary-600 hover:bg-primary-700 text-white px-4 py-2 rounded-lg text-sm font-semibold cursor-pointer">Confirm and exclude</button>
+      {% if can_strike %}
+      <select
+        name="strike_reason"
+        aria-label="Strike reason for {{ post.title }}"
+        class="px-3 py-1.5 text-sm rounded-lg border border-base-300 dark:border-base-700 bg-transparent"
+      >
+        {% for value, label in strike_reasons %}
+        <option value="{{ value }}"{% if value == row.strike_reason %} selected{% endif %}>{{ label }}</option>
+        {% endfor %}
+      </select>
+      <button type="submit" name="action" value="strike" class="bg-red-600 hover:bg-red-700 text-white px-4 py-2 rounded-lg text-sm font-semibold cursor-pointer">Confirm + strike</button>
+      {% endif %}
     </form>
     {% endif %}
   </div>

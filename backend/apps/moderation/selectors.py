@@ -1,8 +1,21 @@
-from django.db.models import Case, Count, Exists, Max, Min, OuterRef, Prefetch, Q, QuerySet, When
+from django.db.models import (
+    Case,
+    Count,
+    Exists,
+    Max,
+    Min,
+    OuterRef,
+    Prefetch,
+    Q,
+    QuerySet,
+    Subquery,
+    When,
+)
+from django.db.models.functions import Coalesce
 
 from apps.posts.models import Post
 
-from .models import IntegritySignal
+from .models import IntegritySignal, Strike
 
 
 def open_signals_for_post(post) -> QuerySet[IntegritySignal]:
@@ -55,10 +68,19 @@ def review_queue(*, kind: str = "", severity: str = "", apex_status: str = "") -
     open_signals = IntegritySignal.objects.filter(status=IntegritySignal.Status.OPEN).order_by(
         _severity_rank("severity").desc(), "created_at", "id"
     )
+    strikes = (
+        Strike.objects.active()
+        .filter(user=OuterRef("author"))
+        .order_by()
+        .values("user")
+        .annotate(n=Count("pk"))
+        .values("n")
+    )
     return (
         posts.annotate(
             top_severity=Max(_severity_rank("integrity_signals__severity"), filter=is_open),
             oldest_signal=Min("integrity_signals__created_at", filter=is_open),
+            author_strikes=Coalesce(Subquery(strikes), 0),
         )
         .select_related("author")
         .prefetch_related(

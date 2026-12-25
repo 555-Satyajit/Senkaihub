@@ -20,6 +20,8 @@ class User(AbstractUser):
     trust_level = models.PositiveSmallIntegerField(default=0, db_default=0, db_index=True)
     trust_level_updated_at = models.DateTimeField(null=True, blank=True)
     is_verified_artist = models.BooleanField(default=False, db_default=False)
+    # Until then the user can't enter The Apex. Set by strikes (moderation.strike_services).
+    apex_banned_until = models.DateTimeField(null=True, blank=True)
     # Outcomes of this user's reports, written by the reports flow.
     reports_upheld = models.PositiveIntegerField(default=0, db_default=0)
     reports_rejected = models.PositiveIntegerField(default=0, db_default=0)

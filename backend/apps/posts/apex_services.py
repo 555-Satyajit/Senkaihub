@@ -25,7 +25,7 @@ from .apex_keys import (
     hof_entries_key,
     hof_periods_key,
 )
-from .apex_status import apex_allowed_q, provenance_apex_q
+from .apex_status import apex_allowed_q, is_apex_banned, not_banned_q, provenance_apex_q
 from .models import ApexSpotlight, HallOfFameEntry, Post, PostCategory, PostComment, SoulShard
 from .periods import PeriodType, latest_closed_period_key, period_bounds, period_key_for
 from .selectors import _serialize_author
@@ -57,7 +57,7 @@ def eligible_author_q(now: datetime | None = None, prefix: str = "author__") -> 
             f"{prefix}is_private": False,
             f"{prefix}is_active": True,
         }
-    )
+    ) & not_banned_q(now, prefix)
 
 
 def is_author_apex_eligible(user, now: datetime | None = None) -> bool:
@@ -69,6 +69,7 @@ def is_author_apex_eligible(user, now: datetime | None = None) -> bool:
         and user.is_active
         and user.date_joined <= cutoff
         and user.shards_earned >= settings.APEX_MIN_SHARDS_EARNED
+        and not is_apex_banned(user, now)
     )
 
 

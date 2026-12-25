@@ -19,15 +19,17 @@ from apps.posts.services import (
 )
 from common.errors import RuleViolation
 
-from .models import IntegritySignal
+from .models import IntegritySignal, Report, Strike
 from .report_services import reports_settled
 from .services import lock_reporters, resolve_signal, update_resolution_note
+from .strike_services import issue_strike
 
 
 class QueueAction(models.TextChoices):
     DISMISS = "dismiss"
     CONFIRM = "confirm"
     HOLD = "hold"
+    STRIKE = "strike"  # confirm, and give the author a strike
 
 
 def evidence_token(signal: IntegritySignal) -> str:
@@ -38,18 +40,54 @@ def evidence_token(signal: IntegritySignal) -> str:
     return f"{signal.pk}:{hashlib.sha256(content.encode()).hexdigest()[:16]}"
 
 
+_STRIKE_REASONS = {
+    IntegritySignal.Kind.DUPLICATE_IMAGE: Strike.Reason.STOLEN_ART,
+    IntegritySignal.Kind.REVERSE_IMAGE_MATCH: Strike.Reason.STOLEN_ART,
+    IntegritySignal.Kind.AI_METADATA: Strike.Reason.UNDISCLOSED_AI,
+    IntegritySignal.Kind.PROVENANCE_CONFLICT: Strike.Reason.UNDISCLOSED_AI,
+    IntegritySignal.Kind.NSFW: Strike.Reason.NSFW,
+}
+_REPORT_STRIKE_REASONS = {
+    Report.Reason.STOLEN_ART: Strike.Reason.STOLEN_ART,
+    Report.Reason.UNDISCLOSED_AI: Strike.Reason.UNDISCLOSED_AI,
+    Report.Reason.NSFW: Strike.Reason.NSFW,
+}
+
+
+def _strike_reason(signal: IntegritySignal) -> str:
+    if signal.kind == IntegritySignal.Kind.REPORT:
+        return _REPORT_STRIKE_REASONS.get(signal.details.get("reason"), Strike.Reason.OTHER)
+    return _STRIKE_REASONS.get(signal.kind, Strike.Reason.OTHER)
+
+
+def suggested_strike_reason(signals: Collection[IntegritySignal]) -> str:
+    """The most serious reason this evidence supports, in Strike.Reason order."""
+    found = {_strike_reason(signal) for signal in signals}
+    return next((reason for reason in Strike.Reason if reason in found), Strike.Reason.OTHER)
+
+
 def decide_post(
-    post_id: int, action: str, *, by, seen_evidence: Collection[str], note: str = ""
+    post_id: int,
+    action: str,
+    *,
+    by,
+    seen_evidence: Collection[str],
+    note: str = "",
+    strike_reason: str = "",
 ) -> tuple[Post, int]:
     """Apply one decision to a post and all its open signals. Returns (post, open signals).
 
     Dismiss resolves the signals and releases the post, confirm resolves them and excludes it,
-    and hold keeps them open. It all happens in one transaction. `seen_evidence` holds the
+    and hold keeps them open. Strike confirms and gives the author one strike for `strike_reason`;
+    a second click finds no open signals left, so it can't give another. It all happens in one
+    transaction. `seen_evidence` holds the
     evidence_token of each signal the admin was shown: anything new or changed since must be
     reviewed first.
     """
     action = QueueAction(action)
     note = note.strip()
+    if action == QueueAction.STRIKE and strike_reason not in Strike.Reason.values:
+        raise RuleViolation("strike_reason_required", "Choose a reason for the strike.", status=422)
     with transaction.atomic():
         # Locking the post also blocks new signals on it (their foreign key needs the row).
         post = Post.objects.select_for_update().filter(pk=post_id).first()
@@ -74,23 +112,28 @@ def decide_post(
                 for signal in signals:
                     update_resolution_note(signal, note)
         else:
-            lock_reporters(signals)
+            # The author too: locking them later, out of id order, could deadlock.
+            struck = [post.author_id] if action == QueueAction.STRIKE else []
+            lock_reporters(signals, also=struck)
             for signal in signals:
                 # An empty note keeps what an earlier hold or admin edit wrote.
                 resolve_signal(
                     signal,
                     by=by,
-                    confirmed=action == QueueAction.CONFIRM,
+                    confirmed=action != QueueAction.DISMISS,
                     note=note or signal.resolution_note,
                 )
 
         reason = f"admin {by.get_username()}" + (f": {note}" if note else "")
         if action == QueueAction.HOLD:
             hold_post(post, reason)
-        elif action == QueueAction.CONFIRM:
-            exclude_post(post, reason)
-        else:
+        elif action == QueueAction.DISMISS:
             release_post(post)
+        else:
+            exclude_post(post, reason)
+        if action == QueueAction.STRIKE:
+            grounds = (s for s in signals if _strike_reason(s) == strike_reason)
+            issue_strike(post.author, strike_reason, by=by, signal=next(grounds, signals[0]))
     return post, len(signals)
 
 
