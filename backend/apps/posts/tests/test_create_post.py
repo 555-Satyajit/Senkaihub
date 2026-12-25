@@ -1,7 +1,9 @@
 import base64
 import json
+from importlib import import_module
 
 import pytest
+from django.apps import apps
 from django.contrib.auth import get_user_model
 from django.core.cache import cache
 from django.core.exceptions import ValidationError
@@ -9,9 +11,16 @@ from django.db import IntegrityError, transaction
 from django.test import Client
 from django.utils import timezone
 
+from apps.media.models import MediaUpload
 from apps.media.tests.images import image_bytes
+from apps.moderation.models import IntegritySignal
+from apps.moderation.services import record_signal
 from apps.posts.apex_keys import APEX_GALLERY_CACHE_VER_KEY
-from apps.posts.models import Post, PostCategory
+from apps.posts.models import HallOfFameEntry, Post, PostCategory
+from apps.posts.schemas import PostCreateIn
+from apps.posts.services import create_post, delete_post
+from apps.users.tests.factories import UserFactory
+from common.errors import RuleViolation
 
 User = get_user_model()
 MEDIA = "https://media.test"
@@ -450,3 +459,251 @@ def test_source_url_lookalike_hosts_of_our_own_are_rejected(authed_client, categ
     res = _create(client, category, caption="x", provenance="repost", source_url=url)
     assert res.status_code == 422
     assert res.json()["code"] == "invalid_source_url"
+
+
+# --- image_upload_id ---
+
+
+@pytest.fixture
+def media(settings):
+    settings.R2_PUBLIC_BASE_URL = MEDIA
+
+
+def _upload(owner, **fields) -> MediaUpload:
+    upload = MediaUpload(
+        owner=owner,
+        kind=MediaUpload.Kind.POST,
+        status=MediaUpload.Status.READY,
+        content_type="image/png",
+        blur_data_url=TINY_WEBP_DATA_URL,
+    )
+    upload.result_key = f"posts/{owner.id}/{upload.id.hex}.webp"
+    upload.thumb_key = f"posts/{owner.id}/{upload.id.hex}_thumb.webp"
+    for name, value in fields.items():
+        setattr(upload, name, value)
+    upload.save()
+    return upload
+
+
+def _error(res) -> tuple[int, str]:
+    return res.status_code, res.json()["code"]
+
+
+@pytest.mark.django_db
+def test_own_ready_upload_becomes_the_posts_image(authed_client, category, media):
+    client, user = authed_client
+    upload = _upload(user)
+    res = _create(client, category, image_upload_id=str(upload.id))
+    assert res.status_code == 201
+    body = res.json()
+    assert body["image_url"] == f"{MEDIA}/{upload.result_key}"
+    assert body["thumbnail_url"] == f"{MEDIA}/{upload.thumb_key}"
+    assert body["blur_data_url"] == TINY_WEBP_DATA_URL
+    assert Post.objects.get(public_id=body["public_id"]).image_upload == upload
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize(
+    "fields",
+    [
+        {"status": "pending"},
+        {"status": "processing"},
+        {"status": "failed"},
+        {"status": "discarded"},
+        {"kind": "banner"},
+    ],
+)
+def test_unusable_uploads_are_rejected(authed_client, category, media, fields):
+    client, user = authed_client
+    upload = _upload(user, **fields)
+    res = _create(client, category, image_upload_id=str(upload.id))
+    assert _error(res) == (400, "invalid_image_upload")
+    assert not Post.objects.exists()
+
+
+@pytest.mark.django_db
+def test_another_users_or_unknown_upload_is_rejected(authed_client, category, media):
+    client, _ = authed_client
+    _, other = _signed_in("other")
+    for upload_id in (_upload(other).id, "00000000-0000-4000-8000-000000000000"):
+        res = _create(client, category, image_upload_id=str(upload_id))
+        assert _error(res) == (400, "invalid_image_upload")
+
+
+@pytest.mark.django_db
+def test_an_upload_is_single_use_even_after_its_post_is_deleted(authed_client, category, media):
+    client, user = authed_client
+    upload = _upload(user)
+    first = _create(client, category, image_upload_id=str(upload.id))
+    again = _create(client, category, image_upload_id=str(upload.id))
+    assert (first.status_code, _error(again)) == (201, (400, "invalid_image_upload"))
+
+    delete_post(user, first.json()["public_id"])
+    after_delete = _create(client, category, image_upload_id=str(upload.id))
+    assert _error(after_delete) == (400, "invalid_image_upload")
+
+
+@pytest.mark.django_db
+def test_a_rejected_post_does_not_use_up_its_upload(authed_client, category, media):
+    client, user = authed_client
+    upload = _upload(user)
+    bad = _create(client, category, image_upload_id=str(upload.id), is_spoiler=True)
+    assert bad.status_code == 422
+    assert _create(client, category, image_upload_id=str(upload.id)).status_code == 201
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize(
+    "legacy",
+    [
+        {"image_url": f"{MEDIA}/posts/1/a.webp"},
+        {"thumbnail_url": f"{MEDIA}/posts/1/a_thumb.webp"},
+        {"blur_data_url": TINY_WEBP_DATA_URL},
+    ],
+)
+def test_upload_id_and_legacy_image_fields_conflict(authed_client, category, media, legacy):
+    client, user = authed_client
+    upload = _upload(user)
+    res = _create(client, category, image_upload_id=str(upload.id), **legacy)
+    assert _error(res) == (422, "image_conflict")
+    # Empty strings, which the current form sends, are not a conflict.
+    res = _create(client, category, image_upload_id=str(upload.id), image_url="", blur_data_url="")
+    assert res.status_code == 201
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize("key", ["result_key", "thumb_key"])
+@pytest.mark.parametrize("field", ["image_url", "thumbnail_url"])
+def test_pipeline_images_cannot_come_in_as_legacy_urls(authed_client, category, media, field, key):
+    client, user = authed_client
+    upload = _upload(user)
+    fields = {"image_url": f"{MEDIA}/posts/{user.id}/{'0' * 32}.webp"}
+    fields[field] = f"{MEDIA}/{getattr(upload, key)}"
+    assert _error(_create(client, category, **fields)) == (400, "invalid_image_upload")
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize("field", ["image_url", "thumbnail_url"])
+@pytest.mark.parametrize(
+    "rewrite",
+    [
+        lambda url: f"{url}?v=1",
+        lambda url: f"{url}#x",
+        lambda url: f"{url[:-10]}\\{url[-10:]}",
+        lambda url: f"{url[:-10]}\t{url[-10:]}",
+        lambda url: f"{url[:-6]}%{ord(url[-6]):x}{url[-5:]}",
+        lambda url: url.replace("/posts/", "/posts/./"),
+    ],
+    ids=["query", "fragment", "backslash", "tab", "escaped", "dot-segment"],
+)
+def test_legacy_urls_must_be_written_exactly_as_issued(
+    authed_client, category, media, field, rewrite
+):
+    client, user = authed_client
+    upload = _upload(user)
+    fields = {"image_url": f"{MEDIA}/posts/{user.id}/{'0' * 32}.webp"}
+    fields[field] = rewrite(f"{MEDIA}/{upload.result_key}")
+    assert _create(client, category, **fields).status_code == 400
+    assert not Post.objects.exists()
+
+
+@pytest.mark.django_db
+def test_upload_signals_follow_the_image_onto_the_post(authed_client, category, media):
+    client, user = authed_client
+    upload = _upload(user)
+    signal = record_signal(
+        kind=IntegritySignal.Kind.AI_METADATA, severity="medium", upload=upload, dedupe_key="ai"
+    )
+    res = _create(client, category, image_upload_id=str(upload.id))
+    signal.refresh_from_db()
+    assert str(signal.post.public_id) == res.json()["public_id"]
+
+
+@pytest.mark.django_db
+def test_failing_to_attach_signals_creates_no_post(authed_client, category, media, monkeypatch):
+    _, user = authed_client
+    upload = _upload(user)
+
+    def boom(*args):
+        raise RuntimeError
+
+    monkeypatch.setattr("apps.posts.services.attach_upload_signals", boom)
+    data = PostCreateIn(title="Art", category_slug=category.slug, image_upload_id=upload.id)
+    with pytest.raises(RuntimeError):
+        create_post(user, data)
+    upload.refresh_from_db()
+    assert upload.claimed_at is None
+    assert not Post.objects.exists()
+
+
+@pytest.mark.django_db
+def test_gallery_opt_in_accepts_the_uploads_image(authed_client, category, media):
+    client, user = authed_client
+    PostCategory.objects.filter(pk=category.pk).update(is_gallery_eligible=True)
+    fields = {"image_upload_id": str(_upload(user).id), "include_in_gallery": True}
+    res = _create(client, category, **fields)
+    assert (res.status_code, res.json()["include_in_gallery"]) == (201, True)
+
+
+@pytest.mark.django_db
+def test_replaying_an_upload_post_returns_the_same_body(authed_client, category, media):
+    client, user = authed_client
+    body = {
+        "title": "Art",
+        "category_slug": category.slug,
+        "image_upload_id": str(_upload(user).id),
+    }
+    first, replay = (
+        client.post(
+            "/api/posts/",
+            data=json.dumps(body),
+            content_type="application/json",
+            headers={"Idempotency-Key": "k1"},
+        )
+        for _ in range(2)
+    )
+    assert (first.status_code, replay.status_code) == (201, 201)
+    assert first.json() == replay.json()
+    assert Post.objects.count() == 1
+
+
+@pytest.mark.django_db
+def test_two_posts_can_never_share_an_upload(authed_client, category, media):
+    _, user = authed_client
+    upload = _upload(user)
+    data = PostCreateIn(title="Art", category_slug=category.slug, image_upload_id=upload.id)
+    post = create_post(user, data)
+    with pytest.raises(RuleViolation):
+        create_post(user, data)
+    # The database refuses it too, whatever the service does.
+    with pytest.raises(IntegrityError), transaction.atomic():
+        Post.objects.create(
+            author=user, category=category, title="Copy", image_upload=post.image_upload
+        )
+
+
+@pytest.mark.django_db
+def test_backfill_claims_uploads_that_posts_and_snapshots_already_use(category):
+    user = UserFactory()
+    by_url, by_thumb, by_snapshot, unused = (_upload(user) for _ in range(4))
+    banner = _upload(user, kind=MediaUpload.Kind.BANNER)
+    Post.objects.create(
+        author=user, category=category, title="A", image_url=f"{MEDIA}/{by_url.result_key}?v=1"
+    )
+    Post.objects.create(
+        author=user, category=category, title="B", thumbnail_url=f"{MEDIA}/{by_thumb.thumb_key}"
+    )
+    HallOfFameEntry.objects.create(
+        period_type="weekly",
+        period_key="2026-W50",
+        rank=1,
+        score=1,
+        snapshot={"image_url": f"{MEDIA}/{by_snapshot.result_key}"},
+    )
+
+    migration = import_module("apps.posts.migrations.0015_claim_uploads_in_use")
+    migration.claim_uploads_in_use(apps, None)
+
+    claimed = MediaUpload.objects.filter(claimed_at__isnull=False)
+    assert set(claimed) == {by_url, by_thumb, by_snapshot}
+    assert set(MediaUpload.objects.filter(claimed_at__isnull=True)) == {unused, banner}

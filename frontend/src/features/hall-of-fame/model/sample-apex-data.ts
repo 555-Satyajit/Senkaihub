@@ -1,5 +1,5 @@
 import { GalleryArtItem } from "@/features/hall-of-fame/model/apex-types";
-import { HallOfFameEntry } from "./apex-types";
+import { LegacyHallOfFameEntry } from "./apex-types";
 
 export const sampleGalleryArt: GalleryArtItem[] = [
   {
@@ -106,7 +106,7 @@ export const sampleGalleryArt: GalleryArtItem[] = [
   },
 ];
 
-export const sampleHallOfFameEntries: HallOfFameEntry[] = [
+export const sampleHallOfFameEntries: LegacyHallOfFameEntry[] = [
   {
     id: "hof-1",
     rank: 1,

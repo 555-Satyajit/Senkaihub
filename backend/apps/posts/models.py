@@ -82,6 +82,10 @@ class Post(models.Model):
     image_url = models.URLField(max_length=500, blank=True, default="")
     thumbnail_url = models.URLField(max_length=500, blank=True, default="")
     blur_data_url = models.TextField(blank=True, default="")
+    # The upload the image came from; null for text posts and the deprecated image_url input.
+    image_upload = models.OneToOneField(
+        "media.MediaUpload", null=True, blank=True, on_delete=models.SET_NULL, related_name="post"
+    )
     provenance = models.CharField(
         max_length=16,
         choices=Provenance.choices,
@@ -101,7 +105,7 @@ class Post(models.Model):
         default="",
     )
     likes_count = models.PositiveIntegerField(default=0)
-    # Soul Shards from users other than the author (The Apex scoring).
+    # Soul Shards with counts_for_apex=True: trusted users other than the author.
     apex_shards_count = models.PositiveIntegerField(default=0)
     comments_count = models.PositiveIntegerField(default=0)
     views_count = models.PositiveIntegerField(default=0)
@@ -154,6 +158,8 @@ class SoulShard(models.Model):
     user = models.ForeignKey(
         settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="shards"
     )
+    # Decided once, when the shard is recorded (apex_status.shard_counts_for_apex).
+    counts_for_apex = models.BooleanField(default=False, db_default=False)
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:

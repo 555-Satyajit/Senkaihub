@@ -47,7 +47,7 @@ def _make_user(username: str, *, is_staff: bool = False, is_superuser: bool = Fa
 
 
 def _add_shards(post: Post, users: list, at=MID_PERIOD) -> None:
-    ids = [SoulShard.objects.create(post=post, user=u).pk for u in users]
+    ids = [SoulShard.objects.create(post=post, user=u, counts_for_apex=True).pk for u in users]
     SoulShard.objects.filter(pk__in=ids).update(created_at=at)
 
 

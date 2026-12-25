@@ -102,6 +102,7 @@ def integrity_queue_view(request):
         ],
         "filter_query": urlencode(active),
         "can_decide": can_decide,
+        "can_view_reports": request.user.has_perm("moderation.view_report"),
         "max_note": MAX_RESOLUTION_NOTE,
     }
     return TemplateResponse(request, "admin/moderation/queue.html", context)

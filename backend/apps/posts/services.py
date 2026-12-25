@@ -2,16 +2,13 @@ import base64
 import binascii
 import hashlib
 import logging
-import unicodedata
+import re
 from datetime import timedelta
 from functools import partial
-from urllib.parse import urlsplit
 from uuid import UUID, uuid4
 
 from django.conf import settings
 from django.core.cache import cache
-from django.core.exceptions import ValidationError
-from django.core.validators import URLValidator
 from django.db import IntegrityError, transaction
 from django.db.models import F
 from django.db.models.functions import Greatest
@@ -19,12 +16,17 @@ from django.utils import timezone
 from ninja.errors import HttpError
 
 from apps.media import storage
+from apps.media.selectors import mentions_post_upload
+from apps.media.services import claim_post_upload, post_image_urls
+from apps.moderation.services import attach_upload_signals
 from apps.users.services import recompute_shards_earned
 from common.errors import RuleViolation
+from common.external_url import validate_external_url
 from common.ip_hash import hash_ip
 
 from . import shard_store
 from .apex_keys import APEX_GALLERY_CACHE_VER_KEY, GALLERY_LANES, gallery_zset_key
+from .apex_status import shard_counts_for_apex
 from .models import (
     CommentSoulShard,
     PollOption,
@@ -46,9 +48,7 @@ BLUR_DATA_URL_PREFIX = "data:image/webp;base64,"
 MAX_BLUR_DATA_URL_LENGTH = 4096
 POST_IDEMPOTENCY_TTL = 24 * 60 * 60  # seconds a replayed Idempotency-Key returns the same post
 POST_IDEMPOTENCY_LOCK_TTL = 30
-MAX_SOURCE_URL_LENGTH = 500
 MAX_APEX_REASON = 200
-_source_url_validator = URLValidator(schemes=["http", "https"])
 
 
 def _is_webp_data_url(value: str) -> bool:
@@ -63,17 +63,15 @@ def _is_webp_data_url(value: str) -> bool:
 
 
 def _is_own_post_media(url: str, author) -> bool:
-    """True if url is a public R2 URL for an image this author uploaded via /media/post-image."""
+    """True if url is a public R2 URL for an image this author uploaded via /media/post-image.
+
+    The whole key must look like one we issue: a query, escape or backslash could reach another
+    file's address in a browser while hiding it from mentions_post_upload.
+    """
     if not settings.R2_PUBLIC_BASE_URL:
         return True  # storage not configured (local dev / tests without R2)
     key = storage.key_from_public_url(url)
-    return key is not None and key.startswith(f"posts/{author.id}/")
-
-
-def _host(url: str) -> str:
-    # NFKC folds lookalikes browsers resolve to ASCII (e.g. fullwidth letters) before comparing.
-    host = unicodedata.normalize("NFKC", urlsplit(url).hostname or "")
-    return host.rstrip(".").lower()
+    return re.fullmatch(rf"posts/{author.id}/[A-Za-z0-9_-]+\.webp", key or "") is not None
 
 
 def _clean_source_url(raw: str, provenance: str) -> str:
@@ -85,31 +83,7 @@ def _clean_source_url(raw: str, provenance: str) -> str:
                 "source_url_required", "Reposts need a link to the original.", status=422
             )
         return ""
-    invalid = RuleViolation(
-        "invalid_source_url", "Source link must be a public http(s) URL.", status=422
-    )
-    if len(url) > MAX_SOURCE_URL_LENGTH:
-        raise RuleViolation(
-            "invalid_source_url",
-            f"Source link must be {MAX_SOURCE_URL_LENGTH} characters or fewer.",
-            status=422,
-        )
-    try:
-        _source_url_validator(url)
-    except ValidationError as exc:
-        raise invalid from exc
-    parts = urlsplit(url)
-    # "https://pixiv.net@evil.example" would show one host and link to another.
-    if parts.username is not None or parts.password is not None:
-        raise invalid
-    host = _host(url)
-    own_hosts = {h for h in (_host(settings.FRONTEND_URL), _host(settings.R2_PUBLIC_BASE_URL)) if h}
-    if any(host == own or host.endswith(f".{own}") for own in own_hosts):
-        raise RuleViolation(
-            "invalid_source_url",
-            "Source link must point to the original, not to SenkaiHub.",
-            status=422,
-        )
+    validate_external_url(url, status=422)
     return url
 
 
@@ -125,16 +99,8 @@ def _validate_gallery_opt_in(category: PostCategory, image_url: str, provenance:
         )
 
 
-def create_post(author, data: PostCreateIn) -> Post:
-    """Validate and atomically create a Post (and optional PollOptions)."""
-    title = data.title.strip()
-    if not title or len(title) > 120:
-        raise HttpError(422, "Title must be between 1 and 120 characters.")
-
-    caption = data.caption.strip()
-    if len(caption) > 2000:
-        raise HttpError(422, "Caption must be 2000 characters or fewer.")
-
+def _legacy_image(author, data: PostCreateIn) -> dict[str, str]:
+    """The deprecated image_url inputs, validated. Removed in #50."""
     image_url = (data.image_url or "").strip()
     thumbnail_url = (data.thumbnail_url or "").strip()
     if image_url and not _is_own_post_media(image_url, author):
@@ -144,6 +110,43 @@ def create_post(author, data: PostCreateIn) -> Post:
     blur_data_url = (data.blur_data_url or "").strip()
     if blur_data_url and not _is_webp_data_url(blur_data_url):
         raise RuleViolation("invalid_blur_placeholder", "Invalid blur placeholder.")
+
+    if mentions_post_upload(image_url, thumbnail_url):
+        # Only image_upload_id carries the scan results over and keeps the files from the purge.
+        raise RuleViolation("invalid_image_upload", "Send image_upload_id for this image.")
+    return {
+        "image_url": image_url,
+        "thumbnail_url": thumbnail_url,
+        "blur_data_url": blur_data_url,
+    }
+
+
+@transaction.atomic
+def create_post(author, data: PostCreateIn) -> Post:
+    """Validate and atomically create a Post (and optional PollOptions).
+
+    All of it is one transaction, so a post that fails validation doesn't use up its upload.
+    """
+    title = data.title.strip()
+    if not title or len(title) > 120:
+        raise HttpError(422, "Title must be between 1 and 120 characters.")
+
+    caption = data.caption.strip()
+    if len(caption) > 2000:
+        raise HttpError(422, "Caption must be 2000 characters or fewer.")
+
+    upload = None
+    if data.image_upload_id is not None:
+        legacy = (data.image_url, data.thumbnail_url, data.blur_data_url)
+        if any((value or "").strip() for value in legacy):
+            raise RuleViolation(
+                "image_conflict", "Send image_upload_id or the image URLs, not both.", status=422
+            )
+        upload = claim_post_upload(author, data.image_upload_id)
+        image = post_image_urls(upload)
+    else:
+        image = _legacy_image(author, data)
+    image_url = image["image_url"]
 
     cleaned_poll_options: list[str] = []
     if data.poll_options is not None:
@@ -180,30 +183,30 @@ def create_post(author, data: PostCreateIn) -> Post:
     clan_name = (data.clan_name or "").strip()[:80]
     poll_duration = data.poll_duration if cleaned_poll_options else ""
 
-    with transaction.atomic():
-        post = Post.objects.create(
-            author=author,
-            clan_name=clan_name,
-            category=category,
-            title=title,
-            caption=caption,
-            image_url=image_url,
-            thumbnail_url=thumbnail_url,
-            blur_data_url=blur_data_url,
-            is_spoiler=data.is_spoiler,
-            include_in_gallery=data.include_in_gallery,
-            provenance=provenance,
-            source_url=source_url,
-            spoiler_threshold=spoiler_threshold,
-            poll_duration=poll_duration,
+    post = Post.objects.create(
+        author=author,
+        clan_name=clan_name,
+        category=category,
+        title=title,
+        caption=caption,
+        **image,
+        image_upload=upload,
+        is_spoiler=data.is_spoiler,
+        include_in_gallery=data.include_in_gallery,
+        provenance=provenance,
+        source_url=source_url,
+        spoiler_threshold=spoiler_threshold,
+        poll_duration=poll_duration,
+    )
+    if upload is not None:
+        attach_upload_signals(upload, post)
+    if cleaned_poll_options:
+        PollOption.objects.bulk_create(
+            [
+                PollOption(post=post, text=text, order=idx)
+                for idx, text in enumerate(cleaned_poll_options)
+            ]
         )
-        if cleaned_poll_options:
-            PollOption.objects.bulk_create(
-                [
-                    PollOption(post=post, text=text, order=idx)
-                    for idx, text in enumerate(cleaned_poll_options)
-                ]
-            )
 
     return post
 
@@ -260,11 +263,15 @@ def toggle_soul_shard(user, public_id: UUID, ip_hash: str = "") -> dict:
     r = shard_store.get_client()
     if r is None:
         with transaction.atomic():
-            shard, created = SoulShard.objects.get_or_create(post=post, user=user)
-            is_non_self = user.id != post.author_id
+            counts = shard_counts_for_apex(
+                user_id=user.id, trust_level=user.trust_level, author_id=post.author_id
+            )
+            shard, created = SoulShard.objects.get_or_create(
+                post=post, user=user, defaults={"counts_for_apex": counts}
+            )
             if created:
                 updates = {"likes_count": F("likes_count") + 1}
-                if is_non_self:
+                if shard.counts_for_apex:
                     updates["apex_shards_count"] = F("apex_shards_count") + 1
                 Post.objects.filter(pk=post.pk).update(**updates)
                 sharded = True
@@ -272,7 +279,7 @@ def toggle_soul_shard(user, public_id: UUID, ip_hash: str = "") -> dict:
                 deleted, _ = shard.delete()
                 if deleted:
                     updates = {"likes_count": Greatest(F("likes_count") - 1, 0)}
-                    if is_non_self:
+                    if shard.counts_for_apex:
                         updates["apex_shards_count"] = Greatest(F("apex_shards_count") - 1, 0)
                     Post.objects.filter(pk=post.pk).update(**updates)
                 sharded = False

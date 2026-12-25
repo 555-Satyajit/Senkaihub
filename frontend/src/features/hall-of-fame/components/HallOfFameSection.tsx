@@ -6,7 +6,7 @@ import Link from "next/link";
 import { MoreHorizontal, Share2 } from "lucide-react";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { SoulShardIcon } from "@/components/icons/soul-shard-icon";
-import { HallOfFameEntry, HallOfFameDiscipline, ApexTimeframe } from "../model/apex-types";
+import { LegacyHallOfFameEntry, HallOfFameDiscipline, ApexTimeframe } from "../model/apex-types";
 import { sampleHallOfFameEntries } from "../model/sample-apex-data";
 
 interface HallOfFameSectionProps {
@@ -72,7 +72,7 @@ const sparks = [
   { id: 5, tx: "0px", ty: "-26px", size: "w-2 h-2" },
 ];
 
-function HallOfFamePinCard({ entry, index }: { entry: HallOfFameEntry; index: number }) {
+function HallOfFamePinCard({ entry, index }: { entry: LegacyHallOfFameEntry; index: number }) {
   const [sharded, setSharded] = useState(false);
   const [shardsCount, setShardsCount] = useState<number>(entry.shardsCount);
   const [isAnimating, setIsAnimating] = useState(false);
