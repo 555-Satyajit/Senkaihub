@@ -29,3 +29,6 @@ STORAGES = {
     "default": {"BACKEND": "django.core.files.storage.FileSystemStorage"},
     "staticfiles": {"BACKEND": "whitenoise.storage.CompressedManifestStaticFilesStorage"},
 }
+
+# 18+ images are banned, so uploads are always scanned. Needs OPENAI_API_KEY.
+MEDIA_NSFW_SCAN_ENABLED = env.bool("MEDIA_NSFW_SCAN_ENABLED", default=True)  # noqa: F405

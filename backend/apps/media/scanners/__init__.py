@@ -17,6 +17,7 @@ logger = logging.getLogger(__name__)
 
 Scanner = Callable[[MediaUpload, bytes, Image.Image], None]
 
+# Filled at startup by MediaConfig.ready().
 POST_UPLOAD_SCANNERS: list[Scanner] = []
 
 
@@ -29,12 +30,22 @@ class UploadRejected(Exception):
         self.message = message
 
 
+class ScannerUnavailable(Exception):
+    """Raised by a scanner that must not be skipped when it can't reach a verdict.
+
+    The Celery task retries, then fails the upload with `scan_unavailable`.
+    """
+
+
 def scan_post_upload(upload: MediaUpload, data: bytes, image: Image.Image) -> None:
-    """Run every scanner. UploadRejected propagates; any other error only skips that scanner."""
+    """Run every scanner.
+
+    UploadRejected and ScannerUnavailable propagate; any other error only skips that scanner.
+    """
     for scanner in POST_UPLOAD_SCANNERS:
         try:
             scanner(upload, data, image.copy())
-        except UploadRejected:
+        except (UploadRejected, ScannerUnavailable):
             raise
         except Exception:
             logger.exception("Scanner %r failed on upload %s; skipping it", scanner, upload.id)

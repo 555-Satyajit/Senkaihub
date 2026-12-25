@@ -68,6 +68,16 @@ def _rgb_profile(image: Image.Image) -> tuple[Image.Image, bytes | None]:
     return image, None
 
 
+def flatten(image: Image.Image) -> Image.Image:
+    """An RGB copy, with any transparency placed on the app's background color."""
+    if image.mode not in ("RGBA", "LA", "P", "PA"):
+        return image.convert("RGB")
+    rgba = image.convert("RGBA")
+    flat = Image.new("RGB", rgba.size, FLATTEN_COLOR)
+    flat.paste(rgba, mask=rgba.getchannel("A"))
+    return flat
+
+
 def to_webp_banner(data: bytes) -> tuple[bytes, int, int]:
     """Center-crop to 4:1, shrink to at most 1600 wide, and encode as WebP without EXIF/XMP."""
     image = open_image(data)
@@ -75,12 +85,7 @@ def to_webp_banner(data: bytes) -> tuple[bytes, int, int]:
         raise InvalidImage("image_too_small")
 
     image, icc_profile = _rgb_profile(image)
-    if image.mode in ("RGBA", "LA", "P", "PA"):
-        rgba = image.convert("RGBA")
-        image = Image.new("RGB", rgba.size, FLATTEN_COLOR)
-        image.paste(rgba, mask=rgba.getchannel("A"))
-    else:
-        image = image.convert("RGB")
+    image = flatten(image)
 
     crop_width = min(image.width, image.height * BANNER_ASPECT)
     width = min(BANNER_WIDTH, crop_width)

@@ -32,6 +32,7 @@ ERROR_MESSAGES = {
     "file_too_large": "That file is too large.",
     "upload_missing": "The upload didn't reach our storage. Try again.",
     "timed_out": "Processing took too long. Try again.",
+    "scan_unavailable": "We couldn't check this image. Try again.",
     "processing_error": "We couldn't process that image. Try again.",
 }
 
@@ -274,7 +275,7 @@ def process_banner_upload(upload_id) -> None:
 def process_post_upload(upload_id) -> None:
     """Scan the original, then convert it to the post's WebPs. Safe to run more than once.
 
-    Storage errors propagate so the Celery task can retry them.
+    Storage errors and ScannerUnavailable propagate so the Celery task can retry them.
     """
     upload = MediaUpload.objects.filter(pk=upload_id).first()
     if upload is None or upload.status != MediaUpload.Status.PROCESSING:

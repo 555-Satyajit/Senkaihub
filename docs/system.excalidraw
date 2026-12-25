@@ -7178,7 +7178,7 @@
       "type": "rectangle",
       "x": 280,
       "y": 1980,
-      "width": 1440,
+      "width": 1830,
       "height": 760,
       "angle": 0,
       "backgroundColor": "transparent",
@@ -10204,6 +10204,10 @@
         {
           "type": "arrow",
           "id": "media_post_a7"
+        },
+        {
+          "type": "arrow",
+          "id": "media_post_a_openai"
         }
       ],
       "updated": 1797265089710,
@@ -10236,8 +10240,8 @@
       "updated": 1797265089710,
       "link": null,
       "locked": false,
-      "text": "Celery process_post_upload_task\n1. POST_UPLOAD_SCANNERS (original)\n2. encode WebP + thumb + blur",
-      "originalText": "Celery process_post_upload_task\n1. POST_UPLOAD_SCANNERS (original)\n2. encode WebP + thumb + blur",
+      "text": "Celery process_post_upload_task\n1. scanners on original (NSFW)\n2. encode WebP + thumb + blur",
+      "originalText": "Celery process_post_upload_task\n1. scanners on original (NSFW)\n2. encode WebP + thumb + blur",
       "fontSize": 16,
       "fontFamily": 5,
       "textAlign": "center",
@@ -11639,6 +11643,133 @@
       },
       "endBinding": {
         "elementId": "integ_gate_pg",
+        "focus": 0,
+        "gap": 4
+      },
+      "startArrowhead": null,
+      "endArrowhead": "arrow",
+      "elbowed": false
+    },
+    {
+      "id": "media_post_openai",
+      "type": "rectangle",
+      "x": 1770,
+      "y": -120,
+      "width": 260,
+      "height": 100,
+      "angle": 0,
+      "backgroundColor": "transparent",
+      "fillStyle": "solid",
+      "strokeWidth": 2,
+      "strokeStyle": "solid",
+      "roughness": 1,
+      "opacity": 100,
+      "groupIds": [],
+      "frameId": null,
+      "version": 2,
+      "isDeleted": false,
+      "updated": 1797265089710,
+      "link": null,
+      "locked": false,
+      "strokeColor": "#e03131",
+      "roundness": {
+        "type": 3
+      },
+      "seed": 1445651089,
+      "versionNonce": 1263054815,
+      "boundElements": [
+        {
+          "type": "text",
+          "id": "media_post_openai_t"
+        },
+        {
+          "type": "arrow",
+          "id": "media_post_a_openai"
+        }
+      ]
+    },
+    {
+      "id": "media_post_openai_t",
+      "type": "text",
+      "x": 1780,
+      "y": -100.0,
+      "width": 240,
+      "height": 60,
+      "angle": 0,
+      "backgroundColor": "transparent",
+      "fillStyle": "solid",
+      "strokeWidth": 2,
+      "strokeStyle": "solid",
+      "roughness": 1,
+      "opacity": 100,
+      "groupIds": [],
+      "frameId": null,
+      "version": 2,
+      "isDeleted": false,
+      "updated": 1797265089710,
+      "link": null,
+      "locked": false,
+      "strokeColor": "#1e1e1e",
+      "roundness": null,
+      "seed": 2027012784,
+      "versionNonce": 891017444,
+      "boundElements": [],
+      "text": "OpenAI Moderation API (external)\nomni-moderation-latest\n512px copy; fails closed",
+      "originalText": "OpenAI Moderation API (external)\nomni-moderation-latest\n512px copy; fails closed",
+      "fontSize": 16,
+      "fontFamily": 5,
+      "textAlign": "center",
+      "verticalAlign": "middle",
+      "containerId": "media_post_openai",
+      "autoResize": true,
+      "lineHeight": 1.25
+    },
+    {
+      "id": "media_post_a_openai",
+      "type": "arrow",
+      "x": 1900,
+      "y": -196,
+      "width": 0,
+      "height": 72,
+      "angle": 0,
+      "backgroundColor": "transparent",
+      "fillStyle": "solid",
+      "strokeWidth": 2,
+      "strokeStyle": "solid",
+      "roughness": 1,
+      "opacity": 100,
+      "groupIds": [],
+      "frameId": null,
+      "version": 2,
+      "isDeleted": false,
+      "updated": 1797265089710,
+      "link": null,
+      "locked": false,
+      "strokeColor": "#1e1e1e",
+      "roundness": {
+        "type": 2
+      },
+      "seed": 1412791394,
+      "versionNonce": 366154588,
+      "boundElements": [],
+      "points": [
+        [
+          0,
+          0
+        ],
+        [
+          0,
+          72
+        ]
+      ],
+      "lastCommittedPoint": null,
+      "startBinding": {
+        "elementId": "media_post_task",
+        "focus": 0,
+        "gap": 4
+      },
+      "endBinding": {
+        "elementId": "media_post_openai",
         "focus": 0,
         "gap": 4
       },
