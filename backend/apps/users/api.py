@@ -4,8 +4,10 @@ from ninja import Router, Status
 from ninja.decorators import decorate_view
 from ninja.security import django_auth
 
-from apps.users import services
+from apps.users import artist_link_services, selectors, services
 from apps.users.schemas import (
+    ArtistLinkIn,
+    ArtistLinkOut,
     MeOut,
     OnboardingIn,
     ProfileOut,
@@ -60,6 +62,34 @@ def username_availability(request, username: str):
 def update_profile(request, payload: ProfileUpdateIn):
     user = services.update_profile(request.auth, **payload.model_dump(exclude_unset=True))
     return services.view_profile(user.username, user)
+
+
+@router.get(
+    "/me/artist-links",
+    response={200: list[ArtistLinkOut], 401: ErrorOut, 403: ErrorOut},
+    auth=onboarded_auth,
+)
+def list_artist_links(request):
+    return selectors.artist_links_for_owner(request.auth)
+
+
+@router.post(
+    "/me/artist-links",
+    response={201: ArtistLinkOut, 400: ErrorOut, 401: ErrorOut, 403: ErrorOut, 409: ErrorOut},
+    auth=onboarded_auth,
+)
+def add_artist_link(request, payload: ArtistLinkIn):
+    return Status(201, artist_link_services.add_artist_link(request.auth, payload.profile_url))
+
+
+@router.delete(
+    "/me/artist-links/{link_id}",
+    response={204: None, 401: ErrorOut, 403: ErrorOut, 404: ErrorOut},
+    auth=onboarded_auth,
+)
+def delete_artist_link(request, link_id: int):
+    artist_link_services.delete_own_link(request.auth, link_id)
+    return Status(204, None)
 
 
 @router.get(

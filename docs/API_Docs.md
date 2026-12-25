@@ -458,6 +458,23 @@ cd frontend; pnpm test -- --run
 
 ## Step 18: Artist Links (Verified Artists)
 * **What it is:** Users link their art profiles elsewhere and prove they own them with a code in that profile's bio. An admin checks the code and approves the link (#63). SenkaiHub never fetches the linked page.
+* **Endpoints** (session + CSRF, onboarded users only):
+  * List: `GET /api/users/me/artist-links`
+  * Add: `POST /api/users/me/artist-links` with `{ "profile_url": "https://x.com/yourname" }`
+  * Delete: `DELETE /api/users/me/artist-links/{link_id}`
+* **Status Codes:** every endpoint can return `401`, or `403` (`onboarding_required`, see Step 3).
+  * List: `200 OK` with an array of `ArtistLinkOut`, oldest first:
+    ```json
+    { "id": 7, "platform": "x", "handle": "yourname", "profile_url": "https://x.com/yourname",
+      "verification_code": "senkai-k7m2p9qx", "status": "pending", "created_at": "2026-12-25T07:00:00Z" }
+    ```
+  * Add: `201 Created` with the new `ArtistLinkOut`, `400` (`invalid_profile_url`), `409` (`already_linked`, `too_many_links`, `handle_already_verified`)
+  * Delete: `204 No Content`, `404` (missing, or another user's link)
+* **Rules (`backend/apps/users/artist_link_services.py`):**
+  * **Limit:** At most 5 links per user, rejected ones included. The count runs under a lock on the user's row, so parallel requests can't overrun it.
+  * **Retry:** A rejected profile can be added again and gets a new code. A pending or verified one can't (`already_linked`).
+  * **Losing verification:** Deleting the last verified link clears `User.is_verified_artist`, recomputes the trust level (Step 15) and drops the cached profile, all in one transaction.
+  * **Private data:** Codes and unverified links are only returned by these endpoints, to their owner.
 * **Model (`users.ArtistLink`):** `user`, `platform` (`pixiv` | `x` | `bluesky` | `other`), `profile_url`, `handle`, `verification_code`, `status` (`pending` | `verified` | `rejected`), `verified_by`, `verified_at`, `created_at`. A partial unique constraint on `(platform, handle)` where `status = verified` means one handle can only be verified for one user.
 * **URL Parsing (`backend/apps/users/artist_links.py`):**
   * Only plain `http(s)` URLs: no credentials, port, IP address, `localhost`, or non-ASCII characters. The exact host picks the platform, so `x.com.evil.example` is `other`, not X.

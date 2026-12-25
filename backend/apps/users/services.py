@@ -169,6 +169,12 @@ def unfollow(follower: User, username: str) -> None:
     Follow.objects.filter(follower=follower, following=target).delete()
 
 
+def invalidate_profile_on_commit(username: str) -> None:
+    """Drop the cached public profile once the current transaction commits."""
+    cache_key = selectors.profile_cache_key(username)
+    transaction.on_commit(lambda: _invalidate_profile_cache(cache_key))
+
+
 def _invalidate_profile_cache(cache_key: str) -> None:
     try:
         cache.delete(cache_key)
@@ -203,8 +209,7 @@ def recompute_shards_earned(user_id: int) -> int:
         )
         value = post_total + comment_total
         User.objects.filter(pk=user_id).update(shards_earned=value)
-        cache_key = selectors.profile_cache_key(username)
-        transaction.on_commit(lambda: _invalidate_profile_cache(cache_key))
+        invalidate_profile_on_commit(username)
     return value
 
 

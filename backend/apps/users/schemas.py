@@ -49,3 +49,19 @@ class ProfileUpdateIn(Schema):
     avatar_url: str = Field(None, max_length=255)
     banner_url: str = Field(None, max_length=500)
     is_private: bool = None
+
+
+class ArtistLinkIn(Schema):
+    profile_url: str
+
+
+class ArtistLinkOut(Schema):
+    """A link as its owner sees it, verification code included. Never return it to anyone else."""
+
+    id: int
+    platform: Literal["pixiv", "x", "bluesky", "other"]
+    handle: str
+    profile_url: str
+    verification_code: str
+    status: Literal["pending", "verified", "rejected"]
+    created_at: datetime

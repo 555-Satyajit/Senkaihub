@@ -3,7 +3,7 @@ import logging
 from django.core.cache import cache
 
 from apps.posts.apex_champions import champion_summaries_for_users
-from apps.users.models import Follow, User
+from apps.users.models import ArtistLink, Follow, User
 
 logger = logging.getLogger(__name__)
 
@@ -77,3 +77,8 @@ def follow_counts(user_id: int) -> tuple[int, int]:
 
 def is_following(follower_id: int, following_id: int) -> bool:
     return Follow.objects.filter(follower_id=follower_id, following_id=following_id).exists()
+
+
+def artist_links_for_owner(user: User) -> list[ArtistLink]:
+    """Every link with its verification code. Only ever show these to `user`."""
+    return list(ArtistLink.objects.filter(user=user).order_by("created_at", "pk"))
