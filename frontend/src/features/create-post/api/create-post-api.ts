@@ -1,4 +1,5 @@
 import { API_BASE_URL as API_BASE, csrfHeaders } from "@/lib/api/client";
+import { ApiRequestError } from "@/lib/api/errors";
 import type { components } from "@/lib/api/schema";
 
 type PostCreateSchema = components["schemas"]["PostCreateIn"];
@@ -68,8 +69,7 @@ export async function uploadPostImage(file: File): Promise<UploadedPostImage> {
     body: formData,
   });
   if (!res.ok) {
-    const err = await res.json().catch(() => ({}));
-    throw new Error(err.detail || "Failed to upload image");
+    throw new ApiRequestError(res.status, await res.json().catch(() => null));
   }
   return res.json();
 }
@@ -92,8 +92,7 @@ export async function createPost(
     body: JSON.stringify(payload),
   });
   if (!res.ok) {
-    const err = await res.json().catch(() => ({}));
-    throw new Error(err.detail || "Failed to create post");
+    throw new ApiRequestError(res.status, await res.json().catch(() => null));
   }
   return res.json();
 }

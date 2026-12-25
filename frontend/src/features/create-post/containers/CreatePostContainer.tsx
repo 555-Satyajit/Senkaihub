@@ -671,14 +671,6 @@ export function CreatePostContainer() {
             </button>
           </div>
 
-          {canEnterGallery && (
-            <ApexGallerySwitch
-              checked={includeInGallery}
-              onCheckedChange={setIncludeInGallery}
-              disabled={isSubmitting}
-            />
-          )}
-
           {isSpoiler && (
             <div className="flex items-center justify-between gap-3 pt-1 animate-in fade-in-50 duration-200">
               <span className="text-xs text-muted-foreground flex items-center gap-1.5">
@@ -698,6 +690,14 @@ export function CreatePostContainer() {
                 </SelectContent>
               </Select>
             </div>
+          )}
+
+          {canEnterGallery && (
+            <ApexGallerySwitch
+              checked={includeInGallery}
+              onCheckedChange={setIncludeInGallery}
+              disabled={isSubmitting}
+            />
           )}
         </div>
         </div>

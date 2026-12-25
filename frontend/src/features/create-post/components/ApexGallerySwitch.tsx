@@ -19,7 +19,7 @@ export function ApexGallerySwitch({
   const descriptionId = useId();
 
   return (
-    <div className="flex items-start justify-between gap-4 rounded-xl border border-border/50 bg-secondary/25 px-4 py-3 animate-in fade-in-50 duration-200">
+    <div className="flex items-start justify-between gap-4 rounded-lg border border-border/50 bg-secondary/25 px-4 py-3 animate-in fade-in-50 duration-200">
       <div className="flex flex-col gap-1 min-w-0">
         <Label
           htmlFor={switchId}
