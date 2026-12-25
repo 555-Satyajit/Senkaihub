@@ -272,6 +272,12 @@ TRUST_TL2_MIN_DAYS = env.int("TRUST_TL2_MIN_DAYS", default=30)
 TRUST_TL2_MIN_ACTIVITY = env.int("TRUST_TL2_MIN_ACTIVITY", default=10)
 TRUST_TL2_MAX_REJECTED_REPORTS = env.int("TRUST_TL2_MAX_REJECTED_REPORTS", default=3)
 
+# Reports (apps.moderation.report_services). A post leaves The Apex until an admin decides once
+# its open reporters' weights, by trust level, add up to the hold weight.
+TRUST_REPORT_WEIGHTS = {0: 0, 1: 0.5, 2: 1, 3: 1}
+INTEGRITY_REPORT_HOLD_WEIGHT = env.float("INTEGRITY_REPORT_HOLD_WEIGHT", default=2.0)
+REPORTS_PER_DAY = 20
+
 LOGGING = {
     "version": 1,
     "disable_existing_loggers": False,
@@ -337,6 +343,11 @@ UNFOLD = {
                         "title": "Integrity signals",
                         "icon": "gpp_maybe",
                         "link": "/admin/moderation/integritysignal/",
+                    },
+                    {
+                        "title": "Reports",
+                        "icon": "outlined_flag",
+                        "link": "/admin/moderation/report/",
                     },
                 ],
             },

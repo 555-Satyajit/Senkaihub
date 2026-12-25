@@ -38,14 +38,12 @@ class DecisionForm(forms.Form):
     post_id = forms.IntegerField()
     action = forms.ChoiceField(choices=QueueAction.choices)
     note = forms.CharField(max_length=MAX_RESOLUTION_NOTE, required=False)
-    signal_ids = forms.TypedMultipleChoiceField(coerce=int)
+    evidence = forms.MultipleChoiceField()
 
     def __init__(self, data):
         super().__init__(data)
-        # Any number is fine here: decide_post compares the ids with the post's open signals.
-        self.fields["signal_ids"].choices = [
-            (value, value) for value in data.getlist("signal_ids") if value.isdecimal()
-        ]
+        # Any value is fine here: decide_post compares them with the post's open signals.
+        self.fields["evidence"].choices = [(value, value) for value in data.getlist("evidence")]
 
 
 def _decide(request) -> None:
@@ -60,7 +58,7 @@ def _decide(request) -> None:
             data["post_id"],
             data["action"],
             by=request.user,
-            seen_signal_ids=data["signal_ids"],
+            seen_evidence=data["evidence"],
             note=data["note"],
         )
     except RuleViolation as exc:
@@ -105,6 +103,7 @@ def integrity_queue_view(request):
         ],
         "filter_query": urlencode(active),
         "can_decide": can_decide,
+        "can_view_reports": request.user.has_perm("moderation.view_report"),
         "max_note": MAX_RESOLUTION_NOTE,
     }
     return TemplateResponse(request, "admin/moderation/queue.html", context)

@@ -69,6 +69,9 @@
           class="px-3 py-1 rounded border border-base-300 dark:border-base-700 font-medium hover:underline"
         >{{ signal.get_kind_display }} · <span{% if signal.severity == "high" %} class="text-red-600"{% endif %}>{{ signal.get_severity_display }}</span></a>
         <span class="opacity-80">{% for key, value in signal.details.items %}{{ key }}: {{ value|truncatechars:80 }}{% if not forloop.last %}, {% endif %}{% endfor %}</span>
+        {% if signal.kind == "report" and can_view_reports %}
+        <a href="{% url 'admin:moderation_report_changelist' %}?signal__id__exact={{ signal.pk }}" class="text-primary-600 hover:underline">Read reports</a>
+        {% endif %}
         <span class="opacity-60">{{ signal.created_at|timesince }} ago</span>
         {% if signal.resolution_note %}<span class="opacity-80">Note: {{ signal.resolution_note }}</span>{% endif %}
       </li>
@@ -79,7 +82,7 @@
     <form method="post" class="flex flex-wrap items-center gap-2">
       {% csrf_token %}
       <input type="hidden" name="post_id" value="{{ post.pk }}" />
-      {% for signal in post.open_signals %}<input type="hidden" name="signal_ids" value="{{ signal.pk }}" />{% endfor %}
+      {% for signal in post.open_signals %}<input type="hidden" name="evidence" value="{{ signal.evidence_token }}" />{% endfor %}
       <input
         type="text"
         name="note"

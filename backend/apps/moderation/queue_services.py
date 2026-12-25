@@ -22,13 +22,14 @@ class QueueAction(models.TextChoices):
 
 
 def decide_post(
-    post_id: int, action: str, *, by, seen_signal_ids: Collection[int], note: str = ""
+    post_id: int, action: str, *, by, seen_evidence: Collection[str], note: str = ""
 ) -> tuple[Post, int]:
     """Apply one decision to a post and all its open signals. Returns (post, open signals).
 
     Dismiss resolves the signals and releases the post, confirm resolves them and excludes it,
-    and hold keeps them open. It all happens in one transaction. `seen_signal_ids` are the
-    signals the admin was shown: evidence that arrived since must be reviewed first.
+    and hold keeps them open. It all happens in one transaction. `seen_evidence` holds the
+    `evidence_token` of each signal the admin was shown: a signal that is new, or that gained
+    evidence since (e.g. another report), must be reviewed first.
     """
     action = QueueAction(action)
     note = note.strip()
@@ -46,7 +47,7 @@ def decide_post(
             raise RuleViolation(
                 "already_reviewed", "Another admin already reviewed that post.", status=409
             )
-        if not {signal.pk for signal in signals} <= set(seen_signal_ids):
+        if not {signal.evidence_token for signal in signals} <= set(seen_evidence):
             raise RuleViolation(
                 "new_evidence", "New evidence arrived for that post. Review it again.", status=409
             )

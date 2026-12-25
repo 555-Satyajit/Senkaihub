@@ -3,7 +3,7 @@ from unfold.admin import ModelAdmin
 
 from common.errors import RuleViolation
 
-from .models import IntegritySignal
+from .models import IntegritySignal, Report
 from .services import resolve_signal, update_resolution_note
 
 
@@ -49,3 +49,18 @@ class IntegritySignalAdmin(ModelAdmin):
     def dismiss_signals(self, request, queryset):
         resolved = self._resolve(request, queryset, confirmed=False)
         self.message_user(request, f"Dismissed {resolved} signal(s).")
+
+
+@admin.register(Report)
+class ReportAdmin(ModelAdmin):
+    """The reports behind a signal. Decisions are made on the signal, in the integrity queue."""
+
+    list_display = ("id", "reason", "post", "reporter", "source_url", "note", "created_at")
+    list_filter = ("reason", "signal__status")
+    search_fields = ("post__public_id", "reporter__username")
+    list_select_related = ("post", "reporter")
+    readonly_fields = [f.name for f in Report._meta.fields]
+
+    # Deleting stays allowed: refusing it would also block deleting a reported post or its reporter.
+    def has_add_permission(self, request):
+        return False

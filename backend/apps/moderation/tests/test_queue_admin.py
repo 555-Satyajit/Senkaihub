@@ -69,13 +69,13 @@ def _titles(client, **params):
     return [row["post"].title for row in response.context["rows"]]
 
 
-def _open_ids(post):
-    return list(post.integrity_signals.filter(status="open").values_list("pk", flat=True))
+def _open_evidence(post):
+    return [signal.evidence_token for signal in post.integrity_signals.filter(status="open")]
 
 
-def _decide(client, post, action, note="", signal_ids=None, url=URL):
-    ids = _open_ids(post) if signal_ids is None else signal_ids
-    data = {"post_id": post.pk, "action": action, "note": note, "signal_ids": ids}
+def _decide(client, post, action, note="", evidence=None, url=URL):
+    seen = _open_evidence(post) if evidence is None else evidence
+    data = {"post_id": post.pk, "action": action, "note": note, "evidence": seen}
     response = client.post(url, data)
     # Only the newest: earlier messages stay queued until a page shows them.
     return response, [str(m) for m in get_messages(response.wsgi_request)][-1:]
@@ -174,28 +174,42 @@ def test_dismissing_never_un_excludes_a_post(moderator, make_post):
 
 def test_evidence_that_arrived_after_the_page_loaded_blocks_the_decision(moderator, make_post):
     post = make_post("Art", "low")
-    seen = _open_ids(post)
+    seen = _open_evidence(post)
     record_signal(kind="nsfw", severity="high", post=post)
-    _, [message] = _decide(moderator, post, "dismiss", signal_ids=seen)
+    _, [message] = _decide(moderator, post, "dismiss", evidence=seen)
     assert "New evidence" in message
-    assert len(_open_ids(post)) == 2
+    assert len(_open_evidence(post)) == 2
+
+
+def test_evidence_merged_into_a_known_signal_blocks_the_decision(moderator, make_post):
+    post = make_post("Art")
+    first = {"kind": "ai_metadata", "severity": "low", "post": post, "dedupe_key": "ai"}
+    record_signal(**first, details={"tag": "a"})
+    seen = _open_evidence(post)
+    record_signal(**first, details={"tag": "b"})
+    _, [message] = _decide(moderator, post, "dismiss", evidence=seen)
+    assert "New evidence" in message
+    assert len(_open_evidence(post)) == 1
+
+    _decide(moderator, post, "dismiss")
+    assert _open_evidence(post) == []
 
 
 def test_stale_and_invalid_submissions_change_nothing(moderator, make_post):
     post = make_post("Art", "high")
-    ids = _open_ids(post)
+    ids = _open_evidence(post)
     for kwargs in ({"action": "ban"}, {"action": "confirm", "note": "x" * 501}):
-        _, [message] = _decide(moderator, post, signal_ids=ids, **kwargs)
+        _, [message] = _decide(moderator, post, evidence=ids, **kwargs)
         assert message.startswith("Nothing was changed.")
-    assert _open_ids(post) == ids
+    assert _open_evidence(post) == ids
 
     _decide(moderator, post, "confirm")
-    _, [message] = _decide(moderator, post, "dismiss", signal_ids=ids)
+    _, [message] = _decide(moderator, post, "dismiss", evidence=ids)
     assert message == "Another admin already reviewed that post."
     post_pk = post.pk
     post.delete()
     post.pk = post_pk
-    _, [message] = _decide(moderator, post, "dismiss", signal_ids=ids)
+    _, [message] = _decide(moderator, post, "dismiss", evidence=ids)
     assert message == "That post was deleted."
 
 
@@ -216,7 +230,7 @@ def test_a_failing_receiver_undoes_the_whole_decision(moderator, make_post):
         integrity_signal_resolved.disconnect(fails_second_time)
     post.refresh_from_db()
     assert post.apex_status == "eligible"
-    assert len(_open_ids(post)) == 2
+    assert len(_open_evidence(post)) == 2
 
 
 def test_permissions(make_post):
@@ -234,7 +248,7 @@ def test_permissions(make_post):
     page = viewer.get(URL)
     assert page.status_code == 200 and 'name="action"' not in page.content.decode()
     assert _decide(viewer, post, "confirm")[0].status_code == 403
-    assert len(_open_ids(post)) == 1
+    assert len(_open_evidence(post)) == 1
 
 
 def test_actions_need_a_csrf_token(moderator, make_post):
@@ -242,7 +256,7 @@ def test_actions_need_a_csrf_token(moderator, make_post):
     client = Client(enforce_csrf_checks=True)
     client.force_login(moderator.user)
     assert _decide(client, post, "confirm")[0].status_code == 403
-    assert len(_open_ids(post)) == 1
+    assert len(_open_evidence(post)) == 1
 
 
 def test_paginates_at_25_and_keeps_filters(moderator, make_post):
