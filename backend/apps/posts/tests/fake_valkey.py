@@ -106,6 +106,13 @@ class FakeValkey:
             zset[member_b] = float(score)
         return added
 
+    def zrem(self, key, *members):
+        zset = self.data.get(_b(key), {})
+        removed = sum(1 for m in members if zset.pop(_b(m), None) is not None)
+        if zset == {}:
+            self.data.pop(_b(key), None)
+        return removed
+
     def zcard(self, key):
         zset = self.data.get(_b(key))
         return len(zset) if isinstance(zset, dict) else 0

@@ -8,15 +8,18 @@ from ninja.throttling import BaseThrottle, UserRateThrottle
 from common.auth import onboarded_auth
 from common.ip_hash import hash_ip
 
-from .apex_selectors import list_gallery
+from .apex_selectors import get_hall_of_fame, list_gallery, list_hof_periods
 from .apex_services import GalleryLane
 from .schemas import (
     ApexGalleryOut,
+    ApexPeriodType,
     BookmarkToggleOut,
     CommentCreateIn,
     CommentOut,
     CommentPageOut,
     CommentUpdateIn,
+    HallOfFameOut,
+    HofPeriodPageOut,
     PaginatedFeedOut,
     PollVoteIn,
     PollVoteOut,
@@ -93,6 +96,31 @@ def get_apex_gallery(
         cursor=cursor,
         limit=limit,
     )
+
+
+@router.get("/apex/hall-of-fame", response=HallOfFameOut)
+def get_apex_hall_of_fame(
+    request: HttpRequest,
+    period_type: ApexPeriodType = "weekly",
+    period_key: str | None = None,
+    scope: str = "all",
+):
+    """Return one closed period's Hall of Fame winners (the latest closed period by default)."""
+    return get_hall_of_fame(
+        viewer=request.user, period_type=period_type, period_key=period_key, scope=scope
+    )
+
+
+@router.get("/apex/hall-of-fame/periods", response=HofPeriodPageOut)
+def get_apex_hall_of_fame_periods(
+    request: HttpRequest,
+    period_type: ApexPeriodType = "weekly",
+    scope: str = "all",
+    cursor: str | None = None,
+    limit: int = 20,
+):
+    """List periods that have Hall of Fame winners, newest first."""
+    return list_hof_periods(period_type=period_type, scope=scope, cursor=cursor, limit=limit)
 
 
 @router.get("/{public_id}", response=PostDetailOut)

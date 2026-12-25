@@ -6,7 +6,8 @@ from django.db import IntegrityError, transaction
 from django.db.models import ProtectedError
 from django.test import Client
 
-from apps.posts.admin import APEX_GALLERY_CACHE_VER_KEY, ApexSpotlightAdmin
+from apps.posts.admin import ApexSpotlightAdmin
+from apps.posts.apex_keys import APEX_GALLERY_CACHE_VER_KEY
 from apps.posts.models import ApexSpotlight, PostCategory
 
 User = get_user_model()
