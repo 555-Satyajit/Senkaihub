@@ -11,7 +11,8 @@ from django.test.utils import CaptureQueriesContext
 from django.utils import timezone
 
 from apps.moderation.models import IntegritySignal
-from apps.moderation.services import record_signal
+from apps.moderation.queue_services import evidence_token
+from apps.moderation.services import record_signal, resolve_signal
 from apps.moderation.signals import integrity_signal_resolved
 from apps.posts.models import Post, PostCategory
 from apps.users.tests.factories import UserFactory
@@ -69,13 +70,17 @@ def _titles(client, **params):
     return [row["post"].title for row in response.context["rows"]]
 
 
+def _seen(post):
+    return [evidence_token(signal) for signal in post.integrity_signals.filter(status="open")]
+
+
 def _open_ids(post):
     return list(post.integrity_signals.filter(status="open").values_list("pk", flat=True))
 
 
-def _decide(client, post, action, note="", signal_ids=None, url=URL):
-    ids = _open_ids(post) if signal_ids is None else signal_ids
-    data = {"post_id": post.pk, "action": action, "note": note, "signal_ids": ids}
+def _decide(client, post, action, note="", seen=None, url=URL):
+    evidence = _seen(post) if seen is None else seen
+    data = {"post_id": post.pk, "action": action, "note": note, "evidence": evidence}
     response = client.post(url, data)
     # Only the newest: earlier messages stay queued until a page shows them.
     return response, [str(m) for m in get_messages(response.wsgi_request)][-1:]
@@ -174,28 +179,56 @@ def test_dismissing_never_un_excludes_a_post(moderator, make_post):
 
 def test_evidence_that_arrived_after_the_page_loaded_blocks_the_decision(moderator, make_post):
     post = make_post("Art", "low")
-    seen = _open_ids(post)
+    seen = _seen(post)
     record_signal(kind="nsfw", severity="high", post=post)
-    _, [message] = _decide(moderator, post, "dismiss", signal_ids=seen)
+    _, [message] = _decide(moderator, post, "dismiss", seen=seen)
     assert "New evidence" in message
     assert len(_open_ids(post)) == 2
 
 
+def test_details_added_to_a_seen_signal_block_the_decision(moderator, make_post):
+    post = make_post("Art")
+
+    def record(**details):
+        record_signal(
+            kind="duplicate_image", severity="high", post=post, details=details, dedupe_key="d"
+        )
+
+    record(distance=9)
+    [token] = moderator.get(URL).context["rows"][0]["evidence"]
+    record(distance=9)  # the same evidence again changes nothing
+    assert _seen(post) == [token]
+    record(match="another-artist")
+    _, [message] = _decide(moderator, post, "dismiss", seen=[token])
+    assert "New evidence" in message
+    assert len(_open_ids(post)) == 1
+    _decide(moderator, post, "dismiss")
+    assert _open_ids(post) == []
+
+
+def test_signals_resolved_since_the_page_loaded_do_not_block(moderator, make_post):
+    post = make_post("Art", "high", "low")
+    seen = _seen(post)
+    resolve_signal(post.integrity_signals.first(), by=moderator.user, confirmed=False)
+    _decide(moderator, post, "confirm", seen=seen)
+    assert _open_ids(post) == []
+
+
 def test_stale_and_invalid_submissions_change_nothing(moderator, make_post):
     post = make_post("Art", "high")
-    ids = _open_ids(post)
+    ids, seen = _open_ids(post), _seen(post)
     for kwargs in ({"action": "ban"}, {"action": "confirm", "note": "x" * 501}):
-        _, [message] = _decide(moderator, post, signal_ids=ids, **kwargs)
+        _, [message] = _decide(moderator, post, seen=seen, **kwargs)
         assert message.startswith("Nothing was changed.")
     assert _open_ids(post) == ids
 
     _decide(moderator, post, "confirm")
-    _, [message] = _decide(moderator, post, "dismiss", signal_ids=ids)
+    _, [message] = _decide(moderator, post, "dismiss", seen=seen)
     assert message == "Another admin already reviewed that post."
     post_pk = post.pk
     post.delete()
     post.pk = post_pk
-    _, [message] = _decide(moderator, post, "dismiss", signal_ids=ids)
+    _, [message] = _decide(moderator, post, "dismiss", seen=seen)
     assert message == "That post was deleted."
 
 
