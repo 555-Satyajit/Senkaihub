@@ -1,8 +1,13 @@
 import { describe, expect, it } from "vitest";
 import { ApiRequestError } from "@/lib/api/errors";
-import type { PostUploadStatus } from "../api/media-api";
+import type { ClanUploadStatus, PostUploadStatus } from "../api/media-api";
 import { IMAGE_MAX_BYTES, imageFileProblem, uploadErrorMessage } from "./image-file";
-import { isPostUploadBusy, postStatusPollInterval, stateFromPostStatus } from "./post-upload-state";
+import {
+  isPostUploadBusy,
+  postStatusPollInterval,
+  stateFromClanStatus,
+  stateFromPostStatus,
+} from "./post-upload-state";
 
 const status = (overrides: Partial<PostUploadStatus>): PostUploadStatus => ({
   id: "u1", status: "processing", image_url: null, thumbnail_url: null, blur_data_url: null,
@@ -50,6 +55,29 @@ describe("stateFromPostStatus", () => {
     expect(stateFromPostStatus(status({}), true)).toMatchObject({ phase: "failed", canRetry: true });
     expect(stateFromPostStatus(status({ status: "discarded" }), false)).toMatchObject({
       phase: "failed", canRetry: true,
+    });
+  });
+});
+
+describe("stateFromClanStatus", () => {
+  const clanStatus = (overrides: Partial<ClanUploadStatus>): ClanUploadStatus => ({
+    id: "c1", status: "processing", image_url: null, error_code: null, error_message: null, ...overrides,
+  });
+
+  it("gives the id to send with the clan once the image is ready", () => {
+    expect(
+      stateFromClanStatus(clanStatus({ status: "ready", image_url: "https://cdn/crest.webp" }), false),
+    ).toEqual({ phase: "ready", uploadId: "c1", imageUrl: "https://cdn/crest.webp" });
+  });
+
+  it("waits, fails and offers a retry like a post image", () => {
+    expect(stateFromClanStatus(clanStatus({}), false)).toEqual({ phase: "processing" });
+    expect(stateFromClanStatus(undefined, true)).toMatchObject({ phase: "failed", canRetry: true });
+    const small = clanStatus({
+      status: "failed", error_code: "image_too_small", error_message: "Use a crest of at least 256×256.",
+    });
+    expect(stateFromClanStatus(small, false)).toEqual({
+      phase: "failed", message: "Use a crest of at least 256×256.", canRetry: false,
     });
   });
 });

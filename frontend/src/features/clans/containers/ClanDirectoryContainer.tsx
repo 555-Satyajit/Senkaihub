@@ -8,6 +8,7 @@ import { useClans, useMyClan } from "../hooks/use-clans";
 import { useDirectoryFilters } from "../hooks/use-directory-filters";
 import { clanErrorMessage } from "../model/clan-errors";
 import { hasDirectoryFilters } from "../model/directory-filters";
+import { CreateClanButtonContainer } from "./CreateClanButtonContainer";
 
 export function ClanDirectoryContainer() {
   const { filters, text, search, change, clear } = useDirectoryFilters();
@@ -23,6 +24,7 @@ export function ClanDirectoryContainer() {
           </h1>
           <p className="mt-0.5 text-sm text-muted-foreground">Find your people, or bring them together.</p>
         </div>
+        <CreateClanButtonContainer />
       </div>
 
       {mine.clan && (

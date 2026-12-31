@@ -1,20 +1,28 @@
-import type { PostUploadStatus, ProofUploadStatus } from "../api/media-api";
+import type { ClanUploadStatus, PostUploadStatus, ProofUploadStatus } from "../api/media-api";
 
-export type PostUploadState =
+/** An upload before the server has accepted the image. */
+export type UnfinishedUpload =
   | { phase: "idle" }
   | { phase: "uploading"; progress: number }
   | { phase: "processing" }
-  | {
-      phase: "ready";
-      uploadId: string;
-      imageUrl: string;
-      thumbnailUrl: string;
-      blurDataUrl: string;
-      /** The file carries an AI generator's tags. */
-      aiMetadataDetected: boolean;
-    }
   /** `canRetry`: the same file may work on another try. */
   | { phase: "failed"; message: string; canRetry: boolean };
+
+export interface ReadyClanImage {
+  phase: "ready";
+  uploadId: string;
+  imageUrl: string;
+}
+
+export interface ReadyPostImage extends ReadyClanImage {
+  thumbnailUrl: string;
+  blurDataUrl: string;
+  /** The file carries an AI generator's tags. */
+  aiMetadataDetected: boolean;
+}
+
+export type PostUploadState = UnfinishedUpload | ReadyPostImage;
+export type ClanUploadState = UnfinishedUpload | ReadyClanImage;
 
 export const STATUS_CHECK_FAILED = "We couldn't check on your upload. Try again.";
 
@@ -28,7 +36,9 @@ const FINAL_ERRORS = new Set([
 ]);
 
 /** The failure to show for an upload the server gave up on, or null while it hasn't. */
-export function uploadFailure(status: PostUploadStatus | ProofUploadStatus | undefined) {
+export function uploadFailure(
+  status: PostUploadStatus | ProofUploadStatus | ClanUploadStatus | undefined,
+) {
   if (status?.status !== "failed" && status?.status !== "discarded") return null;
   return {
     phase: "failed" as const,
@@ -55,13 +65,30 @@ export function stateFromPostStatus(
       aiMetadataDetected: status.ai_metadata_detected,
     };
   }
+  return stateWhileNotReady(status, checkFailed);
+}
+
+export function stateFromClanStatus(
+  status: ClanUploadStatus | undefined,
+  checkFailed: boolean,
+): ClanUploadState {
+  if (status?.status === "ready" && status.image_url) {
+    return { phase: "ready", uploadId: status.id, imageUrl: status.image_url };
+  }
+  return stateWhileNotReady(status, checkFailed);
+}
+
+function stateWhileNotReady(
+  status: PostUploadStatus | ClanUploadStatus | undefined,
+  checkFailed: boolean,
+): UnfinishedUpload {
   const failure = uploadFailure(status);
   if (failure) return failure;
   if (checkFailed) return { phase: "failed", message: STATUS_CHECK_FAILED, canRetry: true };
   return { phase: "processing" };
 }
 
-export function isPostUploadBusy(state: PostUploadState): boolean {
+export function isPostUploadBusy(state: PostUploadState | ClanUploadState): boolean {
   return state.phase === "uploading" || state.phase === "processing";
 }
 
@@ -74,7 +101,7 @@ export function statusPollDelay(checksDone: number): number {
 }
 
 export function postStatusPollInterval(
-  status: PostUploadStatus | undefined,
+  status: PostUploadStatus | ClanUploadStatus | undefined,
   checksDone: number,
 ): number | false {
   if (status && status.status !== "pending" && status.status !== "processing") return false;

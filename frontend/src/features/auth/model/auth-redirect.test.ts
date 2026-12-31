@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  loginPath,
   postSignInPath,
   safeNextPath,
   shouldRedirectToOnboarding,
@@ -18,6 +19,17 @@ describe("safeNextPath", () => {
     ["/clan/7?tab=chat", "/clan/7?tab=chat"],
   ])("%s -> %s", (input, expected) => {
     expect(safeNextPath(input)).toBe(expected);
+  });
+});
+
+describe("loginPath", () => {
+  it("comes back to the same page, query included", () => {
+    const query = loginPath("/clans?focus=art&sort=members").split("?")[1];
+    expect(new URLSearchParams(query).get("next")).toBe("/clans?focus=art&sort=members");
+  });
+
+  it("never sends anyone to another site", () => {
+    expect(loginPath("//evil.test")).toBe("/login?next=%2Ffeed");
   });
 });
 

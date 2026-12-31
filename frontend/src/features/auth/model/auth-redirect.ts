@@ -14,6 +14,11 @@ export function safeNextPath(next: string | null | undefined, fallback = DEFAULT
   return next;
 }
 
+/** The login page, coming back to `next` afterwards. */
+export function loginPath(next: string): string {
+  return `${LOGIN_PATH}?next=${encodeURIComponent(safeNextPath(next))}`;
+}
+
 export function onboardingPath(next: string | null | undefined): string {
   return `${ONBOARDING_PATH}?next=${encodeURIComponent(safeNextPath(next))}`;
 }
