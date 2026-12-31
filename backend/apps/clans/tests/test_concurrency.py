@@ -65,6 +65,16 @@ def _accept(application):
     return lambda: officer.post(f"{slug}/applications/{application.id}/accept")
 
 
+def _transfer(user, clan, target):
+    api = Api(user)
+    return lambda: api.post(f"{clan.slug}/transfer", {"username": target.username})
+
+
+def _promote(user, clan, target):
+    api, path = Api(user), f"{clan.slug}/members/{target.username}"
+    return lambda: api.patch(path, {"role": "co_leader"})
+
+
 def _check_consistent():
     for clan in Clan.objects.exclude(status="disbanded"):
         assert clan.member_count == clan.memberships.count()
@@ -166,3 +176,34 @@ def test_one_member_leaving_twice():
         user = add_user(clan)
         assert _together(_leave(user, clan), _leave(user, clan)) == ["204", "not_a_member"]
         _check_consistent()
+
+
+def test_two_transfers():
+    for _ in _rounds():
+        clan = make_clan()
+        leader, targets = leader_of(clan), [add_user(clan), add_user(clan)]
+        results = _together(*(_transfer(leader, clan, target) for target in targets))
+        assert results == ["200", "insufficient_role"]
+        _check_consistent()
+
+
+def test_transfer_to_someone_who_is_leaving():
+    for _ in _rounds():
+        clan = make_clan()
+        leader, target = leader_of(clan), add_user(clan)
+        results = _together(_transfer(leader, clan, target), _leave(target, clan))
+        # Left first, or became the leader first and so has to hand it over before leaving.
+        assert results in (["204", "member_not_found"], ["200", "leader_must_transfer"])
+        _check_consistent()
+
+
+def test_two_promotions_for_the_last_seat(settings):
+    settings.CLAN_MAX_CO_LEADERS = 1
+    for _ in _rounds():
+        clan = make_clan()
+        leader, targets = leader_of(clan), [add_user(clan), add_user(clan)]
+        assert _together(*(_promote(leader, clan, target) for target in targets)) == [
+            "200",
+            "role_full",
+        ]
+        assert clan.memberships.filter(role="co_leader").count() == 1

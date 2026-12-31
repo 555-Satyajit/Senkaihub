@@ -643,3 +643,37 @@ cd frontend; pnpm test -- --run
   * **Applications:** At most `CLAN_MAX_PENDING_APPLICATIONS` (3) open at once. After a rejection you wait `CLAN_REAPPLY_COOLDOWN_HOURS` (24) before applying to that clan again. After `CLAN_APPLICATION_TTL_DAYS` (14) one counts as expired everywhere; the Celery Beat job `clans-expire-applications` (daily, 03:30 UTC) updates its row. Applications to a suspended clan are hidden from the applicant and don't count towards the limit.
   * **Joined Elsewhere:** Accepting someone who meanwhile joined another clan answers `409 already_in_clan` and marks the application cancelled.
   * **Leaving:** A leader with other members has to transfer the clan first. A leader who is alone disbands it.
+
+
+---
+
+## Step 22: Clans — Roles, Bans and Leadership
+* **Roles are fixed.** A clan can rename them (`role_titles`), but not change what they allow:
+
+  | Permission | Leader (1) | Co-leader (max 3) | Officer (max 8) | Member |
+  |---|:-:|:-:|:-:|:-:|
+  | `review_applications`, `invite`, `moderate_content`, `kick_members`, `view_events` | ✓ | ✓ | ✓ | |
+  | `edit_clan`, `manage_roles`, `manage_vaults`, `manage_rooms`, `manage_war` | ✓ | ✓ | | |
+  | `transfer_leadership`, `disband` | ✓ | | | |
+
+* **Endpoints** (writes need session + CSRF + onboarding):
+  * `PATCH /api/clans/{slug}/members/{username}` with `{ "role": "co_leader" | "officer" | "member" }` (`manage_roles`): `200` with the member
+  * `DELETE /api/clans/{slug}/members/{username}` (`kick_members`): `204`
+  * `GET /api/clans/{slug}/bans` (`kick_members`): `[{ user: { username, display_name, avatar_url }, reason, banned_by, created_at }]`, newest first
+  * `POST /api/clans/{slug}/bans` with `{ "username", "reason"? }` (`kick_members`, reason up to 200 characters): `201` with the ban. Works for non-members too; removes a current member and cancels a pending application.
+  * `DELETE /api/clans/{slug}/bans/{username}` (`kick_members`): `204`
+  * `POST /api/clans/{slug}/transfer` with `{ "username" }` (`transfer_leadership`): `200` with the clan detail
+  * `DELETE /api/clans/{slug}` with `{ "confirm_name" }` (`disband`): `204`
+* **Errors:**
+  * `400`: `invalid_role` (unknown, or `leader`), `cannot_target_self`, `name_mismatch`
+  * `403`: `insufficient_role`, `not_a_member`, `clan_suspended`
+  * `404`: `clan_not_found`, `member_not_found` (also for an unknown username, or when unbanning someone who isn't banned)
+  * `409`: `role_full`, `already_banned`; `422` `validation_error`
+* **Where it lives:** `backend/apps/clans/role_services.py`, `permissions.py`.
+* **How it works & Security (Interview-Grade):**
+  * **Rank:** You can only act on someone whose role is strictly below yours, and only give a role below your own. A co-leader can appoint officers but not co-leaders.
+  * **Role Limits:** `CLAN_MAX_CO_LEADERS` and `CLAN_MAX_OFFICERS` are counted while the clan row is locked, so two promotions can't share the last seat.
+  * **Transfer:** The old leader is demoted before the new one is promoted, because the database allows one leader per clan. They become a co-leader, or a member when those seats are full.
+  * **Kick or Ban:** A kicked member can come back. A banned one can neither join nor apply until unbanned.
+  * **Disbanding:** Memberships are deleted, so everyone can join another clan at once. The page answers `404`, and the names stay reserved (Step 20).
+  * **History:** Every change writes a `ClanEvent` (`role_changed` with `from` and `to`, `kicked`, `banned`, `unbanned`, `leader_changed`, `disbanded`).

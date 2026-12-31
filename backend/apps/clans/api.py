@@ -7,17 +7,23 @@ from ninja.security import django_auth
 from apps.clans import (
     application_services,
     membership_services,
+    role_services,
     selectors,
     services,
 )
 from apps.clans.schemas import (
     ClanApplicationPageOut,
+    ClanBanIn,
+    ClanBanOut,
     ClanCreateIn,
     ClanDetailOut,
+    ClanDisbandIn,
     ClanJoinIn,
     ClanJoinOut,
     ClanMemberOut,
     ClanPageOut,
+    ClanRoleIn,
+    ClanTransferIn,
     ClanUpdateIn,
     DirectorySort,
     Focus,
@@ -155,4 +161,78 @@ def accept_application(request: HttpRequest, slug: str, application_id: int):
 @require_feature("clans")
 def reject_application(request: HttpRequest, slug: str, application_id: int):
     application_services.reject_application(request.auth, slug, application_id)
+    return Status(204, None)
+
+
+@router.patch(
+    "/{slug}/members/{username}",
+    response={200: ClanMemberOut, **_errors(401, 403, 404, 409, 422)},
+    auth=onboarded_auth,
+)
+@require_feature("clans")
+def change_role(request: HttpRequest, slug: str, username: str, payload: ClanRoleIn):
+    membership = role_services.change_role(request.auth, slug, username, payload.role)
+    return selectors.member_out(membership, membership.clan)
+
+
+@router.delete(
+    "/{slug}/members/{username}",
+    response={204: None, **_errors(401, 403, 404)},
+    auth=onboarded_auth,
+)
+@require_feature("clans")
+def kick_member(request: HttpRequest, slug: str, username: str):
+    role_services.kick_member(request.auth, slug, username)
+    return Status(204, None)
+
+
+@router.get(
+    "/{slug}/bans",
+    response={200: list[ClanBanOut], **_errors(401, 403, 404)},
+    auth=django_auth,
+)
+@require_feature("clans")
+def list_bans(request: HttpRequest, slug: str):
+    return selectors.list_bans(slug, request.auth)
+
+
+@router.post(
+    "/{slug}/bans",
+    response={201: ClanBanOut, **_errors(401, 403, 404, 409, 422)},
+    auth=onboarded_auth,
+)
+@require_feature("clans")
+def ban_user(request: HttpRequest, slug: str, payload: ClanBanIn):
+    """Ban someone, member or not. A current member is removed."""
+    ban = role_services.ban_user(request.auth, slug, payload.username, reason=payload.reason)
+    return Status(201, selectors.ban_out(ban))
+
+
+@router.delete(
+    "/{slug}/bans/{username}",
+    response={204: None, **_errors(401, 403, 404)},
+    auth=onboarded_auth,
+)
+@require_feature("clans")
+def unban_user(request: HttpRequest, slug: str, username: str):
+    role_services.unban_user(request.auth, slug, username)
+    return Status(204, None)
+
+
+@router.post(
+    "/{slug}/transfer",
+    response={200: ClanDetailOut, **_errors(401, 403, 404, 422)},
+    auth=onboarded_auth,
+)
+@require_feature("clans")
+def transfer_leadership(request: HttpRequest, slug: str, payload: ClanTransferIn):
+    role_services.transfer_leadership(request.auth, slug, payload.username)
+    return selectors.clan_detail(slug, request.auth)
+
+
+@router.delete("/{slug}", response={204: None, **_errors(401, 403, 404, 422)}, auth=onboarded_auth)
+@require_feature("clans")
+def disband_clan(request: HttpRequest, slug: str, payload: ClanDisbandIn):
+    """Close the clan for good. `confirm_name` has to match its name."""
+    role_services.disband(request.auth, slug, confirm_name=payload.confirm_name)
     return Status(204, None)

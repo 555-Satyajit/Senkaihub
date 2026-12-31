@@ -6,7 +6,7 @@ from django.utils import timezone
 
 from apps.clans import access
 from apps.clans.cursors import decode_count_cursor, decode_time_cursor, encode_cursor
-from apps.clans.models import Clan, ClanApplication, ClanMembership, ClanRole
+from apps.clans.models import Clan, ClanApplication, ClanBan, ClanMembership, ClanRole
 from apps.clans.permissions import ROLE_ORDER, permissions_for
 
 
@@ -196,3 +196,20 @@ def list_applications(slug: str, viewer, cursor: str | None = None) -> dict:
         if more
         else None,
     }
+
+
+def ban_out(ban: ClanBan) -> dict:
+    return {
+        "user": _person(ban.user),
+        "reason": ban.reason,
+        "banned_by": ban.banned_by.username if ban.banned_by else None,
+        "created_at": ban.created_at,
+    }
+
+
+def list_bans(slug: str, viewer) -> list[dict]:
+    """Everyone banned from the clan, newest first."""
+    clan, membership = access.visible_clan(slug, viewer)
+    access.require_permission(membership, "kick_members")
+    bans = ClanBan.objects.filter(clan=clan).select_related("user", "banned_by")
+    return [ban_out(ban) for ban in bans.order_by("-created_at", "-id")]

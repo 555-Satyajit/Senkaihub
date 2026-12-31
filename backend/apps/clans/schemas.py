@@ -114,3 +114,27 @@ class ClanApplicationOut(Schema):
 class ClanApplicationPageOut(Schema):
     items: list[ClanApplicationOut]
     next_cursor: str | None
+
+
+class ClanRoleIn(Schema):
+    role: ShortText  # a wrong one is the service's `invalid_role`, not a 422
+
+
+class ClanBanIn(Schema):
+    username: ShortText
+    reason: ShortText = ""
+
+
+class ClanBanOut(Schema):
+    user: ClanPersonOut
+    reason: str
+    banned_by: str | None
+    created_at: datetime
+
+
+class ClanTransferIn(Schema):
+    username: ShortText
+
+
+class ClanDisbandIn(Schema):
+    confirm_name: ShortText
