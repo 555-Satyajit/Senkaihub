@@ -1,4 +1,9 @@
+from importlib import import_module
+from io import StringIO
+
+from django.apps import apps
 from django.core.cache import cache
+from django.core.management import call_command
 from django.test import TestCase
 
 from apps.flags.decorators import require_feature
@@ -50,3 +55,39 @@ class FeatureFlagTests(TestCase):
         response = self.client.get("/api/flags/")
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response.json(), {"flags": {"clans": True}})
+
+
+class ClanFlagDefaultTests(TestCase):
+    """Clan chat, wars and vaults stay off until they are built. A missing flag counts as on."""
+
+    UNBUILT = ("clans.chat", "clans.wars", "clans.vaults")
+
+    def setUp(self) -> None:
+        cache.delete(FLAGS_CACHE_KEY)
+
+    def test_fresh_seed_leaves_unbuilt_clan_features_off(self) -> None:
+        call_command("seed_flags", stdout=StringIO())
+        flags = get_all_flags()
+        self.assertTrue(flags["clans"])
+        self.assertTrue(flags["clans.create"])
+        self.assertEqual({key for key, on in flags.items() if not on}, set(self.UNBUILT))
+
+    def test_seeding_again_keeps_what_an_admin_chose(self) -> None:
+        call_command("seed_flags", stdout=StringIO())
+        FeatureFlag.objects.filter(key="clans.chat").update(is_enabled=True)
+        FeatureFlag.objects.filter(key="feed").update(is_enabled=False)
+        call_command("seed_flags", stdout=StringIO())
+        self.assertTrue(is_feature_enabled("clans.chat"))
+        self.assertFalse(is_feature_enabled("feed"))
+
+    def test_migration_turns_off_flags_that_already_exist(self) -> None:
+        # pytest runs with --no-migrations, so call the migration's function directly.
+        for key in ("clans", "clans.create", "clans.chat", "clans.wars"):
+            FeatureFlag.objects.create(key=key, name=key, is_enabled=True)
+        migration = import_module("apps.flags.migrations.0002_clan_flags_start_off")
+        migration.turn_off_unbuilt_clan_flags(apps, None)
+        cache.delete(FLAGS_CACHE_KEY)
+        self.assertEqual(
+            get_all_flags(),
+            {"clans": True, "clans.create": True, "clans.chat": False, "clans.wars": False},
+        )
