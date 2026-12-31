@@ -15,12 +15,30 @@ def clan_not_found() -> RuleViolation:
     return RuleViolation("clan_not_found", "Clan not found.", status=404)
 
 
-def _find(slug: str, viewer, *, lock: bool) -> tuple[Clan, ClanMembership | None]:
+def already_in_clan() -> RuleViolation:
+    return RuleViolation("already_in_clan", "You're already in a clan.", status=409)
+
+
+def application_not_found() -> RuleViolation:
+    return RuleViolation("application_not_found", "Application not found.", status=404)
+
+
+def _by_slug(slug: str, *, lock: bool) -> Clan:
     clans = Clan.objects.select_for_update() if lock else Clan.objects
     # A disbanded clan can share its slug with a newer one once its names are released.
     clan = clans.filter(slug=slug).exclude(status=Clan.Status.DISBANDED).first()
     if clan is None:
         raise clan_not_found()
+    return clan
+
+
+def lock_clan(slug: str) -> Clan:
+    """Lock the clan, suspended or not, for someone settling their own side of things."""
+    return _by_slug(slug, lock=True)
+
+
+def _find(slug: str, viewer, *, lock: bool) -> tuple[Clan, ClanMembership | None]:
+    clan = _by_slug(slug, lock=lock)
     membership = None
     if viewer is not None and viewer.is_authenticated:
         membership = ClanMembership.objects.filter(clan=clan, user=viewer).first()
@@ -50,6 +68,13 @@ def require_permission(membership: ClanMembership | None, permission: str) -> Cl
     if not has_permission(require_member(membership).role, permission):
         raise insufficient_role()
     return membership
+
+
+def require_reviewer(membership: ClanMembership | None) -> ClanMembership:
+    """Like require_permission, but outsiders learn nothing about a clan's applications."""
+    if membership is None:
+        raise application_not_found()
+    return require_permission(membership, "review_applications")
 
 
 def insufficient_role() -> RuleViolation:

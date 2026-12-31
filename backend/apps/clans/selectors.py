@@ -29,6 +29,11 @@ def live_applications() -> QuerySet[ClanApplication]:
     )
 
 
+def pending_applications_of(user) -> QuerySet[ClanApplication]:
+    """What the user is waiting for. Clans suspended meanwhile are hidden and don't count."""
+    return live_applications().filter(user=user, clan__status=Clan.Status.ACTIVE)
+
+
 def _person(user) -> dict:
     return {
         "username": user.username,
@@ -97,12 +102,7 @@ def clan_detail(slug: str, viewer) -> dict:
 def my_clan(user) -> dict:
     """The user's clan, and the clans they are waiting to hear from."""
     membership = membership_of(user)
-    pending = (
-        live_applications()
-        .filter(user=user, clan__status=Clan.Status.ACTIVE)
-        .select_related("clan")
-        .order_by("created_at", "id")
-    )
+    pending = pending_applications_of(user).select_related("clan").order_by("created_at", "id")
     return {
         "clan": _detail(membership.clan, membership, user) if membership else None,
         "pending_applications": [
@@ -159,4 +159,40 @@ def list_clans(
     return {
         "items": [clan_card(clan) for clan in page],
         "next_cursor": encode_cursor(sort, getattr(page[-1], field), page[-1].id) if more else None,
+    }
+
+
+APPLICATIONS_PER_PAGE = 20
+
+
+def list_applications(slug: str, viewer, cursor: str | None = None) -> dict:
+    """One page of the clan's open applications, oldest first."""
+    clan, membership = access.visible_clan(slug, viewer)
+    access.require_reviewer(membership)
+    applications = live_applications().filter(clan=clan)
+    if cursor:
+        after, last_id = decode_time_cursor(cursor, "applications")
+        applications = applications.filter(
+            Q(created_at__gt=after) | Q(created_at=after, id__gt=last_id)
+        )
+    rows = list(
+        applications.select_related("user").order_by("created_at", "id")[
+            : APPLICATIONS_PER_PAGE + 1
+        ]
+    )
+    page = rows[:APPLICATIONS_PER_PAGE]
+    more = len(rows) > APPLICATIONS_PER_PAGE
+    return {
+        "items": [
+            {
+                "id": application.id,
+                "user": _person(application.user),
+                "message": application.message,
+                "created_at": application.created_at,
+            }
+            for application in page
+        ],
+        "next_cursor": encode_cursor("applications", page[-1].created_at, page[-1].id)
+        if more
+        else None,
     }

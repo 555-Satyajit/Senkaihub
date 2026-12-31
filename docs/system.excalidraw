@@ -15018,9 +15018,9 @@
       "id": "clans_svc_t",
       "type": "text",
       "x": 1090,
-      "y": 3050.0,
+      "y": 3040.0,
       "width": 270,
-      "height": 40.0,
+      "height": 60.0,
       "angle": 0,
       "strokeColor": "#1e1e1e",
       "backgroundColor": "transparent",
@@ -15040,8 +15040,8 @@
       "updated": 1798761600000,
       "link": null,
       "locked": false,
-      "text": "services.py\ncreate and edit a clan",
-      "originalText": "services.py\ncreate and edit a clan",
+      "text": "services, membership_services,\nrole_services: lock the Clan\nrow first, then write",
+      "originalText": "services, membership_services,\nrole_services: lock the Clan\nrow first, then write",
       "fontSize": 16,
       "fontFamily": 5,
       "autoResize": true,
@@ -15464,6 +15464,10 @@
         {
           "type": "arrow",
           "id": "clans_a_apps_clan"
+        },
+        {
+          "type": "arrow",
+          "id": "clans_a_beat_apps"
         }
       ],
       "updated": 1798761600000,
@@ -15579,6 +15583,80 @@
       "textAlign": "center",
       "verticalAlign": "middle",
       "containerId": "clans_event"
+    },
+    {
+      "id": "clans_beat",
+      "type": "rectangle",
+      "x": 1460,
+      "y": 3360,
+      "width": 290,
+      "height": 100,
+      "angle": 0,
+      "strokeColor": "#1971c2",
+      "backgroundColor": "transparent",
+      "fillStyle": "solid",
+      "strokeWidth": 2,
+      "strokeStyle": "solid",
+      "roughness": 1,
+      "opacity": 100,
+      "groupIds": [],
+      "frameId": null,
+      "roundness": {
+        "type": 3
+      },
+      "seed": 1442383516,
+      "version": 1,
+      "versionNonce": 1436769478,
+      "isDeleted": false,
+      "boundElements": [
+        {
+          "type": "text",
+          "id": "clans_beat_t"
+        },
+        {
+          "type": "arrow",
+          "id": "clans_a_beat_apps"
+        }
+      ],
+      "updated": 1798761600000,
+      "link": null,
+      "locked": false
+    },
+    {
+      "id": "clans_beat_t",
+      "type": "text",
+      "x": 1470,
+      "y": 3390.0,
+      "width": 270,
+      "height": 40.0,
+      "angle": 0,
+      "strokeColor": "#1e1e1e",
+      "backgroundColor": "transparent",
+      "fillStyle": "solid",
+      "strokeWidth": 2,
+      "strokeStyle": "solid",
+      "roughness": 1,
+      "opacity": 100,
+      "groupIds": [],
+      "frameId": null,
+      "roundness": null,
+      "seed": 520442779,
+      "version": 1,
+      "versionNonce": 526322113,
+      "isDeleted": false,
+      "boundElements": [],
+      "updated": 1798761600000,
+      "link": null,
+      "locked": false,
+      "text": "Celery Beat 03:30\nclans-expire-applications",
+      "originalText": "Celery Beat 03:30\nclans-expire-applications",
+      "fontSize": 16,
+      "fontFamily": 5,
+      "autoResize": true,
+      "lineHeight": 1.25,
+      "textAlign": "center",
+      "verticalAlign": "middle",
+      "containerId": "clans_beat"
     },
     {
       "id": "clans_a_flags_api",
@@ -15997,6 +16075,59 @@
       },
       "endBinding": {
         "elementId": "clans_event",
+        "focus": 0,
+        "gap": 4
+      },
+      "startArrowhead": null,
+      "endArrowhead": "arrow",
+      "elbowed": false
+    },
+    {
+      "id": "clans_a_beat_apps",
+      "type": "arrow",
+      "x": 1605.0,
+      "y": 3356,
+      "width": 0.0,
+      "height": 62,
+      "angle": 0,
+      "strokeColor": "#1e1e1e",
+      "backgroundColor": "transparent",
+      "fillStyle": "solid",
+      "strokeWidth": 2,
+      "strokeStyle": "solid",
+      "roughness": 1,
+      "opacity": 100,
+      "groupIds": [],
+      "frameId": null,
+      "roundness": {
+        "type": 2
+      },
+      "seed": 1849021430,
+      "version": 1,
+      "versionNonce": 1852803500,
+      "isDeleted": false,
+      "boundElements": [],
+      "updated": 1798761600000,
+      "link": null,
+      "locked": false,
+      "points": [
+        [
+          0,
+          0
+        ],
+        [
+          0.0,
+          -62
+        ]
+      ],
+      "lastCommittedPoint": null,
+      "startBinding": {
+        "elementId": "clans_beat",
+        "focus": 0,
+        "gap": 4
+      },
+      "endBinding": {
+        "elementId": "clans_apps",
         "focus": 0,
         "gap": 4
       },

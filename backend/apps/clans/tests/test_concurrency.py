@@ -1,0 +1,168 @@
+"""Real simultaneous requests. SQLite ignores select_for_update, so these need Postgres."""
+
+from collections.abc import Callable, Iterator
+from concurrent.futures import ThreadPoolExecutor
+from threading import Barrier
+
+import pytest
+from django.db import connection
+
+from apps.clans.models import Clan, ClanApplication, ClanMembership
+from apps.clans.tests.api_client import Api
+from apps.clans.tests.factories import add_user, leader_of, make_clan
+from apps.users.tests.factories import UserFactory
+
+pytestmark = [
+    pytest.mark.django_db(transaction=True),
+    pytest.mark.skipif(connection.vendor != "postgresql", reason="needs Postgres' row locks"),
+]
+
+
+def _rounds() -> Iterator[None]:
+    """Run a race a few times, because which thread wins varies. Each round starts without clans.
+
+    A loop, not parametrize: emptying the whole database after every round takes far longer.
+    """
+    for _ in range(4):
+        Clan.objects.all().delete()
+        yield
+
+
+def _together(*calls: Callable) -> list[str]:
+    """Send the requests at the same moment; returns each one's error code or status, sorted."""
+    barrier = Barrier(len(calls))
+
+    def run(call):
+        barrier.wait(timeout=10)
+        try:
+            response = call()
+        finally:
+            connection.close()
+        body = response.json() if response.content else {}
+        return body.get("code") or str(response.status_code)
+
+    with ThreadPoolExecutor(len(calls)) as pool:
+        return sorted(pool.map(run, calls))
+
+
+def _join(user, clan):
+    api = Api(user)  # signs in now, before the race
+    return lambda: api.post(f"{clan.slug}/join")
+
+
+def _leave(user, clan):
+    api = Api(user)
+    return lambda: api.post(f"{clan.slug}/leave")
+
+
+def _create(user, name, tag):
+    api = Api(user)
+    return lambda: api.post(data={"name": name, "tag": tag})
+
+
+def _accept(application):
+    officer, slug = Api(leader_of(application.clan)), application.clan.slug
+    return lambda: officer.post(f"{slug}/applications/{application.id}/accept")
+
+
+def _check_consistent():
+    for clan in Clan.objects.exclude(status="disbanded"):
+        assert clan.member_count == clan.memberships.count()
+        assert clan.memberships.filter(role="leader").count() == 1
+
+
+def test_one_user_creating_two_clans():
+    for _ in _rounds():
+        user = UserFactory(trust_level=1)
+        results = _together(_create(user, "Alpha", "AAA"), _create(user, "Beta", "BBB"))
+        assert results == ["201", "already_in_clan"]
+        assert Clan.objects.count() == ClanMembership.objects.count() == 1
+
+
+@pytest.mark.parametrize(
+    ("name", "tag", "expected"),
+    [
+        ("ALPHA ONE", "BBB", "name_taken"),
+        ("Beta", "aaa", "tag_taken"),
+        ("Alpha-One", "BBB", "201"),  # only the slug collides, so it gets another
+    ],
+)
+def test_two_users_wanting_the_same_names(name, tag, expected):
+    for _ in _rounds():
+        first, second = UserFactory.create_batch(2, trust_level=1)
+        results = _together(_create(first, "Alpha One", "AAA"), _create(second, name, tag))
+        assert results == sorted(["201", expected])
+
+
+def test_two_joins_for_the_last_place(settings):
+    settings.CLAN_MAX_MEMBERS = 50
+    crowd = UserFactory.create_batch(48)
+    for _ in _rounds():
+        clan = make_clan(join_policy="open")
+        ClanMembership.objects.bulk_create(ClanMembership(clan=clan, user=user) for user in crowd)
+        Clan.objects.update(member_count=49)
+        results = _together(*(_join(user, clan) for user in UserFactory.create_batch(2)))
+        assert results == ["200", "clan_full"]
+        clan.refresh_from_db()
+        assert clan.member_count == clan.memberships.count() == 50
+
+
+def test_one_user_joining_two_clans():
+    for _ in _rounds():
+        user = UserFactory()
+        clans = [make_clan(join_policy="open") for _ in range(2)]
+        assert _together(*(_join(user, clan) for clan in clans)) == ["200", "already_in_clan"]
+        assert ClanMembership.objects.filter(user=user).count() == 1
+        _check_consistent()
+
+
+def test_joining_one_clan_while_another_accepts():
+    for _ in _rounds():
+        user = UserFactory()
+        application = ClanApplication.objects.create(clan=make_clan(), user=user)
+        results = _together(_join(user, make_clan(join_policy="open")), _accept(application))
+        # The join closes the application too, so the officer may hear either.
+        assert results in (["200", "already_in_clan"], ["200", "application_closed"])
+        assert ClanMembership.objects.filter(user=user).count() == 1
+        assert not ClanApplication.objects.filter(status="pending").exists()
+        _check_consistent()
+
+
+def test_creating_a_clan_while_another_accepts():
+    for _ in _rounds():
+        user = UserFactory(trust_level=1)
+        application = ClanApplication.objects.create(clan=make_clan(), user=user)
+        results = _together(_create(user, "Alpha", "AAA"), _accept(application))
+        assert results in (
+            ["200", "already_in_clan"],
+            ["201", "already_in_clan"],
+            ["201", "application_closed"],
+        )
+        assert ClanMembership.objects.filter(user=user).count() == 1
+        _check_consistent()
+
+
+def test_applications_to_different_clans_share_one_limit():
+    for _ in _rounds():
+        user = UserFactory()
+        for _ in range(2):
+            ClanApplication.objects.create(clan=make_clan(), user=user)
+        results = _together(_join(user, make_clan()), _join(user, make_clan()))
+        assert results == ["201", "too_many_applications"]
+        assert ClanApplication.objects.filter(status="pending").count() == 3
+
+
+def test_someone_joins_while_the_only_member_leaves():
+    for _ in _rounds():
+        clan = make_clan(join_policy="open")
+        results = _together(_join(UserFactory(), clan), _leave(leader_of(clan), clan))
+        assert results in (["200", "leader_must_transfer"], ["204", "clan_not_found"])
+        _check_consistent()
+
+
+def test_one_member_leaving_twice():
+    for _ in _rounds():
+        clan = make_clan()
+        user = add_user(clan)
+        assert _together(_leave(user, clan), _leave(user, clan)) == ["204", "not_a_member"]
+        _check_consistent()

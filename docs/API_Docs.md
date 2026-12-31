@@ -618,3 +618,28 @@ cd frontend; pnpm test -- --run
   * **Directory:** Active clans only. Keyset pagination with the id as tie-break, one query per page. A cursor only works with the `sort` it came from.
   * **Suspended clans:** Hidden from outsiders. Members can still read, but `viewer.permissions` is empty and every write answers `403 clan_suspended`.
 * **Env vars (all optional):** `CLAN_MAX_MEMBERS`, `CLAN_MAX_CO_LEADERS`, `CLAN_MAX_OFFICERS`, `CLAN_MIN_CREATE_TRUST_LEVEL`, `CLAN_CREATE_COOLDOWN_DAYS`, `CLAN_NAME_RESERVE_DAYS`, `CLAN_MAX_PENDING_APPLICATIONS`, `CLAN_APPLICATION_TTL_DAYS`, `CLAN_REAPPLY_COOLDOWN_HOURS`.
+
+
+---
+
+## Step 21: Clans — Join, Apply and Leave
+* **Endpoints** (writes need session + CSRF + onboarding):
+  * `POST /api/clans/{slug}/join` with `{ "message"? }` (up to 300 characters, only used by clans that review applicants)
+  * `DELETE /api/clans/{slug}/application`: withdraw your own pending application
+  * `POST /api/clans/{slug}/leave`
+  * `GET /api/clans/{slug}/applications?cursor=` (permission `review_applications`): `{ "items": [{ id, user: { username, display_name, avatar_url }, message, created_at }], "next_cursor" }`, oldest first, 20 per page
+  * `POST /api/clans/{slug}/applications/{id}/accept` and `/reject` (permission `review_applications`)
+* **Status Codes:**
+  * Join: `200` `{ "status": "joined" }` for an open clan, `201` `{ "status": "pending" }` for one that reviews applicants
+  * Accept: `200` with the new member (as in Step 20). Cancel, leave and reject: `204`
+  * `403`: `invite_only`, `banned_from_clan`, `not_a_member`, `insufficient_role`, `clan_suspended`
+  * `404`: `clan_not_found`, `application_not_found`. People outside the clan get the second one for everything under `/applications`.
+  * `409`: `already_in_clan`, `already_applied`, `clan_full`, `too_many_applications`, `leader_must_transfer`, `application_closed` (answered, withdrawn or expired)
+  * `429` `reapply_too_soon`; `400` `invalid_cursor`; `422` `validation_error`
+* **Where it lives:** `backend/apps/clans/application_services.py` (join, apply, cancel, accept, reject, expire), `membership_services.py` (`add_member`, `leave_clan`, `disband_clan`), `applications.py`, `tasks.py`.
+* **How it works & Security (Interview-Grade):**
+  * **One Way In:** `add_member` is the only code that adds someone to an existing clan. It locks the clan row, then checks status, ban, the one-clan rule and the member cap again, inserts the membership, updates `member_count` with `F()` and cancels the person's other applications. Two people taking the last place get one `200` and one `clan_full`.
+  * **Lock Order:** Always the clan, then the user, then application rows by id, so requests about the same person in different clans wait for each other and can't deadlock. The user lock also keeps two applications to different clans from both passing the limit.
+  * **Applications:** At most `CLAN_MAX_PENDING_APPLICATIONS` (3) open at once. After a rejection you wait `CLAN_REAPPLY_COOLDOWN_HOURS` (24) before applying to that clan again. After `CLAN_APPLICATION_TTL_DAYS` (14) one counts as expired everywhere; the Celery Beat job `clans-expire-applications` (daily, 03:30 UTC) updates its row. Applications to a suspended clan are hidden from the applicant and don't count towards the limit.
+  * **Joined Elsewhere:** Accepting someone who meanwhile joined another clan answers `409 already_in_clan` and marks the application cancelled.
+  * **Leaving:** A leader with other members has to transfer the clan first. A leader who is alone disbands it.

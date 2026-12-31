@@ -205,6 +205,11 @@ CELERY_BEAT_SCHEDULE = {
         "task": "apps.users.tasks.recompute_trust_levels_task",
         "schedule": crontab(minute=0, hour=3),
     },
+    # Clan applications nobody answered within CLAN_APPLICATION_TTL_DAYS.
+    "clans-expire-applications": {
+        "task": "apps.clans.tasks.expire_applications_task",
+        "schedule": crontab(minute=30, hour=3),
+    },
     # The Apex: Hall of Fame periodic snapshots (UTC).
     "apex-hof-weekly": {
         "task": "apps.posts.tasks.compute_hall_of_fame_task",

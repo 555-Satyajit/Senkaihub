@@ -13,6 +13,7 @@ from django.utils.text import slugify
 from apps.clans import access, text
 from apps.clans.applications import close_applications
 from apps.clans.events import record_event
+from apps.clans.membership_services import check_has_no_clan
 from apps.clans.models import Clan, ClanApplication, ClanEvent, ClanMembership, ClanRole
 from common.errors import RuleViolation
 
@@ -20,10 +21,6 @@ from common.errors import RuleViolation
 RESERVED_SLUGS = frozenset({"me", "invites", "new", "create", "wars"})
 SLUG_STEM_MAX = 45  # leaves room for a tag and a number within Clan.slug
 CREATE_ATTEMPTS = 5
-
-
-def already_in_clan() -> RuleViolation:
-    return RuleViolation("already_in_clan", "You're already in a clan.", status=409)
 
 
 def _same_name(name: str) -> Exact:
@@ -96,8 +93,7 @@ def _check_may_create(user) -> None:
             "New accounts can't create a clan yet. Join in for a few days, then try again.",
             status=403,
         )
-    if ClanMembership.objects.filter(user=user).exists():
-        raise already_in_clan()
+    check_has_no_clan(user)
     since = timezone.now() - timedelta(days=settings.CLAN_CREATE_COOLDOWN_DAYS)
     if Clan.objects.filter(created_by=user, created_at__gt=since).exists():
         raise RuleViolation(
@@ -140,8 +136,7 @@ def create_clan(user, *, name: str, tag: str, **fields) -> Clan:
         except IntegrityError:
             # Someone else committed between our checks and our insert. Three constraints can fail,
             # so look at what is taken now instead of guessing from the error.
-            if ClanMembership.objects.filter(user=user).exists():
-                raise already_in_clan() from None
+            check_has_no_clan(user)
             _check_name_free(fields["name"])
             _check_tag_free(fields["tag"])
             # Neither, so it was the slug: the next attempt picks another.

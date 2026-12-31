@@ -92,3 +92,25 @@ class ClanUpdateIn(Schema):
     focus: Focus = None
     join_policy: JoinPolicy = None
     role_titles: dict[Role, ShortText] = None
+
+
+class ClanJoinIn(Schema):
+    """`message` is for clans that review applicants; open clans ignore it."""
+
+    message: LongText = ""
+
+
+class ClanJoinOut(Schema):
+    status: Literal["joined", "pending"]
+
+
+class ClanApplicationOut(Schema):
+    id: int
+    user: ClanPersonOut
+    message: str
+    created_at: datetime
+
+
+class ClanApplicationPageOut(Schema):
+    items: list[ClanApplicationOut]
+    next_cursor: str | None

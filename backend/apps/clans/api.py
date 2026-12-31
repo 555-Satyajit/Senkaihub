@@ -4,10 +4,18 @@ from django.http import HttpRequest
 from ninja import Query, Router, Status
 from ninja.security import django_auth
 
-from apps.clans import selectors, services
+from apps.clans import (
+    application_services,
+    membership_services,
+    selectors,
+    services,
+)
 from apps.clans.schemas import (
+    ClanApplicationPageOut,
     ClanCreateIn,
     ClanDetailOut,
+    ClanJoinIn,
+    ClanJoinOut,
     ClanMemberOut,
     ClanPageOut,
     ClanUpdateIn,
@@ -83,3 +91,68 @@ def list_members(request: HttpRequest, slug: str):
 def update_clan(request: HttpRequest, slug: str, payload: ClanUpdateIn):
     services.update_clan(request.auth, slug, **payload.model_dump(exclude_unset=True))
     return selectors.clan_detail(slug, request.auth)
+
+
+@router.post(
+    "/{slug}/join",
+    response={200: ClanJoinOut, 201: ClanJoinOut, **_errors(401, 403, 404, 409, 422, 429)},
+    auth=onboarded_auth,
+)
+@require_feature("clans")
+def join_clan(request: HttpRequest, slug: str, payload: ClanJoinIn):
+    """Join an open clan (200), or apply to one that reviews applicants (201)."""
+    status = application_services.join_clan(request.auth, slug, message=payload.message)
+    return Status(200 if status == "joined" else 201, {"status": status})
+
+
+@router.delete(
+    "/{slug}/application", response={204: None, **_errors(401, 403, 404)}, auth=onboarded_auth
+)
+@require_feature("clans")
+def cancel_application(request: HttpRequest, slug: str):
+    """Withdraw the caller's own pending application."""
+    application_services.cancel_application(request.auth, slug)
+    return Status(204, None)
+
+
+@router.post(
+    "/{slug}/leave", response={204: None, **_errors(401, 403, 404, 409)}, auth=onboarded_auth
+)
+@require_feature("clans")
+def leave_clan(request: HttpRequest, slug: str):
+    """Leave the clan. A leader who is alone in it disbands it."""
+    membership_services.leave_clan(request.auth, slug)
+    return Status(204, None)
+
+
+@router.get(
+    "/{slug}/applications",
+    response={200: ClanApplicationPageOut, **_errors(401, 403, 404)},
+    auth=django_auth,
+)
+@require_feature("clans")
+def list_applications(request: HttpRequest, slug: str, cursor: str | None = None):
+    """Open applications, oldest first, for members who may review them."""
+    return selectors.list_applications(slug, request.auth, cursor)
+
+
+@router.post(
+    "/{slug}/applications/{application_id}/accept",
+    response={200: ClanMemberOut, **_errors(401, 403, 404, 409)},
+    auth=onboarded_auth,
+)
+@require_feature("clans")
+def accept_application(request: HttpRequest, slug: str, application_id: int):
+    membership = application_services.accept_application(request.auth, slug, application_id)
+    return selectors.member_out(membership, membership.clan)
+
+
+@router.post(
+    "/{slug}/applications/{application_id}/reject",
+    response={204: None, **_errors(401, 403, 404, 409)},
+    auth=onboarded_auth,
+)
+@require_feature("clans")
+def reject_application(request: HttpRequest, slug: str, application_id: int):
+    application_services.reject_application(request.auth, slug, application_id)
+    return Status(204, None)
