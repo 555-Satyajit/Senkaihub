@@ -38,11 +38,18 @@ def process_proof_upload_task(self, upload_id: str) -> None:
     _process_with_retries(self, services.process_proof_upload, upload_id)
 
 
+@shared_task(bind=True, max_retries=MAX_RETRIES)
+def process_clan_upload_task(self, upload_id: str) -> None:
+    _process_with_retries(self, services.process_clan_upload, upload_id)
+
+
 # The task that processes each kind of upload once it is confirmed.
 PROCESS_TASKS = {
     MediaUpload.Kind.BANNER: process_banner_upload_task,
     MediaUpload.Kind.POST: process_post_upload_task,
     MediaUpload.Kind.PROOF: process_proof_upload_task,
+    MediaUpload.Kind.CLAN_CREST: process_clan_upload_task,
+    MediaUpload.Kind.CLAN_BANNER: process_clan_upload_task,
 }
 
 

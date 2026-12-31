@@ -8,8 +8,8 @@ from apps.media.models import MediaUpload
 from apps.media.scanners.phash import distance
 
 
-def upload_for_owner(owner, upload_id, kind: str) -> MediaUpload | None:
-    return MediaUpload.objects.filter(pk=upload_id, owner=owner, kind=kind).first()
+def upload_for_owner(owner, upload_id, *kinds: str) -> MediaUpload | None:
+    return MediaUpload.objects.filter(pk=upload_id, owner=owner, kind__in=kinds).first()
 
 
 def uploads_started_since(owner, since: datetime, kind: str) -> int:

@@ -1,6 +1,7 @@
 """Creating a clan and editing its profile. Members and roles live in their own services."""
 
 from datetime import timedelta
+from uuid import UUID
 
 from django.conf import settings
 from django.db import IntegrityError, transaction
@@ -15,12 +16,46 @@ from apps.clans.applications import close_applications
 from apps.clans.events import record_event
 from apps.clans.membership_services import check_has_no_clan
 from apps.clans.models import Clan, ClanApplication, ClanEvent, ClanMembership, ClanRole
+from apps.media.models import MediaUpload
+from apps.media.services import claim_clan_upload, discard_clan_uploads, result_url
 from common.errors import RuleViolation
 
 # Slugs that are, or will be, pages and API paths of their own.
 RESERVED_SLUGS = frozenset({"me", "invites", "new", "create", "wars"})
 SLUG_STEM_MAX = 45  # leaves room for a tag and a number within Clan.slug
 CREATE_ATTEMPTS = 5
+
+
+# Image -> the kind of upload it takes. Clan has `<image>_url` and `<image>_upload` for each.
+IMAGES = {"crest": MediaUpload.Kind.CLAN_CREST, "banner": MediaUpload.Kind.CLAN_BANNER}
+
+
+def _split_images(fields: dict) -> dict[str, UUID | None]:
+    """Take the `<image>_upload_id` fields out of `fields`, keyed by image."""
+    return {
+        image: fields.pop(f"{image}_upload_id")
+        for image in IMAGES
+        if f"{image}_upload_id" in fields
+    }
+
+
+def _set_image(clan: Clan, image: str, upload_id: UUID | None, *, uploader) -> bool:
+    """Use an upload as the clan's crest or banner, or remove it with None; saving is up to the
+    caller. The replaced file is deleted once the transaction commits. False if nothing changed.
+    """
+    old: MediaUpload | None = getattr(clan, f"{image}_upload")
+    if upload_id is None and not getattr(clan, f"{image}_url"):
+        return False
+    if old is not None and upload_id == old.pk:
+        return False  # the same edit sent twice
+    new = None
+    if upload_id is not None:
+        new = claim_clan_upload(uploader, upload_id, IMAGES[image], field=f"{image}_upload_id")
+    setattr(clan, f"{image}_upload", new)
+    setattr(clan, f"{image}_url", (result_url(new) or "") if new else "")
+    if old is not None:
+        discard_clan_uploads([old])
+    return True
 
 
 def _same_name(name: str) -> Exact:
@@ -103,7 +138,7 @@ def _check_may_create(user) -> None:
         )
 
 
-def _insert_clan(user, fields: dict) -> Clan:
+def _insert_clan(user, fields: dict, uploads: dict[str, UUID | None]) -> Clan:
     """Create the clan and its leader in one transaction."""
     name, tag = fields["name"], fields["tag"]
     with transaction.atomic():
@@ -113,9 +148,10 @@ def _insert_clan(user, fields: dict) -> Clan:
         _release_expired_names(Q(_same_name(name)) | Q(tag=tag) | Q(slug__in=slugs))
         _check_name_free(name)
         _check_tag_free(tag)
-        clan = Clan.objects.create(
-            **fields, slug=_free_slug(name, tag), created_by=user, member_count=1
-        )
+        clan = Clan(**fields, slug=_free_slug(name, tag), created_by=user, member_count=1)
+        for image, upload_id in uploads.items():
+            _set_image(clan, image, upload_id, uploader=user)
+        clan.save()
         ClanMembership.objects.create(clan=clan, user=user, role=ClanRole.LEADER)
         close_applications(
             ClanApplication.objects.filter(user=user), ClanApplication.Status.CANCELLED
@@ -125,6 +161,7 @@ def _insert_clan(user, fields: dict) -> Clan:
 
 
 def create_clan(user, *, name: str, tag: str, **fields) -> Clan:
+    uploads = _split_images(fields)
     fields = {
         key: text.CLEANERS[key](value) if key in text.CLEANERS else value
         for key, value in {"name": name, **fields}.items()
@@ -132,7 +169,7 @@ def create_clan(user, *, name: str, tag: str, **fields) -> Clan:
     fields["tag"] = text.clean_tag(tag)
     for _ in range(CREATE_ATTEMPTS):
         try:
-            return _insert_clan(user, fields)
+            return _insert_clan(user, fields, uploads)
         except IntegrityError:
             # Someone else committed between our checks and our insert. Three constraints can fail,
             # so look at what is taken now instead of guessing from the error.
@@ -145,6 +182,7 @@ def create_clan(user, *, name: str, tag: str, **fields) -> Clan:
 
 def update_clan(user, slug: str, **fields) -> Clan:
     """Apply a partial edit. Only keys present in `fields` change; the slug and tag never do."""
+    uploads = _split_images(fields)
     with transaction.atomic():
         clan, _ = access.lock_clan_to_manage(slug, user, "edit_clan")
         cleaned = {
@@ -152,16 +190,21 @@ def update_clan(user, slug: str, **fields) -> Clan:
             for key, value in fields.items()
         }
         changed = [key for key, value in cleaned.items() if getattr(clan, key) != value]
-        if not changed:
-            return clan
         if "name" in changed:
             _release_expired_names(Q(_same_name(cleaned["name"])))
             _check_name_free(cleaned["name"], clan=clan)
         for key in changed:
             setattr(clan, key, cleaned[key])
+        columns = list(changed)
+        for image, upload_id in uploads.items():
+            if _set_image(clan, image, upload_id, uploader=user):
+                changed.append(image)
+                columns += [f"{image}_upload", f"{image}_url"]
+        if not changed:
+            return clan
         try:
             with transaction.atomic():
-                clan.save(update_fields=[*changed, "updated_at"])
+                clan.save(update_fields=[*columns, "updated_at"])
         except IntegrityError:
             # Another clan took the name between the check and the save.
             raise RuleViolation(

@@ -15008,6 +15008,10 @@
         {
           "type": "arrow",
           "id": "clans_a_svc_events"
+        },
+        {
+          "type": "arrow",
+          "id": "clans_a_svc_media"
         }
       ],
       "updated": 1798761600000,
@@ -15585,6 +15589,80 @@
       "containerId": "clans_event"
     },
     {
+      "id": "clans_media",
+      "type": "rectangle",
+      "x": 700,
+      "y": 3360,
+      "width": 290,
+      "height": 100,
+      "angle": 0,
+      "strokeColor": "#1971c2",
+      "backgroundColor": "transparent",
+      "fillStyle": "solid",
+      "strokeWidth": 2,
+      "strokeStyle": "solid",
+      "roughness": 1,
+      "opacity": 100,
+      "groupIds": [],
+      "frameId": null,
+      "roundness": {
+        "type": 3
+      },
+      "seed": 1781309708,
+      "version": 1,
+      "versionNonce": 1786182486,
+      "isDeleted": false,
+      "boundElements": [
+        {
+          "type": "text",
+          "id": "clans_media_t"
+        },
+        {
+          "type": "arrow",
+          "id": "clans_a_svc_media"
+        }
+      ],
+      "updated": 1798761600000,
+      "link": null,
+      "locked": false
+    },
+    {
+      "id": "clans_media_t",
+      "type": "text",
+      "x": 710,
+      "y": 3380.0,
+      "width": 270,
+      "height": 60.0,
+      "angle": 0,
+      "strokeColor": "#1e1e1e",
+      "backgroundColor": "transparent",
+      "fillStyle": "solid",
+      "strokeWidth": 2,
+      "strokeStyle": "solid",
+      "roughness": 1,
+      "opacity": 100,
+      "groupIds": [],
+      "frameId": null,
+      "roundness": null,
+      "seed": 653676575,
+      "version": 1,
+      "versionNonce": 648809029,
+      "isDeleted": false,
+      "boundElements": [],
+      "updated": 1798761600000,
+      "link": null,
+      "locked": false,
+      "text": "Media: clan_crest 512x512,\nclan_banner 4:1 (NSFW scan)\nR2 clans/<owner>/<upload>.webp",
+      "originalText": "Media: clan_crest 512x512,\nclan_banner 4:1 (NSFW scan)\nR2 clans/<owner>/<upload>.webp",
+      "fontSize": 16,
+      "fontFamily": 5,
+      "autoResize": true,
+      "lineHeight": 1.25,
+      "textAlign": "center",
+      "verticalAlign": "middle",
+      "containerId": "clans_media"
+    },
+    {
       "id": "clans_beat",
       "type": "rectangle",
       "x": 1460,
@@ -16128,6 +16206,59 @@
       },
       "endBinding": {
         "elementId": "clans_apps",
+        "focus": 0,
+        "gap": 4
+      },
+      "startArrowhead": null,
+      "endArrowhead": "arrow",
+      "elbowed": false
+    },
+    {
+      "id": "clans_a_svc_media",
+      "type": "arrow",
+      "x": 1076,
+      "y": 3105,
+      "width": 82,
+      "height": 270,
+      "angle": 0,
+      "strokeColor": "#1e1e1e",
+      "backgroundColor": "transparent",
+      "fillStyle": "solid",
+      "strokeWidth": 2,
+      "strokeStyle": "solid",
+      "roughness": 1,
+      "opacity": 100,
+      "groupIds": [],
+      "frameId": null,
+      "roundness": {
+        "type": 2
+      },
+      "seed": 2052847773,
+      "version": 1,
+      "versionNonce": 2046927559,
+      "isDeleted": false,
+      "boundElements": [],
+      "updated": 1798761600000,
+      "link": null,
+      "locked": false,
+      "points": [
+        [
+          0,
+          0
+        ],
+        [
+          -82,
+          270
+        ]
+      ],
+      "lastCommittedPoint": null,
+      "startBinding": {
+        "elementId": "clans_svc",
+        "focus": 0,
+        "gap": 4
+      },
+      "endBinding": {
+        "elementId": "clans_media",
         "focus": 0,
         "gap": 4
       },

@@ -1,5 +1,6 @@
 from datetime import datetime
 from typing import Annotated, Literal
+from uuid import UUID
 
 from ninja import Field, Schema
 
@@ -81,10 +82,12 @@ class ClanCreateIn(Schema):
     focus: Focus = "general"
     join_policy: JoinPolicy = "approval"
     role_titles: dict[Role, ShortText] = {}
+    crest_upload_id: UUID | None = None
+    banner_upload_id: UUID | None = None
 
 
 class ClanUpdateIn(Schema):
-    # Every field is optional but never nullable: an explicit null is a 422, not a 500.
+    # Fields are optional but not nullable: an explicit null is a 422, not a 500.
     # There is no slug or tag: those never change.
     name: ShortText = None
     motto: ShortText = None
@@ -92,6 +95,9 @@ class ClanUpdateIn(Schema):
     focus: Focus = None
     join_policy: JoinPolicy = None
     role_titles: dict[Role, ShortText] = None
+    # The exception: null removes the image.
+    crest_upload_id: UUID | None = None
+    banner_upload_id: UUID | None = None
 
 
 class ClanJoinIn(Schema):

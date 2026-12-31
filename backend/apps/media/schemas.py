@@ -54,6 +54,24 @@ class ProofUploadStatusOut(Schema):
     error_message: str | None = None
 
 
+class ClanUploadIn(BannerUploadIn):
+    """What the image is for, plus the file's type and exact size."""
+
+    kind: Literal["crest", "banner"]
+
+
+class ClanUploadStartOut(BannerUploadStartOut):
+    """Same answer as a banner: where and how to PUT the file."""
+
+
+class ClanUploadStatusOut(Schema):
+    id: UUID
+    status: Literal["pending", "processing", "ready", "failed", "discarded"]
+    image_url: str | None = None
+    error_code: str | None = None
+    error_message: str | None = None
+
+
 class UploadStatusOut(Schema):
     id: UUID
     status: Literal["pending", "processing", "ready", "failed", "discarded"]

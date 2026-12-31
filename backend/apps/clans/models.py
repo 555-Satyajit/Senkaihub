@@ -43,6 +43,13 @@ class Clan(models.Model):
     role_titles = models.JSONField(default=dict, blank=True)
     crest_url = models.CharField(max_length=500, blank=True)
     banner_url = models.CharField(max_length=500, blank=True)
+    # The uploads behind those URLs, so their files can be deleted when they are replaced.
+    crest_upload = models.ForeignKey(
+        "media.MediaUpload", on_delete=models.SET_NULL, null=True, blank=True, related_name="+"
+    )
+    banner_upload = models.ForeignKey(
+        "media.MediaUpload", on_delete=models.SET_NULL, null=True, blank=True, related_name="+"
+    )
     member_count = models.PositiveIntegerField(default=0)
     created_by = models.ForeignKey(
         settings.AUTH_USER_MODEL,

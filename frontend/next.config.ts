@@ -20,6 +20,11 @@ function mediaPattern(): RemotePattern[] {
       hostname: url.hostname,
       pathname: `${basePath}/posts/**`,
     },
+    {
+      protocol: url.protocol === "http:" ? "http" : "https",
+      hostname: url.hostname,
+      pathname: `${basePath}/clans/**`,
+    },
   ];
 }
 
