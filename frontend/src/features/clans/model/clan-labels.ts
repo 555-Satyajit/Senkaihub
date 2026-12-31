@@ -1,4 +1,4 @@
-import type { ClanFocus, ClanRole, JoinPolicy, RoleTitles } from "./clan";
+import type { ClanFocus, ClanPerson, ClanRole, JoinPolicy, RoleTitles } from "./clan";
 
 export const FOCUS_LABELS: Record<ClanFocus, string> = {
   art: "Art",
@@ -33,4 +33,14 @@ export function roleTitle(role: ClanRole, titles: RoleTitles): string {
 
 export function memberCountLabel(clan: { member_count: number; max_members: number }): string {
   return `${clan.member_count} / ${clan.max_members} members`;
+}
+
+export function displayName(person: ClanPerson): string {
+  return person.display_name || person.username;
+}
+
+const DATE = new Intl.DateTimeFormat("en", { dateStyle: "medium" });
+
+export function clanDate(iso: string): string {
+  return DATE.format(new Date(iso));
 }

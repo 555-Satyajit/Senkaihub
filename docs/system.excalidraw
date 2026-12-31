@@ -14887,6 +14887,84 @@
       "containerId": null
     },
     {
+      "id": "clans_ui",
+      "type": "rectangle",
+      "x": 320,
+      "y": 3020,
+      "width": 290,
+      "height": 100,
+      "angle": 0,
+      "strokeColor": "#f08c00",
+      "backgroundColor": "transparent",
+      "fillStyle": "solid",
+      "strokeWidth": 2,
+      "strokeStyle": "solid",
+      "roughness": 1,
+      "opacity": 100,
+      "groupIds": [],
+      "frameId": null,
+      "roundness": {
+        "type": 3
+      },
+      "seed": 671041200,
+      "version": 1,
+      "versionNonce": 665132266,
+      "isDeleted": false,
+      "boundElements": [
+        {
+          "type": "text",
+          "id": "clans_ui_t"
+        },
+        {
+          "type": "arrow",
+          "id": "clans_a_ui_api"
+        },
+        {
+          "type": "arrow",
+          "id": "clans_a_ui_media"
+        }
+      ],
+      "updated": 1798761600000,
+      "link": null,
+      "locked": false
+    },
+    {
+      "id": "clans_ui_t",
+      "type": "text",
+      "x": 330,
+      "y": 3040.0,
+      "width": 270,
+      "height": 60.0,
+      "angle": 0,
+      "strokeColor": "#1e1e1e",
+      "backgroundColor": "transparent",
+      "fillStyle": "solid",
+      "strokeWidth": 2,
+      "strokeStyle": "solid",
+      "roughness": 1,
+      "opacity": 100,
+      "groupIds": [],
+      "frameId": null,
+      "roundness": null,
+      "seed": 1357417379,
+      "version": 1,
+      "versionNonce": 1353896441,
+      "isDeleted": false,
+      "boundElements": [],
+      "updated": 1798761600000,
+      "link": null,
+      "locked": false,
+      "text": "Next.js /clans, /clan/[slug]\nfeatures/clans (React Query)\ncontrols come from `viewer`",
+      "originalText": "Next.js /clans, /clan/[slug]\nfeatures/clans (React Query)\ncontrols come from `viewer`",
+      "fontSize": 16,
+      "fontFamily": 5,
+      "autoResize": true,
+      "lineHeight": 1.25,
+      "textAlign": "center",
+      "verticalAlign": "middle",
+      "containerId": "clans_ui"
+    },
+    {
       "id": "clans_api",
       "type": "rectangle",
       "x": 700,
@@ -14914,6 +14992,10 @@
         {
           "type": "text",
           "id": "clans_api_t"
+        },
+        {
+          "type": "arrow",
+          "id": "clans_a_ui_api"
         },
         {
           "type": "arrow",
@@ -15620,6 +15702,10 @@
         {
           "type": "arrow",
           "id": "clans_a_svc_media"
+        },
+        {
+          "type": "arrow",
+          "id": "clans_a_ui_media"
         }
       ],
       "updated": 1798761600000,
@@ -15735,6 +15821,59 @@
       "textAlign": "center",
       "verticalAlign": "middle",
       "containerId": "clans_beat"
+    },
+    {
+      "id": "clans_a_ui_api",
+      "type": "arrow",
+      "x": 614,
+      "y": 3070.0,
+      "width": 82,
+      "height": 0.0,
+      "angle": 0,
+      "strokeColor": "#1e1e1e",
+      "backgroundColor": "transparent",
+      "fillStyle": "solid",
+      "strokeWidth": 2,
+      "strokeStyle": "solid",
+      "roughness": 1,
+      "opacity": 100,
+      "groupIds": [],
+      "frameId": null,
+      "roundness": {
+        "type": 2
+      },
+      "seed": 572092853,
+      "version": 1,
+      "versionNonce": 574827503,
+      "isDeleted": false,
+      "boundElements": [],
+      "updated": 1798761600000,
+      "link": null,
+      "locked": false,
+      "points": [
+        [
+          0,
+          0
+        ],
+        [
+          82,
+          0.0
+        ]
+      ],
+      "lastCommittedPoint": null,
+      "startBinding": {
+        "elementId": "clans_ui",
+        "focus": 0,
+        "gap": 4
+      },
+      "endBinding": {
+        "elementId": "clans_api",
+        "focus": 0,
+        "gap": 4
+      },
+      "startArrowhead": null,
+      "endArrowhead": "arrow",
+      "elbowed": false
     },
     {
       "id": "clans_a_flags_api",
@@ -16254,6 +16393,59 @@
       "lastCommittedPoint": null,
       "startBinding": {
         "elementId": "clans_svc",
+        "focus": 0,
+        "gap": 4
+      },
+      "endBinding": {
+        "elementId": "clans_media",
+        "focus": 0,
+        "gap": 4
+      },
+      "startArrowhead": null,
+      "endArrowhead": "arrow",
+      "elbowed": false
+    },
+    {
+      "id": "clans_a_ui_media",
+      "type": "arrow",
+      "x": 614,
+      "y": 3105,
+      "width": 82,
+      "height": 270,
+      "angle": 0,
+      "strokeColor": "#1e1e1e",
+      "backgroundColor": "transparent",
+      "fillStyle": "solid",
+      "strokeWidth": 2,
+      "strokeStyle": "solid",
+      "roughness": 1,
+      "opacity": 100,
+      "groupIds": [],
+      "frameId": null,
+      "roundness": {
+        "type": 2
+      },
+      "seed": 1527575406,
+      "version": 1,
+      "versionNonce": 1532406068,
+      "isDeleted": false,
+      "boundElements": [],
+      "updated": 1798761600000,
+      "link": null,
+      "locked": false,
+      "points": [
+        [
+          0,
+          0
+        ],
+        [
+          82,
+          270
+        ]
+      ],
+      "lastCommittedPoint": null,
+      "startBinding": {
+        "elementId": "clans_ui",
         "focus": 0,
         "gap": 4
       },
