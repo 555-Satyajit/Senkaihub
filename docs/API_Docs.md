@@ -584,3 +584,37 @@ cd frontend; pnpm test -- --run
   * **Deleting Files:** Rejecting a proof, or deleting its post or its author, deletes the files after the transaction commits. Failed deletes, including those of originals, are retried by the hourly purge while the upload's row exists. Deleting an account also deletes its unsubmitted proofs, but removes the rows, so there the delete is tried once. Uploads never confirmed are deleted after 1 hour, and ready ones never submitted after 24 hours. As a backstop, add an R2 lifecycle rule to the private bucket that deletes `uploads/` after a day. Approved proofs are kept as evidence for disputes.
   * **Frontend:** `frontend/src/features/verified-oc/` (dialog, form, rules in `model/proof.ts`) and `features/media/hooks/use-proof-uploads.ts` (up to 3 uploads side by side, each with its own retry and remove). Authors open **Verify as OC** from the menu on a feed card or the post page. The dialog reads the proof first, so it shows the form, "being reviewed", or that the last one was rejected. Previews are local object URLs.
 * **Env vars:** `R2_PRIVATE_BUCKET`.
+
+
+---
+
+## Step 20: Clans — Create, Browse and Edit
+* **What it is:** A clan is a crew of up to `CLAN_MAX_MEMBERS` (50) people. Everyone belongs to at most one. Its page, member list and directory card are public.
+* **Endpoints** (writes need session + CSRF + onboarding):
+  * `POST /api/clans/` with `{ "name", "tag", "motto"?, "description"?, "focus"?, "join_policy"?, "role_titles"? }`. The caller becomes the leader. Also behind the `clans.create` flag.
+  * `GET /api/clans/?q=&focus=&sort=newest|members&cursor=&limit=20` (public, `limit` 1 to 50): the directory. `q` matches part of the name or the whole tag, ignoring case.
+  * `GET /api/clans/me` (signed in): `{ "clan": ClanDetail | null, "pending_applications": [{ "clan": { slug, name, tag, crest_url }, "created_at" }] }`
+  * `GET /api/clans/{slug}` (public)
+  * `GET /api/clans/{slug}/members` (public): `[{ username, display_name, avatar_url, role, title, joined_at }]`, leader first, then by role, then by who joined first. `title` is the clan's own title for the role, or the default one.
+  * `PATCH /api/clans/{slug}` (permission `edit_clan`): the create fields except `tag`, all optional. `role_titles` is replaced as a whole. The slug and tag never change.
+* **Shapes:**
+  * Card (directory): `{ slug, name, tag, crest_url, motto, focus, join_policy, banner_url, member_count, max_members }`
+  * Detail: the card plus `{ description, role_titles, created_at, leader: { username, display_name, avatar_url } | null, viewer: { role | null, permissions: string[], has_pending_application } }`. `leader` is `null` only after the leader's account was deleted.
+  * `focus`: `art`, `cosplay`, `theory`, `watch_along`, `general`. `join_policy`: `open`, `approval` (default), `invite`. `role_titles`: up to 30 characters for each of `leader`, `co_leader`, `officer`, `member`.
+* **Status Codes:**
+  * `201` create; `200` everything else
+  * `400`: `invalid_name` (3 to 40 characters, at least one letter or number), `invalid_tag` (2 to 5 letters or digits), `not_allowed` (blocked term), `invalid_cursor`, `FEATURE_DISABLED`
+  * `401`; `403`: `onboarding_required`, `cannot_create_clan` (the account is too new; the message never mentions trust levels), `not_a_member`, `insufficient_role`, `clan_suspended`
+  * `404` `clan_not_found`: missing, disbanded, or suspended and the caller isn't a member
+  * `409`: `already_in_clan`, `name_taken`, `tag_taken`; `429` `create_cooldown` (created another clan within `CLAN_CREATE_COOLDOWN_DAYS`)
+  * `422` `validation_error`: wrong type, unknown choice, or text over its limit (motto 160, description 1000, titles 30)
+  * Errors about one input also carry `fields`, for example `{ "code": "not_allowed", "message": "…", "fields": { "motto": ["…"] } }`; titles use `role_titles.<role>`.
+* **Where it lives:** `backend/apps/clans/`: `api.py`, `services.py` (`create_clan`, `update_clan`), `selectors.py`, `access.py` (who can open a clan, locks), `text.py` (cleaning and limits), `permissions.py`, `events.py`, `cursors.py`.
+* **How it works & Security (Interview-Grade):**
+  * **Permissions come from `viewer`:** The server lists what the caller may do (`permissions.py` is the only table). Clients show controls from that list and never compare usernames. Every write checks again.
+  * **Names:** Name and tag are unique ignoring case, enforced by the database. A disbanded clan keeps its name, slug and tag for `CLAN_NAME_RESERVE_DAYS` (90). There is no job for this: creating or renaming a clan first releases matching names whose time is up. Two people taking a name at once get one `201` and one `409` with the right code.
+  * **Slug:** The name in Latin letters and digits. When that is empty (a Japanese name), taken or reserved (`me`, `invites`, `new`, `create`, `wars`), the tag is added, then a number.
+  * **Text:** Tags are stripped and the result is stored as plain text, so `Tom & Jerry` comes back as typed; clients must render it as text. Name and tag are checked against the blocklist as a whole, the longer texts one word at a time, because the check ignores spaces and would refuse ordinary sentences.
+  * **Directory:** Active clans only. Keyset pagination with the id as tie-break, one query per page. A cursor only works with the `sort` it came from.
+  * **Suspended clans:** Hidden from outsiders. Members can still read, but `viewer.permissions` is empty and every write answers `403 clan_suspended`.
+* **Env vars (all optional):** `CLAN_MAX_MEMBERS`, `CLAN_MAX_CO_LEADERS`, `CLAN_MAX_OFFICERS`, `CLAN_MIN_CREATE_TRUST_LEVEL`, `CLAN_CREATE_COOLDOWN_DAYS`, `CLAN_NAME_RESERVE_DAYS`, `CLAN_MAX_PENDING_APPLICATIONS`, `CLAN_APPLICATION_TTL_DAYS`, `CLAN_REAPPLY_COOLDOWN_HOURS`.

@@ -1,0 +1,94 @@
+from datetime import datetime
+from typing import Annotated, Literal
+
+from ninja import Field, Schema
+
+Focus = Literal["art", "cosplay", "theory", "watch_along", "general"]
+JoinPolicy = Literal["open", "approval", "invite"]
+Role = Literal["leader", "co_leader", "officer", "member"]
+DirectorySort = Literal["newest", "members"]
+
+# Real limits are checked after cleaning (apps.clans.text); these only bound the request.
+ShortText = Annotated[str, Field(max_length=500)]
+LongText = Annotated[str, Field(max_length=5000)]
+
+
+class ClanMiniOut(Schema):
+    slug: str
+    name: str
+    tag: str
+    crest_url: str
+
+
+class ClanCardOut(ClanMiniOut):
+    motto: str
+    focus: Focus
+    join_policy: JoinPolicy
+    banner_url: str
+    member_count: int
+    max_members: int
+
+
+class ClanPersonOut(Schema):
+    username: str
+    display_name: str
+    avatar_url: str
+
+
+class ClanViewerOut(Schema):
+    """What the person asking is in this clan. The only source for which controls to show."""
+
+    role: Role | None
+    permissions: list[str]
+    has_pending_application: bool
+
+
+class ClanDetailOut(ClanCardOut):
+    description: str
+    role_titles: dict[Role, str]
+    created_at: datetime
+    # Null only after the leader's account was deleted.
+    leader: ClanPersonOut | None
+    viewer: ClanViewerOut
+
+
+class ClanMemberOut(ClanPersonOut):
+    role: Role
+    title: str
+    joined_at: datetime
+
+
+class ClanPageOut(Schema):
+    items: list[ClanCardOut]
+    next_cursor: str | None
+
+
+class MyApplicationOut(Schema):
+    clan: ClanMiniOut
+    created_at: datetime
+
+
+class MyClanOut(Schema):
+    clan: ClanDetailOut | None
+    pending_applications: list[MyApplicationOut]
+
+
+class ClanCreateIn(Schema):
+    name: ShortText
+    tag: ShortText
+    motto: ShortText = ""
+    description: LongText = ""
+    focus: Focus = "general"
+    join_policy: JoinPolicy = "approval"
+    role_titles: dict[Role, ShortText] = {}
+
+
+class ClanUpdateIn(Schema):
+    # Every field is optional but never nullable: an explicit null is a 422, not a 500.
+    # There is no slug or tag: those never change.
+    name: ShortText = None
+    motto: ShortText = None
+    description: LongText = None
+    focus: Focus = None
+    join_policy: JoinPolicy = None
+    role_titles: dict[Role, ShortText] = None

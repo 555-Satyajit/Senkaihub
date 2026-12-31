@@ -1,4 +1,6 @@
-from common.sanitize import sanitize_html, strip_html
+import pytest
+
+from common.sanitize import plain_text, sanitize_html, strip_html
 
 
 def test_removes_script_tags():
@@ -23,3 +25,15 @@ def test_keeps_allowed_formatting():
 
 def test_strip_html_keeps_text_only():
     assert strip_html("<b>Naruto</b> <i>fan</i>") == "Naruto fan"
+
+
+@pytest.mark.parametrize(
+    ("value", "expected"),
+    [
+        ("Tom & Jerry", "Tom & Jerry"),
+        ("I <3 anime", "I <3 anime"),
+        ("<script>alert(1)</script>Hi <b>there</b>", "Hi there"),
+    ],
+)
+def test_plain_text_is_what_a_reader_sees(value, expected):
+    assert plain_text(value) == expected

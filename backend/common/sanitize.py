@@ -1,5 +1,7 @@
 """Server-side HTML sanitizing. Services call this before saving any user HTML."""
 
+import html
+
 import nh3
 
 ALLOWED_TAGS = {
@@ -20,5 +22,13 @@ def sanitize_html(value: str) -> str:
 
 
 def strip_html(value: str) -> str:
-    """Remove every tag, keeping only text. Use for usernames, titles, and chat."""
+    """Remove every tag, keeping only text. The result is still HTML-escaped: `&` is `&amp;`."""
     return nh3.clean(value, tags=set())
+
+
+def plain_text(value: str) -> str:
+    """Remove every tag and return what a reader would see: `Tom & Jerry` stays `Tom & Jerry`.
+
+    For text a client shows as text (React escapes it). Never insert the result into HTML as is.
+    """
+    return html.unescape(strip_html(value))
