@@ -1,0 +1,8 @@
+/** Whether a navigation link stands for the page being shown. */
+export function isNavItemActive(href: string, pathname: string | null): boolean {
+  if (!pathname) return false;
+  if (pathname === href) return true;
+  if (href === "/feed") return pathname === "/";
+  // A clan's own page belongs to the directory's link.
+  return href === "/clans" && pathname.startsWith("/clan/");
+}

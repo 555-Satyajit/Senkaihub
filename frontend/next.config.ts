@@ -29,6 +29,10 @@ function mediaPattern(): RemotePattern[] {
 }
 
 const nextConfig: NextConfig = {
+  redirects: async () => [
+    // The clan directory's address before clans were real.
+    { source: "/clan-wars", destination: "/clans", permanent: true },
+  ],
   images: {
     remotePatterns: [
       {

@@ -8,6 +8,7 @@ import {
   Tv 
 } from "lucide-react";
 import { ClanBannerGuildIcon } from "@/components/icons/clan-banner-guild-icon";
+import { isNavItemActive } from "./nav-active";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { useCurrentUser } from "@/features/auth";
 
@@ -20,7 +21,7 @@ interface NavItem {
 
 const mobileNavItems: NavItem[] = [
   { icon: Home, label: "Feeds", href: "/feed" },
-  { icon: ClanBannerGuildIcon, label: "Clans", href: "/clan-wars" },
+  { icon: ClanBannerGuildIcon, label: "Clans", href: "/clans" },
   { icon: Trophy, label: "The Apex", href: "/apex" },
   { icon: Tv, label: "Tracker", href: "/tracker" },
   { label: "Profile", href: "/profile", isAvatar: true },
@@ -40,7 +41,7 @@ export function MobileBottomNav() {
       <div className="flex items-center justify-around h-[68px] max-w-lg mx-auto relative px-4">
         {mobileNavItems.map((item, index) => {
           const Icon = item.icon;
-          const isActive = pathname === item.href || (item.href === "/feed" && pathname === "/");
+          const isActive = isNavItemActive(item.href, pathname);
           const isFirst = index === 0;
           const isLast = index === mobileNavItems.length - 1;
 

@@ -10,7 +10,7 @@ export default function CreatePostPage() {
       {/* 1. Desktop Left Navigation Bar */}
       <SidebarNav accountAction={<AccountActionContainer />} />
 
-      {/* 2. Main Content Area matching /feed, /clan-wars, and /profile */}
+      {/* 2. Main Content Area matching /feed, /clans, and /profile */}
       <div className="flex-1 flex flex-col min-w-0">
         {/* Top Header Navigation */}
         <TopHeader />

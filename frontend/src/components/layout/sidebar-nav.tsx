@@ -11,6 +11,7 @@ import {
   Trophy
 } from "lucide-react";
 import { ClanBannerGuildIcon } from "@/components/icons/clan-banner-guild-icon";
+import { isNavItemActive } from "./nav-active";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 
 interface NavItem {
@@ -22,7 +23,7 @@ interface NavItem {
 // Main feed & community sections (Create Post is placed before The Apex)
 const topNavItems: NavItem[] = [
   { icon: Home, label: "Feeds", href: "/feed" },
-  { icon: ClanBannerGuildIcon, label: "Clans", href: "/clan-wars" },
+  { icon: ClanBannerGuildIcon, label: "Clans", href: "/clans" },
 ];
 
 const bottomNavItems: NavItem[] = [
@@ -40,7 +41,7 @@ export function SidebarNav({ accountAction }: SidebarNavProps = {}) {
 
   const renderNavItem = (item: NavItem) => {
     const Icon = item.icon;
-    const isActive = pathname === item.href || (item.href === "/feed" && pathname === "/");
+    const isActive = isNavItemActive(item.href, pathname);
 
     if (isActive) {
       return (

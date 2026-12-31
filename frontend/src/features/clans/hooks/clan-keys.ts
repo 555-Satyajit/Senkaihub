@@ -1,0 +1,13 @@
+import type { DirectoryFilters } from "../model/directory-filters";
+
+/** Everything starts with "clans", so invalidating `all` refreshes every clan query. */
+export const clanKeys = {
+  all: ["clans"] as const,
+  list: (filters: DirectoryFilters) => ["clans", "list", filters] as const,
+  /** Per account, so signing in as somebody else never shows the last person's clan. */
+  mine: (username: string) => ["clans", "mine", username] as const,
+  detail: (slug: string) => ["clans", "detail", slug] as const,
+  members: (slug: string) => ["clans", "members", slug] as const,
+  applications: (slug: string) => ["clans", "applications", slug] as const,
+  bans: (slug: string) => ["clans", "bans", slug] as const,
+};
