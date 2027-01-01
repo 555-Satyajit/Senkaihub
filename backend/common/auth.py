@@ -7,7 +7,9 @@ from common.errors import RuleViolation
 
 
 class OnboardedAuth(SessionAuth):
-    """Like `django_auth`, but rejects users who haven't picked a username or accepted the Terms.
+    """Like `django_auth`, but rejects users who haven't finished signing up.
+
+    That is a username, the Terms and a date of birth, which older accounts may still lack.
 
     Signed out returns None, so ninja answers 401 as usual.
     """

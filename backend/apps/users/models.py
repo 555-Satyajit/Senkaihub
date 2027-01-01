@@ -14,6 +14,8 @@ class User(AbstractUser):
     shards_earned = models.PositiveIntegerField(default=0)
     terms_version = models.CharField(max_length=20, blank=True)
     terms_accepted_at = models.DateTimeField(null=True, blank=True)
+    # Private: only its owner and admins may see it. Null for accounts that were not asked yet.
+    date_of_birth = models.DateField(null=True, blank=True)
     # Null until the user picks a handle, avatar, and accepts the terms after first sign-in.
     onboarded_at = models.DateTimeField(null=True, blank=True)
     # Integrity trust level 0-3 (apps.users.trust), recomputed nightly. Never exposed in the API.
@@ -35,7 +37,12 @@ class User(AbstractUser):
 
     @property
     def needs_onboarding(self) -> bool:
-        return self.onboarded_at is None
+        return self.onboarded_at is None or self.date_of_birth is None
+
+    @property
+    def needs_only_date_of_birth(self) -> bool:
+        """Finished signing up before we asked for the date."""
+        return self.onboarded_at is not None and self.date_of_birth is None
 
 
 class Follow(models.Model):

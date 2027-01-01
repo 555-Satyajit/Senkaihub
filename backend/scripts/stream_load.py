@@ -44,6 +44,8 @@ def summary(seconds: list[float]) -> str:
 
 def create_people(count: int) -> tuple[list[tuple[int, str]], list[int]]:
     """Users in clans of 50. Returns (user id, session key) pairs and the clan ids."""
+    from datetime import date
+
     from django.contrib.auth import BACKEND_SESSION_KEY, HASH_SESSION_KEY, SESSION_KEY
     from django.contrib.auth.hashers import make_password
     from django.contrib.sessions.backends.db import SessionStore
@@ -59,6 +61,7 @@ def create_people(count: int) -> tuple[list[tuple[int, str]], list[int]]:
             email=f"{PREFIX}{i}@example.com",
             password=make_password(None),
             onboarded_at=now,
+            date_of_birth=date(2000, 1, 1),
         )
         for i in range(count)
     )

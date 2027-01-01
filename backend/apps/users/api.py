@@ -1,3 +1,5 @@
+from collections.abc import Callable
+
 from django.contrib.auth import logout as django_logout
 from django.db import transaction
 from django.views.decorators.csrf import ensure_csrf_cookie
@@ -7,9 +9,11 @@ from ninja.security import django_auth
 
 from apps.users import artist_link_services, selectors, services
 from apps.users.activity import touch_last_active
+from apps.users.models import User
 from apps.users.schemas import (
     ArtistLinkIn,
     ArtistLinkOut,
+    DateOfBirthIn,
     MeOut,
     OnboardingIn,
     ProfileOut,
@@ -43,13 +47,57 @@ def me(request):
     return request.auth
 
 
-@router.post("/me/onboarding", response={200: MeOut, 400: ErrorOut, 401: ErrorOut, 409: ErrorOut})
+def _or_sign_out(request, answer: Callable[[], User]) -> User:
+    """Run `answer`, and end the session if it refuses the account."""
+    with transaction.atomic():  # together, as in logout
+        try:
+            return answer()
+        except services.AccountRefused as error:
+            refusal = error
+            django_logout(request)
+    raise refusal
+
+
+@router.post(
+    "/me/onboarding",
+    response={
+        200: MeOut,
+        400: ErrorOut,
+        401: ErrorOut,
+        403: ErrorOut,
+        409: ErrorOut,
+        422: ErrorOut,
+    },
+)
 def complete_onboarding(request, payload: OnboardingIn):
-    return services.complete_onboarding(
-        request.auth,
-        username=payload.username.strip(),
-        avatar_url=payload.avatar_url,
-        accept_terms=payload.accept_terms,
+    """Somebody too young gets a 403, and the account is erased."""
+    return _or_sign_out(
+        request,
+        lambda: services.complete_onboarding(
+            request.auth,
+            username=payload.username.strip(),
+            avatar_url=payload.avatar_url,
+            accept_terms=payload.accept_terms,
+            date_of_birth=payload.date_of_birth,
+        ),
+    )
+
+
+@router.post(
+    "/me/date-of-birth",
+    response={
+        200: MeOut,
+        400: ErrorOut,
+        401: ErrorOut,
+        403: ErrorOut,
+        409: ErrorOut,
+        422: ErrorOut,
+    },
+)
+def add_date_of_birth(request, payload: DateOfBirthIn):
+    """For older accounts, once. Somebody too young gets a 403, and the account is locked."""
+    return _or_sign_out(
+        request, lambda: services.add_date_of_birth(request.auth, payload.date_of_birth)
     )
 
 

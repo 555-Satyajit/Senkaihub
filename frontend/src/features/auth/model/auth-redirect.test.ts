@@ -69,6 +69,7 @@ describe("signInErrorMessage", () => {
   it("explains cancellation separately from other failures", () => {
     expect(signInErrorMessage(null)).toBeNull();
     expect(signInErrorMessage("cancelled")).toMatch(/cancelled/);
+    expect(signInErrorMessage("account_locked")).toMatch(/locked.*support@/);
     expect(signInErrorMessage("social")).toMatch(/didn't complete/);
   });
 });

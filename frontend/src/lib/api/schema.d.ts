@@ -104,8 +104,31 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Complete Onboarding */
+        /**
+         * Complete Onboarding
+         * @description Somebody too young gets a 403, and the account is erased.
+         */
         post: operations["apps_users_api_complete_onboarding"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/users/me/date-of-birth": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Add Date Of Birth
+         * @description For older accounts, once. Somebody too young gets a 403, and the account is locked.
+         */
+        post: operations["apps_users_api_add_date_of_birth"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1985,7 +2008,10 @@ export interface components {
                 [key: string]: boolean;
             };
         };
-        /** MeOut */
+        /**
+         * MeOut
+         * @description The caller themselves. The date of birth must not be in any other response.
+         */
         MeOut: {
             /** Id */
             id: number;
@@ -2000,8 +2026,12 @@ export interface components {
              * Format: date-time
              */
             date_joined: string;
+            /** Date Of Birth */
+            date_of_birth: string | null;
             /** Needs Onboarding */
             needs_onboarding: boolean;
+            /** Needs Only Date Of Birth */
+            needs_only_date_of_birth: boolean;
         };
         /** OnboardingIn */
         OnboardingIn: {
@@ -2011,6 +2041,19 @@ export interface components {
             avatar_url: string;
             /** Accept Terms */
             accept_terms: boolean;
+            /**
+             * Date Of Birth
+             * Format: date
+             */
+            date_of_birth: string;
+        };
+        /** DateOfBirthIn */
+        DateOfBirthIn: {
+            /**
+             * Date Of Birth
+             * Format: date
+             */
+            date_of_birth: string;
         };
         /** UsernameAvailabilityOut */
         UsernameAvailabilityOut: {
@@ -4464,8 +4507,95 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorOut"];
                 };
             };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
             /** @description Conflict */
             409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+        };
+    };
+    apps_users_api_add_date_of_birth: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DateOfBirthIn"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MeOut"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
                 headers: {
                     [name: string]: unknown;
                 };

@@ -16,6 +16,8 @@ class UserAdmin(BaseUserAdmin, ModelAdmin):
     list_filter = (*BaseUserAdmin.list_filter, "trust_level", "is_verified_artist")
     fieldsets = (
         *BaseUserAdmin.fieldsets,
+        # People can't change it themselves. An account locked for its age also needs "Active".
+        ("Age", {"fields": ("date_of_birth",)}),
         (
             "Integrity",
             {

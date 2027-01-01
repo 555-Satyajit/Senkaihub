@@ -46,8 +46,9 @@
 * **How it works & Security (Interview-Grade):**
   * **Server-side session lookup:** Every protected page calls `GET /api/v1/users/me` with `credentials: "include"` so the browser sends `sessionid`. Django's `django_auth` middleware hashes/looks up `sessionid` in PostgreSQL (`django_session`), loads the `User`, and attaches it to `request.auth`.
   * **Why `401 Unauthorized` vs `403 Forbidden`:** `401` means *"we don't know who you are (not logged in / expired session)"* $\rightarrow$ redirect to `/login`. `403` means *"we know who you are, but you aren't allowed"*.
-  * **Onboarding Gate:** If `200 OK` returns `onboarding_completed: false`, `OnboardingGuard` redirects to `/onboarding` so no user can bypass username/terms setup by typing `/feed` in the URL bar.
-  * **Server-Side Onboarding Gate (write endpoints):** The redirect is only a convenience; the API enforces it too. Every state-changing endpoint uses `auth=onboarded_auth` (`backend/common/auth.py`, an `OnboardedAuth` subclass of Ninja's `SessionAuth`). Signed out still returns `401`. Signed in but `onboarded_at` is `null` returns `403` with `{ "code": "onboarding_required", "message": "Finish setting up your account first." }`. This covers: create/edit/delete post, post shard, poll vote, bookmark, comment create/edit/delete, comment shard (Steps 11–12); banner, post and proof upload start and confirm (Steps 10, 16 and 19); and `PATCH /api/users/me/profile`, follow and unfollow (Steps 8–9). Only `POST /api/users/logout` and `POST /api/users/me/onboarding` keep plain `django_auth`, so an un-onboarded user can still finish onboarding or sign out. Read-only `GET` endpoints, including banner upload status, are unchanged. The frontend needs no extra handling: `OnboardingGuard` already sends such users to `/onboarding` before they reach a write action.
+  * **Onboarding Gate:** If `200 OK` returns `needs_onboarding: true`, `OnboardingGuard` redirects to `/onboarding` so no user can bypass it by typing `/feed` in the URL bar. It is `true` until the account has both finished signing up (`onboarded_at`) and given a date of birth. `needs_only_date_of_birth: true` marks an account that signed up before the date was asked for: the page then asks only for that (Step 5). `/terms`, `/privacy`, `/guidelines` and `/support` stay open to everybody, also in the middle of signing up.
+  * **The date of birth is private:** `date_of_birth` is only in the caller's own `MeOut`. It is never in a profile, a log or another member's response.
+  * **Server-Side Onboarding Gate (write endpoints):** The redirect is only a convenience; the API enforces it too. Every state-changing endpoint uses `auth=onboarded_auth` (`backend/common/auth.py`, an `OnboardedAuth` subclass of Ninja's `SessionAuth`). Signed out still returns `401`. Signed in with `needs_onboarding: true` (no `onboarded_at`, or no date of birth) returns `403` with `{ "code": "onboarding_required", "message": "Finish setting up your account first." }`. This covers: create/edit/delete post, post shard, poll vote, bookmark, comment create/edit/delete, comment shard (Steps 11–12); banner, post and proof upload start and confirm (Steps 10, 16 and 19); and `PATCH /api/users/me/profile`, follow and unfollow (Steps 8–9). `POST /api/users/logout`, `POST /api/users/me/onboarding` and `POST /api/users/me/date-of-birth` keep plain `django_auth`, so an un-onboarded user can still finish onboarding or sign out. Read-only `GET` endpoints, including banner upload status, are unchanged. The frontend needs no extra handling: `OnboardingGuard` already sends such users to `/onboarding` before they reach a write action.
 
 ---
 
@@ -67,19 +68,26 @@
 ---
 
 ## Step 5: Complete Onboarding
-* **Endpoint:** `POST /api/v1/users/me/onboarding`
-* **Payload (`OnboardingIn`):** `{ "username": "...", "avatar_url": "...", "accept_terms": true }`
+* **Endpoints** (session + CSRF):
+  * `POST /api/users/me/onboarding` with `{ "username", "avatar_url", "accept_terms": true, "date_of_birth": "YYYY-MM-DD" }` (`OnboardingIn`): a new account
+  * `POST /api/users/me/date-of-birth` with `{ "date_of_birth": "YYYY-MM-DD" }` (`DateOfBirthIn`): once, for an account from before the date was asked for
 * **Status Codes:**
   * `200 OK` (saved, returns updated `MeOut`)
-  * `400 Bad Request` (invalid input / terms not accepted / blocked term)
-  * `401 Unauthorized` (missing/expired `sessionid` or invalid `X-CSRFToken`)
-  * `409 Conflict` (username already taken)
+  * `400 Bad Request`: `invalid_date_of_birth` (in the future, or more than 120 years ago; `field` is `date_of_birth`), and for onboarding an invalid or blocked username or avatar, or `terms_not_accepted`
+  * `401 Unauthorized` (missing/expired `sessionid`)
+  * `403 Forbidden`: missing/bad `X-CSRFToken`; `under_minimum_age` (onboarding: the account was erased and the session ended); `account_locked` (older account: it was locked and the session ended); `onboarding_required` (`date-of-birth` before onboarding)
+  * `409 Conflict`: `username_taken`, `already_onboarded`, `date_of_birth_already_set`
+  * `422`: a date that doesn't exist, such as 31 February
+* **Setting:** `MINIMUM_AGE` (`16`, `backend/config/settings/base.py`)
 * **Where it lives:**
-  * **Backend:** `backend/apps/users/api.py` (`complete_onboarding`), `backend/apps/users/services.py` (`complete_onboarding`), `backend/apps/users/migrations/0002_onboarding_fields.py`
-  * **Frontend:** `frontend/src/app/onboarding/page.tsx`, `frontend/src/features/auth/containers/OnboardingContainer.tsx`, `frontend/src/features/auth/components/OnboardingForm.tsx`, `frontend/src/features/auth/model/onboarding-schema.ts` (Zod validation), `frontend/src/features/auth/hooks/use-complete-onboarding.ts`
+  * **Backend:** `backend/apps/users/api.py` and `services.py` (`complete_onboarding`, `add_date_of_birth`), `backend/apps/users/age.py`, `backend/apps/users/migrations/0002_onboarding_fields.py`, `0011_date_of_birth.py`
+  * **Frontend:** `frontend/src/app/onboarding/page.tsx`, and in `frontend/src/features/auth/`: `containers/OnboardingContainer.tsx`, `components/OnboardingForm.tsx`, `DateOfBirthForm.tsx` (older accounts), `AccountRefusedCard.tsx`, `model/onboarding-schema.ts` and `date-of-birth.ts` (Zod validation), `hooks/use-complete-onboarding.ts`, `use-add-date-of-birth.ts`
 * **How it works & Security (Interview-Grade):**
   * **Never trust client validation:** Frontend validates with Zod (`onboarding-schema.ts`) for instant UX, **and** Django re-validates everything in `services.complete_onboarding` (because an attacker can bypass the UI and send raw `curl` requests).
   * **Race condition & `409 Conflict`:** Even if `username-availability` returned `available: true` 1 second ago, two users might submit the same username at the exact same millisecond. PostgreSQL's `UNIQUE` constraint catches this, and Django returns **`409 Conflict`** (resource already exists) instead of `400 Bad Request` (malformed input).
+  * **Minimum age:** The server decides, with today's date in UTC. Somebody who turns 16 today may sign up. The form doesn't say which age passes before it is sent, and the refusal comes only from the API.
+  * **Too young, new account:** The user row is deleted in the same transaction, with the email address and the Google link, together with the person's sessions (Google's id for them is in the session data). The page then explains it. Nothing is kept, so they can sign in with Google again.
+  * **Too young, older account:** The account is locked (`is_active = false`) and signed out, but nothing is erased, because it may have posts or clans. The date is kept, so that support can see the reason and correct it in the Django admin. Signing in again leads to `/login?error=account_locked`.
   * **Both `sessionid` + `X-CSRFToken` required:** Missing `sessionid` $\rightarrow$ `401`; missing/bad `X-CSRFToken` $\rightarrow$ `403`.
 
 ---

@@ -1,7 +1,11 @@
 import logging
 import re
 import uuid
+from datetime import date, timedelta
 
+from django.conf import settings
+from django.contrib.auth import SESSION_KEY
+from django.contrib.sessions.models import Session
 from django.core.cache import cache
 from django.db import IntegrityError, transaction
 from django.db.models import Count, IntegerField, OuterRef, Subquery, Sum
@@ -12,7 +16,7 @@ from apps.media import selectors as media_selectors
 from apps.media import services as media_services
 from apps.notifications.models import Notification
 from apps.notifications.services import notify
-from apps.users import selectors
+from apps.users import age, selectors
 from apps.users.models import Follow, User
 from apps.users.trust import compute_trust_level
 from common.blocklist import contains_blocked_term
@@ -70,32 +74,110 @@ _USERNAME_ERRORS = {
 }
 
 
-def complete_onboarding(user: User, *, username: str, avatar_url: str, accept_terms: bool) -> User:
-    if not user.needs_onboarding:
-        raise RuleViolation("already_onboarded", "Your profile is already set up.", status=409)
-    if not accept_terms:
-        raise RuleViolation("terms_not_accepted", "Accept the Terms and Privacy Policy.")
+class AccountRefused(RuleViolation):
+    """Too young. The account is already erased or locked; the caller ends the session."""
+
+
+def complete_onboarding(
+    user: User, *, username: str, avatar_url: str, accept_terms: bool, date_of_birth: date
+) -> User:
+    """Finish signing up. Raises AccountRefused, with the account erased, for somebody too young."""
+    with transaction.atomic():
+        _lock(user)
+        if user.onboarded_at is not None:
+            raise RuleViolation("already_onboarded", "Your profile is already set up.", status=409)
+        if not accept_terms:
+            raise RuleViolation("terms_not_accepted", "Accept the Terms and Privacy Policy.")
+        is_old_enough = _check_date_of_birth(date_of_birth)
+        if is_old_enough:
+            _save_onboarding(user, username, avatar_url, date_of_birth)
+        else:
+            _erase_new_account(user)
+    if not is_old_enough:
+        raise AccountRefused(
+            "under_minimum_age",
+            f"You must be at least {settings.MINIMUM_AGE} to use SenkaiHub. We didn't create your "
+            "account, and we erased your email address, your name and the link to Google.",
+            status=403,
+        )
+    return user
+
+
+def add_date_of_birth(user: User, date_of_birth: date) -> User:
+    """For accounts that finished signing up before we asked. It can be given only once.
+
+    Somebody too young is locked out (AccountRefused). Nothing is erased: they may have content.
+    """
+    with transaction.atomic():
+        _lock(user)
+        if user.onboarded_at is None:
+            raise RuleViolation("onboarding_required", "Finish setting up your account first.", 403)
+        if user.date_of_birth is not None:
+            raise RuleViolation(
+                "date_of_birth_already_set", "Your date of birth is already saved.", status=409
+            )
+        is_old_enough = _check_date_of_birth(date_of_birth)
+        user.date_of_birth = date_of_birth
+        user.is_active = is_old_enough
+        user.save(update_fields=["date_of_birth", "is_active"])
+    if not is_old_enough:
+        raise AccountRefused(
+            "account_locked",
+            f"You must be at least {settings.MINIMUM_AGE} to use SenkaiHub, so we locked your "
+            "account.",
+            status=403,
+        )
+    return user
+
+
+def _lock(user: User) -> None:
+    """Read the user again and hold the row, so that two answers at once can't both count."""
+    user.refresh_from_db(from_queryset=User.objects.select_for_update())
+
+
+def _check_date_of_birth(date_of_birth: date) -> bool:
+    """Whether they are old enough. Raises RuleViolation for a date nobody here was born on."""
+    today = age.utc_today()
+    if not age.is_possible_birthday(date_of_birth, today):
+        raise RuleViolation(
+            "invalid_date_of_birth", "Enter your real date of birth.", field="date_of_birth"
+        )
+    return age.is_old_enough(date_of_birth, today)
+
+
+def _save_onboarding(user: User, username: str, avatar_url: str, date_of_birth: date) -> None:
     if problem := username_problem(username, user=user):
         raise RuleViolation(*_USERNAME_ERRORS[problem])
     _check_avatar(avatar_url)
-
     now = timezone.now()
     user.username = username
     user.avatar_url = avatar_url
     user.terms_version = TERMS_VERSION
     user.terms_accepted_at = now
     user.onboarded_at = now
+    user.date_of_birth = date_of_birth
     try:
         with transaction.atomic():
             user.save(
                 update_fields=[
                     "username", "avatar_url", "terms_version", "terms_accepted_at", "onboarded_at",
+                    "date_of_birth",
                 ]
             )  # fmt: skip
     except IntegrityError:
         # Another account claimed the name between the check and the save.
         raise RuleViolation(*_USERNAME_ERRORS["taken"]) from None
-    return user
+
+
+def _erase_new_account(user: User) -> None:
+    """Delete an account that never finished signing up. The email and Google link go with it."""
+    # Sessions don't refer to their user, and Google's id for the person is in them.
+    created_since = user.date_joined + timedelta(seconds=settings.SESSION_COOKIE_AGE)
+    sessions = Session.objects.filter(expire_date__gte=created_since)
+    own = [s.pk for s in sessions.iterator() if s.get_decoded().get(SESSION_KEY) == str(user.pk)]
+    Session.objects.filter(pk__in=own).delete()
+    invalidate_profile_on_commit(user.username)  # made from the name or email Google gave us
+    User.objects.filter(pk=user.pk).delete()
 
 
 def update_profile(user: User, **fields) -> User:

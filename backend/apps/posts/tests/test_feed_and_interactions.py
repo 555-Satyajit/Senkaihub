@@ -3,9 +3,9 @@ import json
 import pytest
 from django.contrib.auth import get_user_model
 from django.test import Client
-from django.utils import timezone
 
 from apps.posts.models import PollOption, Post, PostCategory
+from apps.users.tests.factories import UserFactory
 
 User = get_user_model()
 
@@ -54,8 +54,10 @@ def test_private_account_posts_hidden_from_non_followers(cat):
 
 @pytest.mark.django_db
 def test_shard_vote_and_comment(cat):
-    user = User.objects.create_user(
-        username="u2", email="u2@example.com", password="pw", onboarded_at=timezone.now()
+    user = UserFactory(
+        username="u2",
+        email="u2@example.com",
+        password="pw",
     )
     post = Post.objects.create(
         author=user, category=cat, title="Poll Post", caption="Vote!", poll_duration="1 day"
@@ -106,8 +108,10 @@ def test_feed_and_detail_return_include_in_gallery():
     eligible = PostCategory.objects.create(
         name="Original Art", slug="original-art", is_active=True, is_gallery_eligible=True
     )
-    user = User.objects.create_user(
-        username="artist1", email="artist1@example.com", password="pw", onboarded_at=timezone.now()
+    user = UserFactory(
+        username="artist1",
+        email="artist1@example.com",
+        password="pw",
     )
     post = Post.objects.create(
         author=user,
@@ -134,14 +138,15 @@ def test_patch_post_include_in_gallery_validation_and_toggle(cat):
     eligible = PostCategory.objects.create(
         name="Cosplay Gallery", slug="cosplay-gallery", is_active=True, is_gallery_eligible=True
     )
-    author = User.objects.create_user(
+    author = UserFactory(
         username="author_g",
         email="author_g@example.com",
         password="pw",
-        onboarded_at=timezone.now(),
     )
-    other = User.objects.create_user(
-        username="other_g", email="other_g@example.com", password="pw", onboarded_at=timezone.now()
+    other = UserFactory(
+        username="other_g",
+        email="other_g@example.com",
+        password="pw",
     )
     eligible_img_post = Post.objects.create(
         author=author,

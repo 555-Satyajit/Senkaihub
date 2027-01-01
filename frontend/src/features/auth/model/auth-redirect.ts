@@ -1,3 +1,5 @@
+import { SUPPORT_EMAIL } from "@/lib/support";
+
 export const DEFAULT_AFTER_SIGN_IN = "/feed";
 export const ONBOARDING_PATH = "/onboarding";
 export const LOGIN_PATH = "/login";
@@ -50,5 +52,8 @@ export function shouldRedirectToOnboarding(
 export function signInErrorMessage(code: string | null): string | null {
   if (!code) return null;
   if (code === "cancelled") return "Google sign-in was cancelled. Try again when you're ready.";
+  if (code === "account_locked") {
+    return `This account is locked. If you think that's wrong, write to ${SUPPORT_EMAIL}.`;
+  }
   return "Google sign-in didn't complete. Please try again.";
 }

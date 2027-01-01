@@ -61,7 +61,12 @@ def test_user_who_needs_onboarding_can_onboard(client):
     client.force_login(UserFactory(onboarded_at=None))
     res = client.post(
         "/api/users/me/onboarding",
-        {"username": "ShadowRonin_42", "avatar_url": "/avatars/3.svg", "accept_terms": True},
+        {
+            "username": "ShadowRonin_42",
+            "avatar_url": "/avatars/3.svg",
+            "accept_terms": True,
+            "date_of_birth": "2000-01-01",
+        },
         content_type="application/json",
     )
     assert res.status_code == 200

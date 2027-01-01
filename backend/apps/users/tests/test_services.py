@@ -1,10 +1,17 @@
+from datetime import date
+
 import pytest
 
 from apps.users import services
 from apps.users.tests.factories import UserFactory
 from common.errors import RuleViolation
 
-VALID = {"username": "ShadowRonin_42", "avatar_url": "/avatars/12.svg", "accept_terms": True}
+VALID = {
+    "username": "ShadowRonin_42",
+    "avatar_url": "/avatars/12.svg",
+    "accept_terms": True,
+    "date_of_birth": date(2000, 1, 1),
+}
 
 
 @pytest.mark.django_db
