@@ -5,9 +5,10 @@ id. Every service that changes members, roles or applications starts here, so th
 """
 
 from django.contrib.auth import get_user_model
+from django.utils import timezone
 
-from apps.clans.models import Clan, ClanMembership
-from apps.clans.permissions import has_permission
+from apps.clans.models import Clan, ClanMembership, ClanRole
+from apps.clans.permissions import has_permission, outranks
 from common.errors import RuleViolation
 
 
@@ -97,6 +98,46 @@ def lock_clan_to_manage(slug: str, actor, permission: str) -> tuple[Clan, ClanMe
     require_permission(membership, permission)
     require_active(clan)
     return clan, membership
+
+
+def active_mute(membership: ClanMembership):
+    """Until when they can't send, or None. Nobody can mute a leader, so an older mute of somebody
+    who became the leader doesn't count: no one could lift it."""
+    until = membership.muted_until
+    if until is None or until <= timezone.now() or membership.role == ClanRole.LEADER:
+        return None
+    return until
+
+
+def _member_not_found() -> RuleViolation:
+    return RuleViolation("member_not_found", "That person isn't in this clan.", status=404)
+
+
+def check_not_self(actor, user_id: int) -> None:
+    if actor.pk == user_id:
+        raise RuleViolation("cannot_target_self", "You can't do that to yourself.")
+
+
+def _find_member(clan: Clan, username: str) -> ClanMembership:
+    if "\x00" in username:  # Postgres refuses NUL characters
+        raise _member_not_found()
+    membership = (
+        ClanMembership.objects.select_related("user")
+        .filter(clan=clan, user__username__iexact=username)
+        .first()
+    )
+    if membership is None:
+        raise _member_not_found()
+    return membership
+
+
+def target_member(clan: Clan, actor_membership: ClanMembership, username: str) -> ClanMembership:
+    """The member being acted on, once the actor is known to outrank them."""
+    target = _find_member(clan, username)
+    check_not_self(actor_membership.user, target.user_id)
+    if not outranks(actor_membership.role, target.role):
+        raise insufficient_role()
+    return target
 
 
 def lock_user(user):

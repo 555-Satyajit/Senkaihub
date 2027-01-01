@@ -5,12 +5,15 @@ from concurrent.futures import ThreadPoolExecutor
 from datetime import timedelta
 from threading import Barrier
 from time import monotonic, sleep
+from uuid import uuid4
 
 import pytest
 from django.db import connection, transaction
 from django.http import HttpResponse
 from django.utils import timezone
 
+from apps.chat.models import ChatMessage
+from apps.chat.tests.helpers import ChatApi, main_room, make_room
 from apps.clans.models import Clan, ClanApplication, ClanInvite, ClanMembership
 from apps.clans.role_services import transfer_leadership
 from apps.clans.succession_services import replace_inactive_leaders
@@ -108,6 +111,16 @@ def _import_list(user, series, unit):
 def _open_vault(user, clan, series):
     api = Api(user)
     return lambda: api.post(f"{clan.slug}/vaults", {"series_id": series.pk})
+
+
+def _send(user, room, client_id):
+    api = ChatApi(user)
+    return lambda: api.send(room.pk, "hi", client_id)
+
+
+def _make_room(user, clan, name):
+    api = ChatApi(user)
+    return lambda: api.create_room(clan, name)
 
 
 def _run_succession() -> HttpResponse:
@@ -315,6 +328,91 @@ def test_replacing_an_inactive_leader_while_they_hand_over():
         assert results in (["200", "200"], ["200", "insufficient_role"])
         assert leader_of(clan) != leader
         _check_consistent()
+
+
+def test_the_same_message_sent_twice_at_once():
+    for _ in _rounds():
+        clan = make_clan()
+        room, user, client_id = main_room(clan), leader_of(clan), uuid4()
+        calls = [_send(user, room, client_id) for _ in range(4)]
+        assert _together(*calls) == ["200"] * 4
+        assert ChatMessage.objects.filter(room=room).count() == 1
+
+
+def test_the_same_client_id_in_two_rooms_at_once():
+    for _ in _rounds():
+        clan = make_clan()
+        user, client_id = leader_of(clan), uuid4()
+        rooms = [main_room(clan), make_room(clan)]
+        assert _together(*(_send(user, room, client_id) for room in rooms)) == [
+            "200",
+            "client_id_used",
+        ]
+
+
+def test_paging_while_two_people_send_misses_nothing(settings):
+    """A reader that always asks for what is after the last id it has seen."""
+    settings.CHAT_RATE_MESSAGES = 1000
+    clan = make_clan()
+    room = main_room(clan)
+    senders, reader = [leader_of(clan), add_user(clan)], ChatApi(add_user(clan))
+    each = 40
+
+    def send_many(user):
+        api = ChatApi(user)
+        try:
+            return [api.send(room.pk, f"{n}").json()["id"] for n in range(each)]
+        finally:
+            connection.close()
+
+    seen: list[int] = []
+
+    def read_new():
+        page = reader.messages(room.pk, after=seen[-1] if seen else 0).json()
+        seen.extend(item["id"] for item in page["items"])
+        return page["has_more"]
+
+    with ThreadPoolExecutor(len(senders)) as pool:
+        jobs = [pool.submit(send_many, user) for user in senders]
+        while not all(job.done() for job in jobs):
+            read_new()
+        sent = sorted(pk for job in jobs for pk in job.result())
+    while read_new():
+        pass
+    assert len(sent) == each * len(senders)
+    assert seen == sent
+
+
+def test_a_message_waits_for_the_one_before_it():
+    """Not a race: the first isn't committed yet when the second is sent, every time."""
+    clan = make_clan()
+    room, first, second = main_room(clan), leader_of(clan), add_user(clan)
+    api = ChatApi(second)
+
+    def send():
+        try:
+            return api.send(room.pk, "second").json()["id"]
+        finally:
+            connection.close()
+
+    with ThreadPoolExecutor(1) as pool:
+        with transaction.atomic():
+            earlier = ChatApi(first).send(room.pk, "first").json()["id"]
+            job = pool.submit(send)
+            _wait_until_blocked_by_us()
+            assert not job.done()
+        assert job.result(timeout=10) > earlier
+
+
+def test_two_people_making_the_last_room(settings):
+    settings.CHAT_MAX_EXTRA_ROOMS = 1
+    for _ in _rounds():
+        clan = make_clan()
+        main_room(clan)
+        people = [leader_of(clan), add_user(clan, "co_leader")]
+        calls = [_make_room(user, clan, f"room-{n}") for n, user in enumerate(people)]
+        assert _together(*calls) == ["201", "too_many_rooms"]
+        assert clan.chat_rooms.filter(is_main=False).count() == 1
 
 
 def _wait_until_blocked_by_us(timeout: float = 10) -> None:

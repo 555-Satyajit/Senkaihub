@@ -110,6 +110,8 @@ class ClanMembership(models.Model):
     )
     role = models.CharField(max_length=20, choices=ClanRole, default=ClanRole.MEMBER)
     joined_at = models.DateTimeField(auto_now_add=True)
+    # Can't send chat messages until then. Goes with the row, so joining again clears it.
+    muted_until = models.DateTimeField(null=True, blank=True)
 
     class Meta:
         constraints = [
