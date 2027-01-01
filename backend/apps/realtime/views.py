@@ -15,6 +15,7 @@ from django.views.decorators.http import require_GET
 from apps.clans.models import ClanMembership
 from apps.realtime.hub import Hub, RealtimeUnavailable, Stream, get_hub
 from apps.realtime.publisher import clan_channel, user_channel
+from apps.users.models import User
 from common.errors import ErrorOut
 
 
@@ -51,8 +52,8 @@ def _not_authenticated() -> JsonResponse:
     return _error("not_authenticated", "Sign in first.", 401)
 
 
-def _signed_in_user_id(request) -> int | None:
-    return request.user.pk if request.user.is_authenticated else None
+def _signed_in_user(request) -> User | None:
+    return request.user if request.user.is_authenticated else None
 
 
 def _is_still_signed_in(user_id: int, session) -> bool:
@@ -90,10 +91,12 @@ async def _subscribe(hub: Hub, stream: Stream, session) -> None:
 async def stream_view(request):
     hub = get_hub()
     async with hub.opening:
-        user_id = await sync_to_async(_signed_in_user_id)(request)
-        if user_id is None:
+        user = await sync_to_async(_signed_in_user)(request)
+        if user is None:
             return _not_authenticated()
-        stream = hub.open(user_id)
+        if user.needs_onboarding:
+            return _error("onboarding_required", "Finish setting up your account first.", 403)
+        stream = hub.open(user.pk)
         try:
             await _subscribe(hub, stream, request.session)
         except _SignedOut:

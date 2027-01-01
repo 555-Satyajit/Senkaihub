@@ -118,7 +118,8 @@ def add_date_of_birth(user: User, date_of_birth: date) -> User:
             )
         is_old_enough = _check_date_of_birth(date_of_birth)
         user.date_of_birth = date_of_birth
-        user.is_active = is_old_enough
+        if not is_old_enough:  # never the other way: an admin may have locked it meanwhile
+            user.is_active = False
         user.save(update_fields=["date_of_birth", "is_active"])
     if not is_old_enough:
         raise AccountRefused(
@@ -132,7 +133,10 @@ def add_date_of_birth(user: User, date_of_birth: date) -> User:
 
 def _lock(user: User) -> None:
     """Read the user again and hold the row, so that two answers at once can't both count."""
-    user.refresh_from_db(from_queryset=User.objects.select_for_update())
+    try:
+        user.refresh_from_db(from_queryset=User.objects.select_for_update())
+    except User.DoesNotExist:  # the other answer has just erased the account
+        raise RuleViolation("not_authenticated", "Sign in first.", status=401) from None
 
 
 def _check_date_of_birth(date_of_birth: date) -> bool:

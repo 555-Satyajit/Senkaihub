@@ -81,7 +81,11 @@ Depending on where you live, you may also have the right to see, correct, erase 
 
 ## Children
 
-You must be at least 16 to use SenkaiHub. If we learn that someone is younger, we close the account and erase its data. To tell us about one, write to support@senkaihub.com.
+You must be at least 16 to use SenkaiHub. If someone gives a younger age while signing up, we erase the new account at once.
+
+If an account that already exists turns out to belong to someone younger, we lock it: nobody can sign in to it. We keep its data, including the email address and the date of birth, so that we can correct a mistake. What it posted publicly stays visible. We erase all of it when the person or a parent asks, or after [period] at the latest. [Lawyer to confirm: whether locking first is allowed, the period, and whether public posts may stay visible until then.]
+
+To tell us about one, write to support@senkaihub.com.
 
 ## Cookies
 

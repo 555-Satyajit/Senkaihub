@@ -28,7 +28,7 @@ function usePushServer() {
   const { data, isLoading } = useQuery({
     queryKey: pushConfigKey,
     queryFn: fetchPushConfig,
-    enabled: isOn && Boolean(user),
+    enabled: isOn && Boolean(user && !user.needs_onboarding),
   });
   return {
     userId: user?.id,

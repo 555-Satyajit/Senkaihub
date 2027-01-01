@@ -20,7 +20,7 @@ from apps.users.schemas import (
     ProfileUpdateIn,
     UsernameAvailabilityOut,
 )
-from common.auth import onboarded_auth
+from common.auth import onboarded_auth, viewer_of
 from common.errors import ErrorOut
 
 router = Router(tags=["users"], auth=django_auth)
@@ -149,7 +149,7 @@ def delete_artist_link(request, link_id: int):
     "/{username}/profile", response={200: ProfileOut, 403: ErrorOut, 404: ErrorOut}, auth=None
 )
 def get_profile(request, username: str):
-    return services.view_profile(username, request.user)
+    return services.view_profile(username, viewer_of(request))
 
 
 @router.post(

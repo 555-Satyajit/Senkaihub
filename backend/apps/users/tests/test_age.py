@@ -10,9 +10,10 @@ from allauth.socialaccount.models import SocialAccount, SocialLogin
 from django.contrib.sessions.models import Session
 from django.test import Client, RequestFactory
 
-from apps.users import age
+from apps.users import age, services
 from apps.users.models import User
 from apps.users.tests.factories import UserFactory
+from common.errors import RuleViolation
 from config.api import api
 
 pytestmark = pytest.mark.django_db
@@ -127,6 +128,28 @@ def test_impossible_dates_change_nothing(born, status):
         user.refresh_from_db()
         assert user.date_of_birth is None
         assert user.is_active
+
+
+def test_a_good_date_never_unlocks_an_account():
+    user = _older_account()
+    User.objects.filter(pk=user.pk).update(is_active=False)  # an admin, after the login was checked
+    services.add_date_of_birth(user, date(2000, 1, 1))
+    user.refresh_from_db()
+    assert not user.is_active
+
+
+def test_a_second_answer_after_the_account_was_erased_is_401():
+    user = _newcomer()
+    User.objects.filter(pk=user.pk).delete()  # by the first answer
+    with pytest.raises(RuleViolation) as refused:
+        services.complete_onboarding(
+            user,
+            username="ShadowRonin_42",
+            avatar_url="/avatars/3.svg",
+            accept_terms=True,
+            date_of_birth=date(2000, 1, 1),
+        )
+    assert (refused.value.status, refused.value.code) == (401, "not_authenticated")
 
 
 def test_the_limit_is_one_setting(settings):

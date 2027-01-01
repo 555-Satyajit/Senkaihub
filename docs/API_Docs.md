@@ -48,7 +48,8 @@
   * **Why `401 Unauthorized` vs `403 Forbidden`:** `401` means *"we don't know who you are (not logged in / expired session)"* $\rightarrow$ redirect to `/login`. `403` means *"we know who you are, but you aren't allowed"*.
   * **Onboarding Gate:** If `200 OK` returns `needs_onboarding: true`, `OnboardingGuard` redirects to `/onboarding` so no user can bypass it by typing `/feed` in the URL bar. It is `true` until the account has both finished signing up (`onboarded_at`) and given a date of birth. `needs_only_date_of_birth: true` marks an account that signed up before the date was asked for: the page then asks only for that (Step 5). `/terms`, `/privacy`, `/guidelines` and `/support` stay open to everybody, also in the middle of signing up.
   * **The date of birth is private:** `date_of_birth` is only in the caller's own `MeOut`. It is never in a profile, a log or another member's response.
-  * **Server-Side Onboarding Gate (write endpoints):** The redirect is only a convenience; the API enforces it too. Every state-changing endpoint uses `auth=onboarded_auth` (`backend/common/auth.py`, an `OnboardedAuth` subclass of Ninja's `SessionAuth`). Signed out still returns `401`. Signed in with `needs_onboarding: true` (no `onboarded_at`, or no date of birth) returns `403` with `{ "code": "onboarding_required", "message": "Finish setting up your account first." }`. This covers: create/edit/delete post, post shard, poll vote, bookmark, comment create/edit/delete, comment shard (Steps 11–12); banner, post and proof upload start and confirm (Steps 10, 16 and 19); and `PATCH /api/users/me/profile`, follow and unfollow (Steps 8–9). `POST /api/users/logout`, `POST /api/users/me/onboarding` and `POST /api/users/me/date-of-birth` keep plain `django_auth`, so an un-onboarded user can still finish onboarding or sign out. Read-only `GET` endpoints, including banner upload status, are unchanged. The frontend needs no extra handling: `OnboardingGuard` already sends such users to `/onboarding` before they reach a write action.
+  * **Server-Side Onboarding Gate:** The redirect is only a convenience; the API enforces it too. Every endpoint that needs an account, reads included, uses `auth=onboarded_auth` (`backend/common/auth.py`, an `OnboardedAuth` subclass of Ninja's `SessionAuth`). Signed out still returns `401`. Signed in with `needs_onboarding: true` (no `onboarded_at`, or no date of birth) returns `403` with `{ "code": "onboarding_required", "message": "Finish setting up your account first." }`. Only `POST /api/users/logout`, `GET /api/users/me`, `GET /api/users/username-availability`, `POST /api/users/me/onboarding` and `POST /api/users/me/date-of-birth` keep plain `django_auth`, so that somebody can still finish signing up or leave. A test goes through the OpenAPI schema, so a new endpoint can't be forgotten.
+  * **Public endpoints:** They answer an unfinished account as they answer a signed-out visitor: `viewer_of(request)` in `backend/common/auth.py` leaves out what their clan, follows or own posts would add.
 
 ---
 
@@ -189,7 +190,7 @@ cd frontend; pnpm test -- --run
   * Status: `GET /api/media/banner-uploads/{upload_id}`
   * Use it: `PATCH /api/users/me/profile` with `{ "banner_url": "<banner_url from status>" }`
 * **Status Codes:**
-  * Start and confirm: `403` (`onboarding_required`, see Step 3). Status does not require onboarding.
+  * Start and confirm: `403` (`onboarding_required`, see Step 3). So does status.
   * Start: `201 Created` (returns `{ id, upload_url, headers, expires_in }`), `400` (`unsupported_type`, `file_too_large`), `401`, `429` (`too_many_uploads`, 20 banners per hour)
   * Confirm: `202 Accepted` (returns `UploadStatusOut`), `401`, `404` (not your upload). Only the request that moves the upload out of `pending` queues the task.
   * Status: `200 OK` with `status` = `pending` | `processing` | `ready` | `failed` | `discarded`, plus `banner_url` when ready and `error_code` / `error_message` when failed
@@ -490,7 +491,7 @@ cd frontend; pnpm test -- --run
   * Confirm: `POST /api/media/post-uploads/{upload_id}/confirm`
   * Status: `GET /api/media/post-uploads/{upload_id}`
 * **Status Codes:**
-  * Start and confirm: `403` (`onboarding_required`, see Step 3). Status does not require onboarding.
+  * Start and confirm: `403` (`onboarding_required`, see Step 3). So does status.
   * Start: `201 Created` (returns `{ id, upload_url, headers, expires_in }`), `400` (`unsupported_type`, `file_too_large`), `401`, `429` (`too_many_uploads`)
   * Confirm: `202 Accepted` (returns `PostUploadStatusOut`), `401`, `404` (not your upload, or a banner upload)
   * Status: `200 OK` with `PostUploadStatusOut`, `401`, `404`:
@@ -739,7 +740,7 @@ cd frontend; pnpm test -- --run
 ---
 
 ## Step 25: Notifications
-* **Endpoints** (session; the `notifications` flag; the caller's own only):
+* **Endpoints** (session + onboarding; the `notifications` flag; the caller's own only):
   * `GET /api/notifications/?cursor=&unread=&clans=`: `{ "items": [{ id, kind, actor: { username, display_name, avatar_url } | null, clan: { slug | null, name, tag, crest_url } | null, post: { public_id, title } | null, role, invite_code, is_new_leader, has_bye, war_outcome | null, is_read, created_at }], "next_cursor" }`, newest first, 20 per page. `clans=true` keeps those about clans.
   * `GET /api/notifications/unread-count`: `{ "count" }`
   * `POST /api/notifications/read` with `{ "ids": [..] }` (up to 100) or `{ "all": true }`: `200` with what is left as `{ "count" }`. Ids that aren't the caller's are ignored.
@@ -749,7 +750,7 @@ cd frontend; pnpm test -- --run
   * `GET /api/notifications/push`: `{ "is_available", "public_key" }`, the VAPID public key a browser subscribes with. `false` and `""` while `notifications.push` is off or a key is missing.
   * `POST /api/notifications/push/devices` with `{ "endpoint", "p256dh", "auth" }` from the browser's `PushSubscription`: `204`. Saves this browser, or updates it and moves it to the caller. Needs `notifications.push`; 30 a minute.
   * `POST /api/notifications/push/devices/remove` with `{ "endpoint" }`: `204`, also when it isn't the caller's, which changes nothing. Works while the flags are off. Not a `DELETE`, so that the address, which is a secret, stays out of URLs.
-* **Status Codes:** `200`, `204`, `400` (`invalid_cursor`, `FEATURE_DISABLED`, `choice_not_allowed`, `invalid_quiet_hours`, `invalid_time_zone`, `push_unavailable`, `invalid_push_address`, `invalid_push_keys`), `401`, `404`, `422`, `429`
+* **Status Codes:** `200`, `204`, `400` (`invalid_cursor`, `FEATURE_DISABLED`, `choice_not_allowed`, `invalid_quiet_hours`, `invalid_time_zone`, `push_unavailable`, `invalid_push_address`, `invalid_push_keys`), `401`, `403` (`onboarding_required`), `404`, `422`, `429`
 * **Kinds:**
 
   | Kind | Who gets it |
@@ -931,8 +932,8 @@ cd frontend; pnpm test -- --run
 
 ## Step 31: Realtime Stream
 * **What it is:** One open connection per browser tab on which the server sends events as they happen. The browser never sends anything over it: writing goes through the ordinary endpoints.
-* **Endpoint:** `GET /api/realtime/stream` (session; Server-Sent Events, `text/event-stream`). Not part of the OpenAPI schema. It starts with the comment `: connected`.
-* **Status Codes:** `200`; `401` `not_authenticated`; `503` `service_unavailable` (Valkey can't be reached)
+* **Endpoint:** `GET /api/realtime/stream` (session + onboarding; Server-Sent Events, `text/event-stream`). Not part of the OpenAPI schema. It starts with the comment `: connected`.
+* **Status Codes:** `200`; `401` `not_authenticated`; `403` `onboarding_required`; `503` `service_unavailable` (Valkey can't be reached)
 * **Events:**
 
   | Event | Data | Sent to |
@@ -1042,7 +1043,7 @@ cd frontend; pnpm test -- --run
 
 ## Step 34: Clan Wars — Entries and Lineup
 * **Flow:** While `submission` runs, each member of a clan with an opponent can send one drawing. The leader or a co-leader picks up to three and puts them in order. Duel 1 is the first drawing of one clan against the first of the other, and so on.
-* **Endpoints** (writes need session + CSRF + onboarding; reading needs a session):
+* **Endpoints** (session + onboarding; writes also need CSRF):
   * `POST /api/wars/current/entries` with `{ "title", "caption"?, "category_slug", "image_upload_id" }` (the image first goes through Step 16): `204`. The category must be `is_war_eligible` (Step 11).
   * `DELETE /api/wars/current/entries/mine`: `204`, also without an entry. The artist may enter again.
   * `GET /api/wars/current/entries`: `[{ id, artist, is_mine, post_id, title, caption, image_url, thumbnail_url, blur_data_url, slot | null, created_at }]`. The caller's own entry; for those with `manage_war`, all of their clan's. Only they are told the `slot`.

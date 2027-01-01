@@ -12,7 +12,9 @@ export function OnboardingGuard() {
   const { user } = useCurrentUser();
 
   useEffect(() => {
-    if (shouldRedirectToOnboarding(user, pathname)) router.replace(onboardingPath(pathname));
+    if (!shouldRedirectToOnboarding(user, pathname)) return;
+    // With the query: a popup's link says there which notification it opened.
+    router.replace(onboardingPath(pathname + window.location.search));
   }, [user, pathname, router]);
 
   return null;

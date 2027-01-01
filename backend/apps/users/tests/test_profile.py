@@ -34,8 +34,8 @@ def test_get_public_profile_succeeds_without_email():
 
 @pytest.mark.django_db
 def test_get_private_profile_blocks_other_users_but_allows_owner():
-    owner = User.objects.create_user(username="itachi", email="i@example.com", is_private=True)
-    other = User.objects.create_user(username="sasuke", email="s@example.com")
+    owner = UserFactory(username="itachi", is_private=True)
+    other = UserFactory(username="sasuke")
 
     anon_client = Client()
     assert anon_client.get("/api/users/itachi/profile").status_code == 403

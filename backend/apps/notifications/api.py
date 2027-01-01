@@ -1,6 +1,5 @@
 from django.http import HttpRequest
 from ninja import Router, Status
-from ninja.security import django_auth
 from ninja.throttling import UserRateThrottle
 
 from apps.flags.decorators import require_feature
@@ -16,9 +15,10 @@ from apps.notifications.schemas import (
     PushDeviceRemoveIn,
     UnreadCountOut,
 )
+from common.auth import onboarded_auth
 from common.errors import ErrorOut
 
-router = Router(tags=["notifications"], auth=django_auth)
+router = Router(tags=["notifications"], auth=onboarded_auth)
 
 
 class PushDeviceThrottle(UserRateThrottle):

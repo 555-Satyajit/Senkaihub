@@ -11,6 +11,8 @@ export function useAddDateOfBirth() {
   return useMutation({
     mutationFn: (values: DateOfBirthFormValues) => addDateOfBirth(toIsoDate(values.dateOfBirth)),
     onSuccess: (user) => {
+      // Until now the server answered as if they were signed out.
+      void queryClient.invalidateQueries({ refetchType: "none" });
       queryClient.setQueryData(currentUserKey, user);
     },
   });

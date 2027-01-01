@@ -2,7 +2,6 @@ from typing import Annotated
 
 from django.http import HttpRequest
 from ninja import Query, Router, Status
-from ninja.security import django_auth
 
 from apps.chat import message_services, mute_services, report_services, room_services, selectors
 from apps.chat.schemas import (
@@ -34,7 +33,7 @@ def _errors(*statuses: int) -> dict[int, type[ErrorOut]]:
 
 
 @router.get(
-    "/clans/{slug}/rooms", response={200: ChatRoomsOut, **_errors(401, 404)}, auth=django_auth
+    "/clans/{slug}/rooms", response={200: ChatRoomsOut, **_errors(401, 404)}, auth=onboarded_auth
 )
 @require_feature("clans.chat")
 def list_rooms(request: HttpRequest, slug: str):
@@ -79,7 +78,7 @@ def archive_room(request: HttpRequest, room_id: int):
 @router.get(
     "/rooms/{room_id}/messages",
     response={200: ChatMessagePageOut, **_errors(401, 404, 422)},
-    auth=django_auth,
+    auth=onboarded_auth,
 )
 @require_feature("clans.chat")
 def list_messages(

@@ -15,6 +15,7 @@ from apps.posts.apex_selectors import (
     champion_summaries_for_users,
 )
 from apps.posts.models import HallOfFameEntry, Post, PostCategory
+from apps.users.tests.factories import UserFactory
 
 User = get_user_model()
 
@@ -35,10 +36,9 @@ def _apex_default_settings(settings):
 
 
 def _make_user(username: str, *, is_private: bool = False):
-    return User.objects.create_user(
+    return UserFactory(
         username=username,
         email=f"{username}@example.com",
-        password="pw",
         is_private=is_private,
     )
 

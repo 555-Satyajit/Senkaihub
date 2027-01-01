@@ -36,10 +36,19 @@ def test_feed_cursor_pagination(cat):
 
 
 @pytest.mark.django_db
+def test_an_unfinished_account_does_not_get_its_own_private_posts(cat):
+    owner = UserFactory(is_private=True, date_of_birth=None)
+    post = Post.objects.create(author=owner, category=cat, title="Secret", caption="Hidden")
+    client = Client()
+    client.force_login(owner)
+    assert client.get("/api/posts/").json()["items"] == []
+    assert client.get(f"/api/posts/{post.public_id}").status_code == 404
+    assert client.get(f"/api/users/{owner.username}/profile").status_code == 403
+
+
+@pytest.mark.django_db
 def test_private_account_posts_hidden_from_non_followers(cat):
-    priv_user = User.objects.create_user(
-        username="priv", email="priv@example.com", password="pw", is_private=True
-    )
+    priv_user = UserFactory(username="priv", is_private=True)
     post = Post.objects.create(author=priv_user, category=cat, title="Secret", caption="Hidden")
 
     anon = Client()

@@ -2,7 +2,6 @@ from typing import Annotated
 
 from django.http import HttpRequest
 from ninja import File, Form, Query, Router, Status, UploadedFile
-from ninja.security import django_auth
 
 from apps.tracker import import_services, selectors, services
 from apps.tracker.list_files import Columns
@@ -33,7 +32,7 @@ def search_series(
     return selectors.search_series(q=q, kind=kind, cursor=cursor)
 
 
-@router.get("/me/progress", response={200: list[ProgressOut], 401: ErrorOut}, auth=django_auth)
+@router.get("/me/progress", response={200: list[ProgressOut], 401: ErrorOut}, auth=onboarded_auth)
 def my_progress(request: HttpRequest):
     """The caller's own list. Nobody else's progress is ever shown."""
     return selectors.progress_of(request.auth)

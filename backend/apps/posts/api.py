@@ -3,10 +3,9 @@ from uuid import UUID
 
 from django.http import HttpRequest
 from ninja import Router, Status
-from ninja.security import django_auth
 from ninja.throttling import BaseThrottle, UserRateThrottle
 
-from common.auth import onboarded_auth
+from common.auth import onboarded_auth, viewer_of
 from common.errors import ErrorOut
 from common.ip_hash import hash_ip
 
@@ -78,7 +77,7 @@ def get_feed(
 ):
     """Return cursor-paginated feed posts. `clan` is a slug."""
     return list_feed_posts(
-        viewer=request.user,
+        viewer=viewer_of(request),
         cursor=cursor,
         category_slug=category_slug,
         clan_slug=clan,
@@ -97,7 +96,7 @@ def get_apex_gallery(
 ):
     """Return paginated Apex Art Gallery posts and the Category of the Week spotlight."""
     return list_gallery(
-        viewer=request.user,
+        viewer=viewer_of(request),
         category=category,
         lane=lane,
         cursor=cursor,
@@ -114,7 +113,7 @@ def get_apex_hall_of_fame(
 ):
     """Return one closed period's Hall of Fame winners (the latest closed period by default)."""
     return get_hall_of_fame(
-        viewer=request.user, period_type=period_type, period_key=period_key, scope=scope
+        viewer=viewer_of(request), period_type=period_type, period_key=period_key, scope=scope
     )
 
 
@@ -133,7 +132,7 @@ def get_apex_hall_of_fame_periods(
 @router.get("/{public_id}", response={200: PostDetailOut, 403: ErrorOut, 404: ErrorOut})
 def get_post(request: HttpRequest, public_id: UUID):
     """Return a single post and its comments. 403 is `vault_locked`, for clan members only."""
-    return get_post_detail(viewer=request.user, public_id=public_id)
+    return get_post_detail(viewer=viewer_of(request), public_id=public_id)
 
 
 @router.post("/", response={201: PostOut}, auth=onboarded_auth)
@@ -196,7 +195,7 @@ def get_post_comments(
     limit: int = 20,
 ):
     """List cursor-paginated comments for a post."""
-    return list_post_comments(request.user, public_id, cursor=cursor, limit=limit)
+    return list_post_comments(viewer_of(request), public_id, cursor=cursor, limit=limit)
 
 
 @router.post("/{public_id}/comments", response={201: CommentOut}, auth=onboarded_auth)
@@ -243,7 +242,7 @@ def track_post_view(request: HttpRequest, public_id: UUID):
     # Same client-IP rule as the throttle: X-Forwarded-For is only read behind
     # NINJA_NUM_PROXIES trusted proxies, so clients cannot pick their own IP.
     ip = BaseThrottle().get_ident(request) or ""
-    record_post_view(request.user, public_id, ip_address=ip)
+    record_post_view(viewer_of(request), public_id, ip_address=ip)
     return Status(204, None)
 
 
@@ -282,7 +281,7 @@ def submit_post_proof(request: HttpRequest, public_id: UUID, payload: ProofIn):
 @router.get(
     "/{public_id}/proof",
     response={200: ProofStateOut, 401: ErrorOut, 404: ErrorOut},
-    auth=django_auth,
+    auth=onboarded_auth,
 )
 def get_post_proof(request: HttpRequest, public_id: UUID):
     """The state of the newest proof of the author's own post."""
