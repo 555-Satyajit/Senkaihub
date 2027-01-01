@@ -1,16 +1,17 @@
 import type { ReactNode, RefObject } from "react";
+import Link from "next/link";
 import { ArrowDown } from "lucide-react";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
 import { displayName } from "../model/clan-labels";
-import { messageTime, type ChatEntry, type MessageGroup } from "../model/message-groups";
+import type { ChatEntry, MessageGroup } from "../model/message-groups";
 
 interface ChatMessageListProps {
   roomName: string;
   groups: MessageGroup[];
   /** The viewer, whose own messages stand on the right. */
   username: string;
-  renderEntry: (entry: ChatEntry) => ReactNode;
+  renderEntry: (entry: ChatEntry, isFirstInGroup: boolean) => ReactNode;
   hasOlder: boolean;
   isLoadingOlder: boolean;
   isOlderError: boolean;
@@ -55,9 +56,9 @@ export function ChatMessageList({
         tabIndex={0}
         role="region"
         aria-label={`Messages in ${roomName}`}
-        className="relative min-h-0 flex-1 overflow-y-auto overscroll-contain rounded-lg outline-none [overflow-anchor:none] focus-visible:ring-3 focus-visible:ring-ring/50"
+        className="custom-scrollbar relative min-h-0 flex-1 overflow-y-auto overscroll-contain outline-none [overflow-anchor:none] focus-visible:ring-3 focus-visible:ring-ring/50"
       >
-        <div ref={contentRef} className="flex flex-col gap-4 px-1 py-3">
+        <div ref={contentRef} className="mx-auto flex w-full max-w-3xl flex-col gap-3 px-3 py-4 sm:px-5">
           {hasOlder && (
             <Button
               type="button"
@@ -77,35 +78,29 @@ export function ChatMessageList({
             const isOwn = group.author.username === username;
             const name = displayName(group.author);
             return (
-              <div key={group.key} className="flex flex-col gap-4">
+              <div key={group.key} className="flex flex-col gap-3">
                 {group.day && (
-                  <h4 className="text-center text-xs font-semibold text-muted-foreground">
+                  <h4 className="mx-auto rounded-full bg-secondary/80 px-3 py-1 text-center text-[11px] font-medium text-muted-foreground">
                     {group.day}
                   </h4>
                 )}
-                <div className="flex gap-2.5">
+                <div className="flex items-start gap-2">
                   {!isOwn && (
-                    <Avatar>
-                      <AvatarImage src={group.author.avatar_url} alt="" />
-                      <AvatarFallback>{name.slice(0, 1).toUpperCase()}</AvatarFallback>
-                    </Avatar>
+                    <Link
+                      href={`/profile/${group.author.username}`}
+                      aria-label={`View ${name}'s profile`}
+                      className="mt-0.5 shrink-0"
+                    >
+                      <Avatar className="size-8 rounded-full ring-1 ring-border/70">
+                        <AvatarImage src={group.author.avatar_url} alt="" />
+                        <AvatarFallback className="text-xs font-bold">
+                          {name.slice(0, 1).toUpperCase()}
+                        </AvatarFallback>
+                      </Avatar>
+                    </Link>
                   )}
                   <div className="flex min-w-0 flex-1 flex-col gap-1">
-                    <p
-                      className={`flex min-w-0 items-baseline gap-2 text-xs text-muted-foreground ${
-                        isOwn ? "justify-end" : ""
-                      }`}
-                    >
-                      <span
-                        className={isOwn ? "sr-only" : "truncate font-semibold text-foreground"}
-                      >
-                        {name}
-                      </span>
-                      <time dateTime={group.at} className="shrink-0">
-                        {messageTime(group.at)}
-                      </time>
-                    </p>
-                    {group.entries.map(renderEntry)}
+                    {group.entries.map((entry, index) => renderEntry(entry, index === 0))}
                   </div>
                 </div>
               </div>

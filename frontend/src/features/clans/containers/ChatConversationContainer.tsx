@@ -71,7 +71,19 @@ export function ChatConversationContainer({
       hours ? `${displayName(author)} is muted.` : `${displayName(author)} can write again.`,
     );
 
-  const renderEntry = (entry: ChatEntry) => {
+  const jumpToMessage = (messageId: number) => {
+    const container = scroll.listRef.current;
+    if (!container) return;
+    const target = container.querySelector<HTMLElement>(`[data-message-id="${messageId}"]`);
+    if (!target) return;
+    target.scrollIntoView({ behavior: "smooth", block: "center" });
+    target.classList.add("bg-secondary/60");
+    window.setTimeout(() => {
+      target.classList.remove("bg-secondary/60");
+    }, 950);
+  };
+
+  const renderEntry = (entry: ChatEntry, isFirstInGroup: boolean) => {
     if ("outgoing" in entry) {
       const { outgoing } = entry;
       return (
@@ -79,6 +91,8 @@ export function ChatConversationContainer({
           key={entry.key}
           entry={entry}
           isOwn
+          showAuthor={false}
+          onJumpToQuote={jumpToMessage}
           status={
             <ChatSendStatus
               error={outgoing.error}
@@ -90,12 +104,15 @@ export function ChatConversationContainer({
       );
     }
     const { message } = entry;
+    const isOwn = message.author.username === username;
     const author = members.data?.find((member) => member.username === message.author.username);
     return (
       <ChatMessageRow
         key={entry.key}
         entry={entry}
-        isOwn={message.author.username === username}
+        isOwn={isOwn}
+        showAuthor={!isOwn && isFirstInGroup}
+        onJumpToQuote={jumpToMessage}
         actions={
           !message.deleted && (
             <ChatMessageActions
@@ -114,7 +131,7 @@ export function ChatConversationContainer({
 
   const isEmpty = log.messages.length === 0 && log.outgoing.length === 0;
   return (
-    <div className="flex min-h-0 flex-1 flex-col gap-2">
+    <div className="flex min-h-0 flex-1 flex-col">
       <ChatMessageList
         roomName={room.name}
         groups={groupMessages(log)}
@@ -134,6 +151,9 @@ export function ChatConversationContainer({
       <p aria-live="polite" className="sr-only">
         {announcement}
       </p>
+      <p className="px-3 pb-1.5 text-center text-[11px] text-muted-foreground/80">
+        Clan officers and SenkaiHub admins can moderate this chat.
+      </p>
       {canWrite ? (
         <ChatComposer
           roomName={room.name}
@@ -147,15 +167,14 @@ export function ChatConversationContainer({
           }}
         />
       ) : (
-        <ChatNotice>
-          {mutedUntil
-            ? `You're muted until ${muteEnd(mutedUntil)}. You can still read along.`
-            : "This clan is suspended, so nobody can write here."}
-        </ChatNotice>
+        <div className="p-3 pb-[calc(0.75rem+env(safe-area-inset-bottom,0px))]">
+          <ChatNotice>
+            {mutedUntil
+              ? `You're muted until ${muteEnd(mutedUntil)}. You can still read along.`
+              : "This clan is suspended, so nobody can write here."}
+          </ChatNotice>
+        </div>
       )}
-      <p className="text-center text-xs text-muted-foreground">
-        Clan officers and SenkaiHub admins can moderate this chat.
-      </p>
       <ChatMessageDialogsContainer
         question={question}
         onClose={() => setQuestion(null)}

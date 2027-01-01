@@ -12,7 +12,7 @@ interface WarCountdownProps {
 /** Counts down to a moment, which it also gives in the viewer's own time. */
 export function WarCountdown({ label, at, timeLeft }: WarCountdownProps) {
   return (
-    <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-muted-foreground">
+    <p className="inline-flex w-fit max-w-full flex-wrap items-center gap-x-2 gap-y-0.5 rounded-[10px] border border-border/50 bg-secondary/50 px-3 py-2 text-xs text-muted-foreground sm:text-sm">
       <Clock aria-hidden="true" className="size-4 shrink-0 text-accent" />
       {timeLeft === 0 ? (
         <strong role="status" className="font-semibold text-foreground">
@@ -22,12 +22,14 @@ export function WarCountdown({ label, at, timeLeft }: WarCountdownProps) {
         <>
           <span>
             {label}{" "}
-            <strong className="font-semibold text-foreground tabular-nums">
+            <strong className="font-bold text-foreground tabular-nums">
               {timeLeft === null ? "…" : countdownText(timeLeft)}
             </strong>
           </span>
           {timeLeft !== null && (
-            <time dateTime={new Date(at).toISOString()}>({localTime(at)})</time>
+            <time dateTime={new Date(at).toISOString()} className="text-xs text-muted-foreground">
+              ({localTime(at)})
+            </time>
           )}
         </>
       )}

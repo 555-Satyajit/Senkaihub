@@ -87,23 +87,28 @@ export function VaultPageContainer({ slug, vaultId, initialClan }: VaultPageCont
         All vaults
       </Button>
 
-      <SeriesTile series={vault.series} as="h1" className="min-h-32 rounded-lg" />
+      <SeriesTile series={vault.series} as="h1" className="min-h-28 rounded-[12px]" />
       {clan?.is_suspended && <ClanSuspendedNotice isLeader={clan.viewer.role === "leader"} />}
 
       <VaultDiscussionContainer slug={slug} vault={vault}>
         {!isSuspended && (
           <Button
-            size="lg"
+            style={{ background: "var(--gradient-btn)" }}
             nativeButton={false}
             render={<Link href={postInVaultHref(slug, vaultId)} />}
+            className="h-9 rounded-[8px] border-0 px-3.5 font-semibold text-primary-foreground"
           >
-            <Plus aria-hidden="true" />
+            <Plus aria-hidden="true" className="size-4" />
             Post in vault
           </Button>
         )}
         {canArchive && (
-          <Button size="lg" variant="outline" onClick={askToArchive}>
-            <Archive aria-hidden="true" />
+          <Button
+            variant="outline"
+            onClick={askToArchive}
+            className="h-9 rounded-[8px] px-3.5"
+          >
+            <Archive aria-hidden="true" className="size-4" />
             Archive
           </Button>
         )}

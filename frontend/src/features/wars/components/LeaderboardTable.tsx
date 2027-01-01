@@ -29,23 +29,25 @@ export function LeaderboardTable({ season, items, mine, ownRowRef }: Leaderboard
     <Table className="table-fixed">
       <TableCaption className="sr-only">Clan standings in season {season}</TableCaption>
       <TableHeader>
-        <TableRow>
-          <TableHead scope="col" className="w-10 px-1.5 sm:w-16 sm:px-3">
+        <TableRow className="border-border/50 hover:bg-transparent">
+          <TableHead scope="col" className="w-9 px-1.5 text-xs sm:w-14 sm:px-3">
             <span aria-hidden="true">#</span>
             <span className="sr-only">Rank</span>
           </TableHead>
-          <TableHead scope="col">Clan</TableHead>
-          <TableHead scope="col" className={`w-10 sm:w-20 ${NUMBER}`}>
+          <TableHead scope="col" className="px-1.5 text-xs sm:px-3">
+            Clan
+          </TableHead>
+          <TableHead scope="col" className={`w-11 text-xs sm:w-20 ${NUMBER}`}>
             <abbr title="Victory Points" className="no-underline">
               VP
             </abbr>
           </TableHead>
-          <TableHead scope="col" className={`w-16 sm:w-28 ${NUMBER}`}>
+          <TableHead scope="col" className={`w-16 text-xs sm:w-28 ${NUMBER}`}>
             <abbr title="Wins, draws and losses" className="no-underline">
               W-D-L
             </abbr>
           </TableHead>
-          <TableHead scope="col" className={`w-14 sm:w-28 ${NUMBER}`}>
+          <TableHead scope="col" className={`w-12 text-xs sm:w-24 ${NUMBER}`}>
             Duels<span className="sr-only sm:not-sr-only"> won</span>
           </TableHead>
         </TableRow>
@@ -53,32 +55,57 @@ export function LeaderboardTable({ season, items, mine, ownRowRef }: Leaderboard
       <TableBody>
         {items.map((row) => {
           const isOwn = isOwnRow(row, mine);
+          const rankTone =
+            row.rank === 1
+              ? "text-accent"
+              : row.rank <= 3
+                ? "text-foreground"
+                : "text-muted-foreground";
           return (
             <TableRow
               key={row.rank}
               ref={isOwn ? ownRowRef : undefined}
-              className={isOwn ? "bg-primary/15 hover:bg-primary/20" : ""}
+              className={`border-border/40 ${
+                isOwn ? "bg-primary/10 hover:bg-primary/15" : "hover:bg-secondary/20"
+              }`}
             >
-              <TableCell className="px-1.5 font-bold tabular-nums sm:px-3">{row.rank}</TableCell>
-              <TableHead scope="row" className="h-auto py-2 font-semibold whitespace-normal">
+              <TableCell
+                className={`px-1.5 font-heading text-sm font-black tabular-nums sm:px-3 ${rankTone}`}
+              >
+                {row.rank}
+              </TableCell>
+              <TableHead
+                scope="row"
+                className="h-auto px-1.5 py-2.5 font-semibold whitespace-normal sm:px-3"
+              >
                 {row.clan ? (
                   <Link
                     href={`/clan/${row.clan.slug}`}
-                    className="flex min-w-0 items-center gap-2 hover:underline"
+                    className="flex min-w-0 items-center gap-2.5 hover:underline"
                   >
-                    <ClanCrest clan={row.clan} size={32} className="size-8 text-xs max-sm:hidden" />
-                    <span className="min-w-0 break-words">{row.clan.name}</span>
+                    <ClanCrest
+                      clan={row.clan}
+                      size={32}
+                      className="size-7 rounded-[7px] border border-border/40 text-[10px] sm:size-8 sm:rounded-[8px] sm:text-xs"
+                    />
+                    <span className="min-w-0">
+                      <span className="block truncate text-sm font-semibold text-foreground">
+                        {row.clan.name}
+                      </span>
+                      {isOwn && (
+                        <span className="block text-[11px] font-medium text-accent">Your clan</span>
+                      )}
+                    </span>
                   </Link>
                 ) : (
                   <span className="text-muted-foreground">Clan is gone</span>
                 )}
-                {isOwn && <span className="text-xs font-normal text-accent">Your clan</span>}
               </TableHead>
-              <TableCell className={`font-bold ${NUMBER}`}>{row.vp}</TableCell>
-              <TableCell className={NUMBER}>
+              <TableCell className={`font-bold text-foreground ${NUMBER}`}>{row.vp}</TableCell>
+              <TableCell className={`text-muted-foreground ${NUMBER}`}>
                 {row.wins}-{row.draws}-{row.losses}
               </TableCell>
-              <TableCell className={NUMBER}>{row.duels_won}</TableCell>
+              <TableCell className={`text-muted-foreground ${NUMBER}`}>{row.duels_won}</TableCell>
             </TableRow>
           );
         })}
@@ -90,8 +117,8 @@ export function LeaderboardTable({ season, items, mine, ownRowRef }: Leaderboard
 /** The viewer's clan, kept at the bottom of the screen while its own row is out of sight. */
 export function PinnedStanding({ row }: { row: WarStanding }) {
   return (
-    <p className="sticky bottom-[calc(5rem+env(safe-area-inset-bottom,0px))] z-10 flex items-center gap-3 rounded-lg border border-primary/50 bg-card px-3 py-2.5 text-sm text-foreground shadow-lg md:bottom-3">
-      <span className="font-bold tabular-nums">
+    <p className="sticky bottom-[calc(5rem+env(safe-area-inset-bottom,0px))] z-10 flex items-center gap-3 rounded-[10px] border border-primary/50 bg-card/95 px-3.5 py-2.5 text-sm text-foreground shadow-lg backdrop-blur-sm md:bottom-3">
+      <span className="font-heading font-black text-accent tabular-nums">
         <span className="sr-only">Your clan&apos;s rank: </span>
         {row.rank}
       </span>

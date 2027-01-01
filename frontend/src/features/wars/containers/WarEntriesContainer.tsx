@@ -20,10 +20,15 @@ import { LineupContainer } from "./LineupContainer";
 interface WarEntriesContainerProps {
   canSubmit: boolean;
   canSetLineup: boolean;
+  flat?: boolean;
 }
 
 /** The viewer's own entry, and every entry of the clan for those who choose the lineup. */
-export function WarEntriesContainer({ canSubmit, canSetLineup }: WarEntriesContainerProps) {
+export function WarEntriesContainer({
+  canSubmit,
+  canSetLineup,
+  flat = false,
+}: WarEntriesContainerProps) {
   const entries = useWarEntries();
   const withdraw = useWithdrawEntry();
   const [confirmation, setConfirmation] = useState<ClanConfirmation | null>(null);
@@ -55,7 +60,7 @@ export function WarEntriesContainer({ canSubmit, canSetLineup }: WarEntriesConta
 
   return (
     <>
-      <WarCard title="Your entry">
+      <WarCard title="Your entry" flat={flat}>
         {mine ? (
           <WarEntryCard entry={mine}>
             <Button type="button" variant="outline" onClick={askToWithdraw}>
@@ -74,7 +79,7 @@ export function WarEntriesContainer({ canSubmit, canSetLineup }: WarEntriesConta
         )}
       </WarCard>
       {canSetLineup && (
-        <WarCard title="Your clan's entries">
+        <WarCard title="Your clan's entries" flat={flat}>
           {entries.data.length > 0 ? (
             <LineupContainer key={savedLineup(entries.data).join()} entries={entries.data} />
           ) : (

@@ -36,25 +36,27 @@ export function VoteContainer() {
   if (phase !== "voting") {
     const opens = nextVotingAt(front.data);
     return (
-      <ClanMessage
-        title="Voting is closed"
-        text={
-          opens === null
-            ? "Voting opens in the next clan war, once its drawings are in."
-            : `Voting opens next on ${localTime(opens)}.`
-        }
-        action={countdown}
-      />
+      <section className="flex flex-col items-start gap-3 border-t border-border/40 py-8">
+        <div className="space-y-1">
+          <h2 className="font-heading text-lg font-bold text-foreground">Voting is closed</h2>
+          <p className="max-w-prose text-sm text-muted-foreground">
+            {opens === null
+              ? "Voting opens in the next clan war, once its drawings are in."
+              : `Voting opens next on ${localTime(opens)}.`}
+          </p>
+        </div>
+        {countdown}
+      </section>
     );
   }
   return (
-    <div className="flex min-w-0 flex-col gap-5">
-      <div className="flex flex-col gap-1">
-        <p className="text-sm text-muted-foreground">
-          Choose the drawing you like more. Nobody sees who drew it, or who is ahead, until the
-          results.
+    <div className="flex min-w-0 flex-col gap-6">
+      <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 border-b border-border/40 pb-4">
+        <p className="max-w-prose text-sm text-muted-foreground">
+          Choose the drawing you like more. Artists, clans, and vote counts stay hidden until
+          results are published.
         </p>
-        {countdown}
+        <div className="shrink-0">{countdown}</div>
       </div>
       {viewer.user ? (
         <BallotContainer key={viewer.user.username} username={viewer.user.username} />

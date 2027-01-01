@@ -46,26 +46,30 @@ export function VaultPostList({ kind, list, reveal }: VaultPostListProps) {
         />
       )}
 
-      {posts.map((post, index) => (
-        <div
-          key={post.id}
-          className={`flex flex-col gap-2 ${
-            isNewlyUnlocked(post, reveal)
-              ? "motion-safe:animate-in motion-safe:duration-500 motion-safe:fade-in motion-safe:slide-in-from-bottom-4"
-              : ""
-          }`}
-        >
-          {post.unlockUnit && (
-            <p className="text-xs font-semibold text-accent">{unitLabel(kind, post.unlockUnit)}</p>
-          )}
-          <FeedPostCard
-            post={post}
-            priority={index === 0}
-            onPostUpdated={list.refresh}
-            onPostRemoved={list.refresh}
-          />
-        </div>
-      ))}
+      <div className="divide-y divide-border/40">
+        {posts.map((post, index) => (
+          <div
+            key={post.id}
+            className={`flex flex-col gap-2 py-4 first:pt-0 ${
+              isNewlyUnlocked(post, reveal)
+                ? "motion-safe:animate-in motion-safe:duration-500 motion-safe:fade-in motion-safe:slide-in-from-bottom-4"
+                : ""
+            }`}
+          >
+            {post.unlockUnit && (
+              <p className="text-xs font-semibold text-accent">{unitLabel(kind, post.unlockUnit)}</p>
+            )}
+            <FeedPostCard
+              post={post}
+              variant="flat"
+              hideClanLabel
+              priority={index === 0}
+              onPostUpdated={list.refresh}
+              onPostRemoved={list.refresh}
+            />
+          </div>
+        ))}
+      </div>
 
       {isLoadMoreError && (
         <ClanMessage title="We couldn't load more posts" onRetry={list.loadMore} />

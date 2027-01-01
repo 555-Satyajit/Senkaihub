@@ -88,6 +88,7 @@ export function ClanMembersContainer({ clan }: { clan: ClanDetails }) {
     <>
       <ClanMemberList
         members={members.data}
+        maxMembers={clan.max_members}
         titles={clan.role_titles}
         renderActions={(member) => {
           const actions = memberActions(clan.viewer, member);

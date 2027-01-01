@@ -53,6 +53,10 @@ interface FeedPostCardProps {
   priority?: boolean;
   /** Static preview (sample data): no API calls, no view tracking, actions disabled. */
   readOnly?: boolean;
+  /** "flat" renders a borderless hairline-divided row with title above media. */
+  variant?: "card" | "flat";
+  /** Hide the clan link inside a clan's own feed while keeping lock/sealed indicators. */
+  hideClanLabel?: boolean;
   /** More items for the post's menu, for the screen it is shown on. */
   menuItems?: ReactNode;
   onPostUpdated?: (post: PostItem) => void;
@@ -75,6 +79,8 @@ export function FeedPostCard({
   post,
   priority = false,
   readOnly = false,
+  variant = "card",
+  hideClanLabel = false,
   menuItems,
   onPostUpdated,
   onPostRemoved,
@@ -153,20 +159,27 @@ export function FeedPostCard({
 
   const pollViews = poll ? pollOptionViews(poll, selectedPollOption) : [];
   const hasVoted = selectedPollOption !== null;
+  const isFlat = variant === "flat";
+  const shownClan = hideClanLabel ? null : post.clan;
+  const hasMetaLabel = Boolean(shownClan || post.isMembersOnly || post.isSealed);
+  const Wrapper = isFlat ? "article" : Card;
+  const wrapperClass = isFlat
+    ? "flex flex-col gap-3 border-b border-border/60 py-4 px-1 sm:px-3"
+    : "rounded-[20px] md:rounded-[24px] bg-card p-4 sm:p-5 md:p-6 shadow-xl flex flex-col gap-3.5 md:gap-4 border border-border/50 transition-all hover:border-border/80";
 
   return (
-    <Card ref={viewRef} className="rounded-[20px] md:rounded-[24px] bg-card p-4 sm:p-5 md:p-6 shadow-xl flex flex-col gap-3.5 md:gap-4 border border-border/50 transition-all hover:border-border/80">
+    <Wrapper ref={viewRef} className={wrapperClass}>
       {post.isBoosted && (
         <p className="text-xs text-muted-foreground font-medium -mb-1.5">
           Discovered in The Apex
         </p>
       )}
       {/* 1. Author & Clan Header */}
-      <div className="flex items-center justify-between">
+      <div className="flex items-center justify-between gap-2">
         <div className="flex items-center gap-2.5 md:gap-3 min-w-0">
           <Link href={`/profile/${post.author.username}`} className="relative shrink-0 group/avatar">
-            <div className="p-[2px] rounded-full bg-gradient-to-tr from-primary via-accent to-primary group-hover/avatar:brightness-110 transition-all flex items-center justify-center">
-              <div className="w-10 h-10 md:w-11 md:h-11 rounded-full overflow-hidden relative bg-secondary">
+            {isFlat ? (
+              <div className="size-8 rounded-full overflow-hidden relative bg-secondary ring-1 ring-border">
                 {post.author.avatar && (
                   <Image
                     src={post.author.avatar}
@@ -176,61 +189,94 @@ export function FeedPostCard({
                   />
                 )}
               </div>
-            </div>
+            ) : (
+              <div className="p-[2px] rounded-full bg-gradient-to-tr from-primary via-accent to-primary group-hover/avatar:brightness-110 transition-all flex items-center justify-center">
+                <div className="w-10 h-10 md:w-11 md:h-11 rounded-full overflow-hidden relative bg-secondary">
+                  {post.author.avatar && (
+                    <Image
+                      src={post.author.avatar}
+                      alt={post.author.name}
+                      fill
+                      className="object-cover rounded-full"
+                    />
+                  )}
+                </div>
+              </div>
+            )}
           </Link>
 
           <div className="min-w-0">
             <div className="flex items-center gap-1.5 md:gap-2 flex-wrap">
               <Link
                 href={`/profile/${post.author.username}`}
-                className="font-heading font-bold text-xs md:text-sm text-foreground hover:underline cursor-pointer truncate"
+                className={`font-heading font-bold text-foreground hover:underline cursor-pointer truncate ${
+                  isFlat ? "text-sm" : "text-xs md:text-sm"
+                }`}
               >
                 {post.author.username || post.author.name}
               </Link>
               <PostBadges {...post} />
-            </div>
-            <div className="flex items-center gap-1.5 text-[11px] md:text-xs text-muted-foreground mt-0.5 truncate">
-              {(post.clan || post.isMembersOnly || post.isSealed) && (
+              {isFlat && (
                 <>
-                  <PostClanLabel
-                    clan={post.clan}
-                    isMembersOnly={post.isMembersOnly}
-                    isSealed={post.isSealed}
-                  />
-                  <span aria-hidden="true">•</span>
+                  <span aria-hidden="true" className="text-xs text-muted-foreground">·</span>
+                  <span className="shrink-0 text-xs text-muted-foreground">{post.timeAgo}</span>
+                  {hasMetaLabel && (
+                    <PostClanLabel
+                      clan={shownClan}
+                      isMembersOnly={post.isMembersOnly}
+                      isSealed={post.isSealed}
+                      className="text-xs text-muted-foreground"
+                    />
+                  )}
                 </>
               )}
-              <span className="shrink-0">{post.timeAgo}</span>
             </div>
+            {!isFlat && (
+              <div className="flex items-center gap-1.5 text-[11px] md:text-xs text-muted-foreground mt-0.5 truncate">
+                {hasMetaLabel && (
+                  <>
+                    <PostClanLabel
+                      clan={shownClan}
+                      isMembersOnly={post.isMembersOnly}
+                      isSealed={post.isSealed}
+                    />
+                    <span aria-hidden="true">•</span>
+                  </>
+                )}
+                <span className="shrink-0">{post.timeAgo}</span>
+              </div>
+            )}
           </div>
         </div>
 
-        {/* Action Button: Follow + More Actions Dropdown */}
+        {/* Action Button: Follow (card mode only) + More Actions Dropdown */}
         {!readOnly && (
         <div className="flex items-center gap-1.5 md:gap-2 shrink-0">
-          <Button
-            size="sm"
-            onClick={toggleFollow}
-            aria-label={isFollowing ? `Following ${post.author.username}` : `Follow ${post.author.username}`}
-            className={`rounded-lg font-semibold px-3 md:px-4 h-7 md:h-8 text-[11px] md:text-xs shadow-md border-0 transition-all cursor-pointer active:scale-95 flex items-center gap-1 ${
-              isFollowing
-                ? "bg-secondary text-foreground hover:bg-secondary/80"
-                : "text-primary-foreground hover:brightness-110"
-            }`}
-            style={isFollowing ? undefined : { background: "var(--gradient-btn)" }}
-          >
-            {isFollowing ? (
-              <>
-                <UserCheck className="w-3.5 h-3.5" />
-                <span>Following</span>
-              </>
-            ) : (
-              <>
-                <UserPlus className="w-3.5 h-3.5" />
-                <span>Follow</span>
-              </>
-            )}
-          </Button>
+          {!isFlat && (
+            <Button
+              size="sm"
+              onClick={toggleFollow}
+              aria-label={isFollowing ? `Following ${post.author.username}` : `Follow ${post.author.username}`}
+              className={`rounded-lg font-semibold px-3 md:px-4 h-7 md:h-8 text-[11px] md:text-xs shadow-md border-0 transition-all cursor-pointer active:scale-95 flex items-center gap-1 ${
+                isFollowing
+                  ? "bg-secondary text-foreground hover:bg-secondary/80"
+                  : "text-primary-foreground hover:brightness-110"
+              }`}
+              style={isFollowing ? undefined : { background: "var(--gradient-btn)" }}
+            >
+              {isFollowing ? (
+                <>
+                  <UserCheck className="w-3.5 h-3.5" />
+                  <span>Following</span>
+                </>
+              ) : (
+                <>
+                  <UserPlus className="w-3.5 h-3.5" />
+                  <span>Follow</span>
+                </>
+              )}
+            </Button>
+          )}
 
           {/* More Actions Dropdown */}
           <DropdownMenu>
@@ -334,13 +380,17 @@ export function FeedPostCard({
           </div>
         )}
         <div className={`flex flex-col gap-3 ${post.spoilerSafeFor && !spoilerRevealed ? "blur-md select-none pointer-events-none" : ""}`}>
-      {/* 2. Feed Media: tap opens the preview, double-tap shards (only when imageUrl is present) */}
+      {/* 2. Title + Caption sit above media in flat mode; media sits above in card mode */}
       {post.imageUrl?.trim() && (
         <button
           type="button"
           onClick={handleImageTap}
           aria-label="Open image preview (double-tap to Soul Shard)"
-          className="relative block w-full aspect-square sm:aspect-[4/3] md:h-[460px] xl:h-[520px] rounded-xl md:rounded-2xl overflow-hidden bg-secondary group select-none cursor-pointer touch-manipulation focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+          className={`relative block w-full overflow-hidden bg-secondary group select-none cursor-pointer touch-manipulation focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary ${
+            isFlat
+              ? "order-2 aspect-[4/3] max-h-[460px] rounded-xl"
+              : "aspect-square sm:aspect-[4/3] md:h-[460px] xl:h-[520px] rounded-xl md:rounded-2xl"
+          }`}
         >
           <Image
             src={post.imageUrl}
@@ -364,7 +414,11 @@ export function FeedPostCard({
 
         {/* Top-Right: Category Badge */}
         <Badge
-          className="absolute top-4 right-4 bg-card/85 backdrop-blur-md px-3 py-1 rounded-lg flex items-center gap-1.5 border border-border/60 shadow-lg text-xs font-semibold text-foreground pointer-events-none"
+          className={`absolute pointer-events-none rounded-lg flex items-center gap-1.5 border border-border/60 text-foreground ${
+            isFlat
+              ? "top-2.5 right-2.5 bg-background/75 backdrop-blur-md px-2.5 py-0.5 text-[11px] font-medium"
+              : "top-4 right-4 bg-card/85 backdrop-blur-md px-3 py-1 shadow-lg text-xs font-semibold"
+          }`}
         >
           <span>{post.category}</span>
         </Badge>
@@ -385,7 +439,7 @@ export function FeedPostCard({
       {/* 3. Title, Caption, Poll & Hashtags */}
       <div
         onDoubleClick={toggleShard}
-        className="relative flex flex-col gap-2 select-none cursor-pointer"
+        className={`relative flex flex-col gap-1.5 select-none cursor-pointer ${isFlat ? "order-1" : "gap-2"}`}
       >
         {!post.imageUrl && isAnimating && (
           <div className="absolute inset-0 flex items-center justify-center pointer-events-none z-20" aria-hidden="true">
@@ -393,15 +447,23 @@ export function FeedPostCard({
           </div>
         )}
         {postTitle && (
-          <h3 className="font-heading font-bold text-base md:text-lg text-foreground leading-snug">
+          <h3 className={`font-heading text-foreground leading-snug ${isFlat ? "text-[15px] font-semibold tracking-tight" : "text-base md:text-lg font-bold"}`}>
             {postTitle}
           </h3>
         )}
 
         {postCaption && (
-          <p className="text-xs md:text-sm leading-relaxed text-foreground/85">
+          <p className={`leading-relaxed ${isFlat ? "line-clamp-3 text-sm text-muted-foreground" : "text-xs md:text-sm text-foreground/85"}`}>
             {postCaption}
           </p>
+        )}
+        {isFlat && !readOnly && postCaption.length > 140 && (
+          <Link
+            href={`/post/${post.id}`}
+            className="self-start text-xs font-medium text-muted-foreground hover:text-foreground hover:underline"
+          >
+            see more
+          </Link>
         )}
 
         {poll && pollViews.length > 0 && (
@@ -572,7 +634,7 @@ export function FeedPostCard({
 
         {/* Right side: Views Count & Bookmark */}
         <div className="flex items-center gap-2.5 sm:gap-3 shrink-0">
-          <div className="flex items-center gap-1.5 text-xs text-muted-foreground font-medium">
+          <div className={`flex items-center gap-1.5 text-xs text-muted-foreground font-medium ${isFlat ? "hidden sm:flex" : ""}`}>
             <Eye aria-hidden="true" focusable="false" className="w-4 h-4 text-accent stroke-[2]" />
             <span className="font-semibold text-foreground/80">{post.viewsCount} views</span>
           </div>
@@ -753,6 +815,6 @@ export function FeedPostCard({
           </DialogContent>
         </Dialog>
       )}
-    </Card>
+    </Wrapper>
   );
 }

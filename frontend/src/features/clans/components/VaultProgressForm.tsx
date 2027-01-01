@@ -48,10 +48,10 @@ export function VaultProgressForm({ series, unit, isSaving, onSave }: VaultProgr
           document.getElementById(id)?.focus();
         } else if (next !== unit) onSave(next);
       }}
-      className="flex flex-col gap-2 rounded-lg border border-border/60 bg-card p-4"
+      className="flex flex-col gap-2 border-b border-border/50 pb-4"
     >
       <div className="flex flex-wrap items-center gap-x-4 gap-y-3">
-        <Label htmlFor={id} className="text-base leading-normal font-bold">
+        <Label htmlFor={id} className="text-sm leading-normal font-bold sm:text-base">
           {progressQuestion(series.kind)}
         </Label>
         <UnitField
@@ -70,10 +70,13 @@ export function VaultProgressForm({ series, unit, isSaving, onSave }: VaultProgr
         {/* Stays focusable while it saves, so the keyboard doesn't lose its place. */}
         <Button
           type="submit"
-          size="lg"
           variant={next !== null && next !== unit ? "default" : "outline"}
+          style={
+            next !== null && next !== unit ? { background: "var(--gradient-btn)" } : undefined
+          }
           disabled={isSaving}
           focusableWhenDisabled
+          className="h-9 rounded-[8px] px-4"
         >
           {isSaving ? "Saving…" : "Save"}
         </Button>

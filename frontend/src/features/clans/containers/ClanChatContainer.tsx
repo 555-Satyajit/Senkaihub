@@ -12,6 +12,7 @@ import { ClanListSkeleton } from "../components/ClanListSkeleton";
 import { ClanMessage } from "../components/ClanMessage";
 import { useChatEvents } from "../hooks/use-chat-events";
 import { useChatRooms } from "../hooks/use-chat-rooms";
+import { useClanMembers } from "../hooks/use-clans";
 import { useMuteEnd } from "../hooks/use-mute-end";
 import type { ChatRoom, ClanDetails } from "../model/clan";
 import { clanErrorCode, clanErrorMessage } from "../model/clan-errors";
@@ -26,6 +27,7 @@ import { ChatRoomSettingsContainer, type RoomBeingEdited } from "./ChatRoomSetti
 export function ClanChatContainer({ clan }: { clan: ClanDetails }) {
   const roomId = parseRoomId(useSearchParams().get("room"));
   const rooms = useChatRooms(clan);
+  const members = useClanMembers(clan.slug);
   const connection = useRealtimeConnection();
   const [editing, setEditing] = useState<RoomBeingEdited>(null);
   const headingRef = useRef<HTMLHeadingElement>(null);
@@ -66,22 +68,31 @@ export function ClanChatContainer({ clan }: { clan: ClanDetails }) {
   const active = roomId === null ? all[0] : all.find(({ id }) => id === roomId);
   const canManage = clan.viewer.permissions.includes("manage_rooms") && !clan.is_suspended;
   return (
-    <div className="flex min-h-0 gap-6 md:h-[calc(100dvh-14rem)] md:min-h-96">
+    <div className="-mx-3 -mt-4 flex min-h-0 flex-1 overflow-hidden bg-background sm:mx-0 sm:mt-0 sm:rounded-2xl sm:border sm:border-border/50 md:h-[calc(100dvh-11rem)] md:min-h-[520px]">
       <div
-        className={`flex min-w-0 flex-1 flex-col md:max-w-64 md:flex-none md:basis-64 ${
+        className={`flex min-h-0 min-w-0 flex-1 flex-col bg-background md:w-[320px] md:flex-none md:border-r md:border-border/50 lg:w-[360px] ${
           roomId === null ? "" : "max-md:hidden"
         }`}
       >
         <ChatRoomList
           rooms={all}
+          members={members.data ?? []}
           activeId={active?.id ?? null}
           titles={clan.role_titles}
           onSelect={open}
           action={
             canManage && (
-              <Button type="button" variant="outline" size="sm" onClick={() => setEditing("new")}>
-                <Plus aria-hidden="true" />
-                New room
+              <Button
+                type="button"
+                variant="default"
+                size="icon"
+                aria-label="New room"
+                title="New room"
+                onClick={() => setEditing("new")}
+                style={{ background: "var(--gradient-btn)" }}
+                className="size-9 rounded-full border-0 text-primary-foreground shadow-sm shadow-primary/25 transition-transform active:scale-95"
+              >
+                <Plus aria-hidden="true" className="size-4" />
               </Button>
             )
           }
@@ -107,7 +118,7 @@ export function ClanChatContainer({ clan }: { clan: ClanDetails }) {
             />
           </>
         ) : (
-          <div role="status">
+          <div role="status" className="flex flex-1 items-center justify-center p-4">
             <ClanMessage
               title="This room closed"
               text="It was closed, or your role doesn't open it any more."

@@ -1,9 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import Link from "next/link";
-import { Pin, PinOff, Plus, Unlink } from "lucide-react";
-import { Button } from "@/components/ui/button";
+import { Pin, PinOff, Unlink } from "lucide-react";
 import { DropdownMenuItem, DropdownMenuSeparator } from "@/components/ui/dropdown-menu";
 import {
   FeedPostCard,
@@ -79,6 +77,8 @@ export function ClanFeedContainer({ clan }: { clan: ClanDetails }) {
       key={post.id}
       post={post}
       priority={isFirst}
+      variant="flat"
+      hideClanLabel
       menuItems={officerItems(post, isPinned)}
       onPostUpdated={(updated) => {
         feed.updatePost(updated);
@@ -92,36 +92,28 @@ export function ClanFeedContainer({ clan }: { clan: ClanDetails }) {
   );
 
   return (
-    <div className="mx-auto flex w-full max-w-3xl flex-col gap-5">
-      {clan.is_suspended ? null : isMember ? (
-        <Button
-          size="lg"
-          nativeButton={false}
-          render={<Link href={`/create-post?clan=${encodeURIComponent(clan.slug)}`} />}
-          className="self-start"
-        >
-          <Plus aria-hidden="true" />
-          Post to the clan
-        </Button>
-      ) : (
-        <p className="text-sm text-muted-foreground">
+    <div className="flex w-full min-w-0 flex-col">
+      {!clan.is_suspended && !isMember && (
+        <p className="border-b border-border/60 py-3 text-sm text-muted-foreground">
           These are the clan’s public posts. Members see more.
         </p>
       )}
 
       {pins.isError && !pins.data && (
-        <ClanMessage
-          title="We couldn't load the pinned posts"
-          onRetry={() => void pins.refetch()}
-        />
+        <div className="py-4">
+          <ClanMessage
+            title="We couldn't load the pinned posts"
+            onRetry={() => void pins.refetch()}
+          />
+        </div>
       )}
       {pinned.length > 0 && (
-        <section aria-labelledby="clan-pinned" className="flex flex-col gap-5">
+        <section aria-labelledby="clan-pinned" className="flex flex-col">
           <h2
             id="clan-pinned"
-            className="flex items-center gap-1.5 font-heading text-sm font-bold text-foreground"
+            className="flex items-center gap-1.5 border-b border-border/60 px-1 pt-2 pb-2 font-heading text-xs font-bold uppercase tracking-wide text-muted-foreground"
           >
-            <Pin aria-hidden="true" className="size-4 text-accent" />
+            <Pin aria-hidden="true" className="size-3.5 text-accent" />
             Pinned
           </h2>
           {pinned.map((post, index) => card(post, true, index === 0))}
@@ -129,27 +121,37 @@ export function ClanFeedContainer({ clan }: { clan: ClanDetails }) {
       )}
 
       {feed.isLoading && (
-        <div role="status" aria-label="Loading posts" className="flex flex-col gap-5">
+        <div role="status" aria-label="Loading posts" className="flex flex-col gap-5 py-4">
           <FeedPostSkeleton />
           <FeedPostSkeleton />
         </div>
       )}
       {!feed.isLoading && feed.error && (
-        <ClanMessage title="We couldn't load the clan's posts" onRetry={feed.retry} />
+        <div className="py-4">
+          <ClanMessage title="We couldn't load the clan's posts" onRetry={feed.retry} />
+        </div>
       )}
       {!feed.isLoading && !feed.error && posts.length === 0 && pinned.length === 0 && !feed.hasMore && (
-        <ClanMessage
-          title="No posts to see yet"
-          text={isMember && !clan.is_suspended ? "Be the first to post here." : "Its public posts will show up here."}
-        />
+        <div className="py-6">
+          <ClanMessage
+            title="No posts to see yet"
+            text={isMember && !clan.is_suspended ? "Be the first to post here." : "Its public posts will show up here."}
+          />
+        </div>
       )}
       {!feed.isLoading &&
         posts.map((post, index) => card(post, false, index === 0 && pinned.length === 0))}
 
       {feed.loadMoreError && (
-        <ClanMessage title="We couldn't load more posts" onRetry={feed.retryLoadMore} />
+        <div className="py-4">
+          <ClanMessage title="We couldn't load more posts" onRetry={feed.retryLoadMore} />
+        </div>
       )}
-      {feed.isLoadingMore && <FeedPostSkeleton />}
+      {feed.isLoadingMore && (
+        <div className="py-4">
+          <FeedPostSkeleton />
+        </div>
+      )}
       <div ref={sentinelRef} className="h-4 w-full" aria-hidden="true" />
 
       <ClanConfirmDialog confirmation={confirmation} onClose={() => setConfirmation(null)} />
