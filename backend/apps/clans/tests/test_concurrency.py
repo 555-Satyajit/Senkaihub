@@ -2,14 +2,19 @@
 
 from collections.abc import Callable, Iterator
 from concurrent.futures import ThreadPoolExecutor
+from datetime import timedelta
 from threading import Barrier
 
 import pytest
 from django.db import connection
+from django.http import HttpResponse
+from django.utils import timezone
 
-from apps.clans.models import Clan, ClanApplication, ClanMembership
+from apps.clans.models import Clan, ClanApplication, ClanInvite, ClanMembership
+from apps.clans.succession_services import replace_inactive_leaders
 from apps.clans.tests.api_client import Api
 from apps.clans.tests.factories import add_user, leader_of, make_clan
+from apps.posts.tests.factories import PostFactory
 from apps.users.tests.factories import UserFactory
 
 pytestmark = [
@@ -73,6 +78,21 @@ def _transfer(user, clan, target):
 def _promote(user, clan, target):
     api, path = Api(user), f"{clan.slug}/members/{target.username}"
     return lambda: api.patch(path, {"role": "co_leader"})
+
+
+def _pin(user, clan, post):
+    api = Api(user)
+    return lambda: api.put(f"{clan.slug}/posts/{post.public_id}/pin")
+
+
+def _use_invite(user, invite):
+    api = Api(user)
+    return lambda: api.post(f"invites/{invite.code}/accept")
+
+
+def _run_succession() -> HttpResponse:
+    replace_inactive_leaders()
+    return HttpResponse()
 
 
 def _check_consistent():
@@ -207,3 +227,44 @@ def test_two_promotions_for_the_last_seat(settings):
             "role_full",
         ]
         assert clan.memberships.filter(role="co_leader").count() == 1
+
+
+def test_two_pins_for_the_last_place():
+    for _ in _rounds():
+        clan = make_clan()
+        leader, officer = leader_of(clan), add_user(clan, "officer")
+        for _ in range(2):
+            PostFactory(author=leader, clan=clan, clan_pinned_at=timezone.now())
+        posts = [PostFactory(author=leader, clan=clan) for _ in range(2)]
+        results = _together(_pin(leader, clan, posts[0]), _pin(officer, clan, posts[1]))
+        assert results == ["204", "too_many_pins"]
+        assert clan.posts.filter(clan_pinned_at__isnull=False).count() == 3
+
+
+def test_two_people_on_a_one_use_invite():
+    for round_number, _ in enumerate(_rounds()):
+        clan = make_clan(join_policy="invite")
+        invite = ClanInvite.objects.create(
+            clan=clan,
+            code=f"code-{round_number}",
+            expires_at=timezone.now() + timedelta(days=1),
+            max_uses=1,
+        )
+        results = _together(*(_use_invite(user, invite) for user in UserFactory.create_batch(2)))
+        assert results == ["200", "invite_expired"]
+        invite.refresh_from_db()
+        assert invite.uses == 1
+        assert clan.memberships.count() == 2
+        _check_consistent()
+
+
+def test_replacing_an_inactive_leader_while_they_hand_over():
+    for _ in _rounds():
+        clan = make_clan(UserFactory(last_active_at=timezone.now() - timedelta(days=60)))
+        leader, target = leader_of(clan), add_user(clan)
+        add_user(clan, "co_leader")
+        results = _together(_transfer(leader, clan, target), _run_succession)
+        # Whoever is second finds that the clan already has another, active leader.
+        assert results in (["200", "200"], ["200", "insufficient_role"])
+        assert leader_of(clan) != leader
+        _check_consistent()
