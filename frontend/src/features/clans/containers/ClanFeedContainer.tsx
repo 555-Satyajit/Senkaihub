@@ -60,11 +60,15 @@ export function ClanFeedContainer({ clan }: { clan: ClanDetails }) {
             )
           }
         >
-          {isPinned ? <PinOff aria-hidden="true" /> : <Pin aria-hidden="true" />}
+          {isPinned ? (
+            <PinOff aria-hidden="true" className="mr-2" />
+          ) : (
+            <Pin aria-hidden="true" className="mr-2" />
+          )}
           {isPinned ? "Unpin" : "Pin"}
         </DropdownMenuItem>
         <DropdownMenuItem variant="destructive" onClick={() => askToRemove(post)}>
-          <Unlink aria-hidden="true" />
+          <Unlink aria-hidden="true" className="mr-2" />
           Remove from clan
         </DropdownMenuItem>
       </>
