@@ -43,6 +43,8 @@ export interface PostItem {
   clan?: PostClan | null;
   /** Only the clan's members see it; only its author once it was taken out of the clan. */
   isMembersOnly?: boolean;
+  /** The episode or chapter after which it is safe to read, for a post in a spoiler vault. */
+  unlockUnit?: number | null;
   title?: string;
   animeTitle: string;
   animeEpisode?: string;

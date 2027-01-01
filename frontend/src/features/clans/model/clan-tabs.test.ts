@@ -1,5 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { clanTabHref, clanTools, parseClanTab } from "./clan-tabs";
+import { clanTabHref, clanTabs, clanTools, parseClanTab } from "./clan-tabs";
+
+const outsider = { isMember: false, canManage: false };
+const member = { isMember: true, canManage: false };
+const officer = { isMember: true, canManage: true };
 
 describe("clanTools", () => {
   it("gives each permission its own tool", () => {
@@ -19,13 +23,21 @@ describe("clan tabs in the URL", () => {
   it("restores the tab from its address", () => {
     expect(clanTabHref("shadow-garden", "members")).toBe("/clan/shadow-garden?tab=members");
     expect(clanTabHref("shadow-garden", "feed")).toBe("/clan/shadow-garden");
-    expect(parseClanTab("members", false)).toBe("members");
+    expect(parseClanTab("members", outsider)).toBe("members");
   });
 
-  it("opens the feed for an unknown tab, or tools the viewer doesn't have", () => {
-    expect(parseClanTab("vaults", true)).toBe("feed");
-    expect(parseClanTab(null, true)).toBe("feed");
-    expect(parseClanTab("manage", false)).toBe("feed");
-    expect(parseClanTab("manage", true)).toBe("manage");
+  it("opens the feed for an unknown tab, or one the viewer doesn't have", () => {
+    expect(parseClanTab("treasury", officer)).toBe("feed");
+    expect(parseClanTab(null, officer)).toBe("feed");
+    expect(parseClanTab("manage", member)).toBe("feed");
+    expect(parseClanTab("manage", officer)).toBe("manage");
+    expect(parseClanTab("vaults", outsider)).toBe("feed");
+    expect(parseClanTab("vaults", member)).toBe("vaults");
+  });
+
+  it("shows the vaults to members only", () => {
+    expect(clanTabs(outsider)).toEqual(["feed", "chat", "wars", "members"]);
+    expect(clanTabs(member)).toEqual(["feed", "vaults", "chat", "wars", "members"]);
+    expect(clanTabs(officer)).toContain("manage");
   });
 });

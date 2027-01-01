@@ -1,5 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { resolveTarget, targetPayload, type PostTarget } from "./clan-target";
+import {
+  parseVaultId,
+  resolveTarget,
+  resolveVaultTarget,
+  targetPayload,
+  type PostTarget,
+} from "./clan-target";
 
 const alpha = { slug: "alpha", name: "Alpha", tag: "ALP" };
 const beta = { slug: "beta", name: "Beta", tag: "BET" };
@@ -40,6 +46,8 @@ describe("targetPayload", () => {
       clan_slug: "alpha",
       audience: "public",
       include_in_gallery: true,
+      vault_id: null,
+      unlock_unit: null,
     });
     expect(targetPayload(clan, { membersOnly: true, gallery: false }).audience).toBe("clan");
   });
@@ -49,6 +57,8 @@ describe("targetPayload", () => {
       clan_slug: "alpha",
       audience: "clan",
       include_in_gallery: false,
+      vault_id: null,
+      unlock_unit: null,
     });
   });
 
@@ -57,6 +67,61 @@ describe("targetPayload", () => {
       clan_slug: null,
       audience: "public",
       include_in_gallery: true,
+      vault_id: null,
+      unlock_unit: null,
+    });
+  });
+});
+
+describe("a vault in the address", () => {
+  const vault = {
+    id: 7,
+    series: {
+      id: 1,
+      title: "Frieren",
+      title_native: "",
+      kind: "anime" as const,
+      total_units: 28,
+      total_confirmed: true,
+    },
+    my_unit: 5,
+    unlocked_count: 0,
+    locked_count: 0,
+  };
+  const unknownVault = { vault: null, isMissing: false, error: null };
+
+  it("is used once it is found", () => {
+    expect(resolveVaultTarget("alpha", { ...unknownVault, vault })).toEqual({
+      status: "vault",
+      clanSlug: "alpha",
+      vault,
+    });
+  });
+
+  it("never turns into another kind of post when it can't be loaded", () => {
+    const status = (slug: string | null, lookup: Parameters<typeof resolveVaultTarget>[1]) =>
+      resolveVaultTarget(slug, lookup).status;
+    expect(status("alpha", unknownVault)).toBe("vault-loading");
+    expect(status("alpha", { ...unknownVault, error: new Error("down") })).toBe("vault-failed");
+    expect(status("alpha", { ...unknownVault, isMissing: true })).toBe("vault-missing");
+    expect(status(null, { ...unknownVault, vault })).toBe("vault-missing");
+  });
+
+  it("only takes a number", () => {
+    expect(parseVaultId("7")).toBe(7);
+    for (const value of ["", "0", "-1", "7a", "1e3", "99999999999999999999"]) {
+      expect(parseVaultId(value)).toBeNull();
+    }
+  });
+
+  it("decides the clan, the audience and the gallery", () => {
+    const target: PostTarget = { status: "vault", clanSlug: "alpha", vault };
+    expect(targetPayload(target, { membersOnly: false, gallery: true, unlockUnit: 12 })).toEqual({
+      clan_slug: "alpha",
+      audience: "clan",
+      include_in_gallery: false,
+      vault_id: 7,
+      unlock_unit: 12,
     });
   });
 });

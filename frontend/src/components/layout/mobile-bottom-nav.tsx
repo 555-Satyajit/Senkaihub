@@ -30,7 +30,8 @@ const mobileNavItems: NavItem[] = [
 export function MobileBottomNav() {
   const pathname = usePathname();
   const { user } = useCurrentUser();
-  if (pathname?.startsWith("/clan/")) return null;
+  // A clan's page has its own bottom bar. The pages below it, such as a vault, don't.
+  if (/^\/clan\/[^/]+\/?$/.test(pathname ?? "")) return null;
   const avatarInitial = (user?.username || "U").slice(0, 1).toUpperCase();
 
   return (

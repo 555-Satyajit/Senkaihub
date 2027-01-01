@@ -15,12 +15,13 @@ import { ClanTabs } from "../components/ClanTabs";
 import { useClan } from "../hooks/use-clans";
 import type { ClanDetails } from "../model/clan";
 import { clanErrorMessage } from "../model/clan-errors";
-import { clanTabHref, clanTools, parseClanTab } from "../model/clan-tabs";
+import { clanTabHref, clanTabs, clanTools, parseClanTab } from "../model/clan-tabs";
 import { ClanFeedContainer } from "./ClanFeedContainer";
 import { ClanMembershipContainer } from "./ClanMembershipContainer";
 import { ClanMembersContainer } from "./ClanMembersContainer";
 import { ClanPageMenuContainer } from "./ClanPageMenuContainer";
 import { ClanToolsContainer } from "./ClanToolsContainer";
+import { ClanVaultsContainer } from "./ClanVaultsContainer";
 
 interface ClanPageContainerProps {
   slug: string;
@@ -59,6 +60,8 @@ export function ClanPageContainer({ slug, initialClan }: ClanPageContainerProps)
   }
 
   const canManage = clanTools(clan.viewer.permissions).length > 0;
+  const isMember = clan.viewer.role !== null;
+  const tabs = clanTabs({ isMember, canManage });
   return (
     <div className="flex min-w-0 flex-col gap-5">
       <Button
@@ -84,9 +87,9 @@ export function ClanPageContainer({ slug, initialClan }: ClanPageContainerProps)
       {clan.is_suspended && <ClanSuspendedNotice isLeader={clan.viewer.role === "leader"} />}
 
       <ClanTabs
-        tab={parseClanTab(tabParam, canManage)}
+        tab={parseClanTab(tabParam, { isMember, canManage })}
         onTabChange={(tab) => window.history.replaceState(null, "", clanTabHref(slug, tab))}
-        canManage={canManage}
+        tabs={tabs}
       >
         <TabsContent value="feed" className="flex flex-col gap-5">
           {clan.description && (
@@ -101,6 +104,16 @@ export function ClanPageContainer({ slug, initialClan }: ClanPageContainerProps)
           )}
           <ClanFeedContainer key={clan.viewer.role ?? "outsider"} clan={clan} />
         </TabsContent>
+        {isMember && (
+          <TabsContent value="vaults">
+            <FeatureGate
+              flag="clans.vaults"
+              fallback={<ClanMessage title="Spoiler vaults aren't available" />}
+            >
+              <ClanVaultsContainer clan={clan} />
+            </FeatureGate>
+          </TabsContent>
+        )}
         <TabsContent value="chat">
           <FeatureGate flag="clans.chat" fallback={<ClanMessage title="Clan chat isn't available" />}>
             <ClanMessage title="Clan chat is coming soon" />

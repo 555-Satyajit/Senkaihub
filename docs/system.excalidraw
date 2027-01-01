@@ -19351,6 +19351,10 @@
         {
           "type": "arrow",
           "id": "vault_api_to_prog"
+        },
+        {
+          "type": "arrow",
+          "id": "vault_ui_to_api"
         }
       ],
       "updated": 1798761600000,
@@ -19507,6 +19511,10 @@
         {
           "type": "arrow",
           "id": "vault_vapi_to_vault"
+        },
+        {
+          "type": "arrow",
+          "id": "vault_ui_to_vapi"
         }
       ],
       "updated": 1798761600000,
@@ -19860,6 +19868,84 @@
       "textAlign": "center",
       "verticalAlign": "middle",
       "containerId": "vault_papi"
+    },
+    {
+      "id": "vault_ui",
+      "type": "rectangle",
+      "x": 320,
+      "y": 5110,
+      "width": 290,
+      "height": 100,
+      "angle": 0,
+      "strokeColor": "#e8590c",
+      "backgroundColor": "transparent",
+      "fillStyle": "solid",
+      "strokeWidth": 2,
+      "strokeStyle": "solid",
+      "roughness": 1,
+      "opacity": 100,
+      "groupIds": [],
+      "frameId": null,
+      "roundness": {
+        "type": 3
+      },
+      "seed": 1080691736,
+      "version": 1,
+      "versionNonce": 1805930888,
+      "isDeleted": false,
+      "boundElements": [
+        {
+          "type": "text",
+          "id": "vault_ui_t"
+        },
+        {
+          "type": "arrow",
+          "id": "vault_ui_to_api"
+        },
+        {
+          "type": "arrow",
+          "id": "vault_ui_to_vapi"
+        }
+      ],
+      "updated": 1798761600000,
+      "link": null,
+      "locked": false
+    },
+    {
+      "id": "vault_ui_t",
+      "type": "text",
+      "x": 330,
+      "y": 5130.0,
+      "width": 270,
+      "height": 60,
+      "angle": 0,
+      "strokeColor": "#1e1e1e",
+      "backgroundColor": "transparent",
+      "fillStyle": "solid",
+      "strokeWidth": 2,
+      "strokeStyle": "solid",
+      "roughness": 1,
+      "opacity": 100,
+      "groupIds": [],
+      "frameId": null,
+      "roundness": null,
+      "seed": 541061721,
+      "version": 1,
+      "versionNonce": 1780446576,
+      "isDeleted": false,
+      "boundElements": [],
+      "updated": 1798761600000,
+      "link": null,
+      "locked": false,
+      "text": "Vaults tab and\n/clan/{slug}/vaults/{id}\n(React Query)",
+      "originalText": "Vaults tab and\n/clan/{slug}/vaults/{id}\n(React Query)",
+      "fontSize": 16,
+      "fontFamily": 5,
+      "autoResize": true,
+      "lineHeight": 1.25,
+      "textAlign": "center",
+      "verticalAlign": "middle",
+      "containerId": "vault_ui"
     },
     {
       "id": "vault_cmd_to_wd",
@@ -20384,6 +20470,112 @@
       },
       "endBinding": {
         "elementId": "vault_posts",
+        "focus": 0,
+        "gap": 4
+      },
+      "startArrowhead": null,
+      "endArrowhead": "arrow",
+      "elbowed": false
+    },
+    {
+      "id": "vault_ui_to_api",
+      "type": "arrow",
+      "x": 614,
+      "y": 5160,
+      "width": 82,
+      "height": 0,
+      "angle": 0,
+      "strokeColor": "#1e1e1e",
+      "backgroundColor": "transparent",
+      "fillStyle": "solid",
+      "strokeWidth": 2,
+      "strokeStyle": "solid",
+      "roughness": 1,
+      "opacity": 100,
+      "groupIds": [],
+      "frameId": null,
+      "roundness": {
+        "type": 2
+      },
+      "seed": 70673594,
+      "version": 1,
+      "versionNonce": 1396231972,
+      "isDeleted": false,
+      "boundElements": [],
+      "updated": 1798761600000,
+      "link": null,
+      "locked": false,
+      "points": [
+        [
+          0,
+          0
+        ],
+        [
+          82,
+          0
+        ]
+      ],
+      "lastCommittedPoint": null,
+      "startBinding": {
+        "elementId": "vault_ui",
+        "focus": 0,
+        "gap": 4
+      },
+      "endBinding": {
+        "elementId": "vault_api",
+        "focus": 0,
+        "gap": 4
+      },
+      "startArrowhead": null,
+      "endArrowhead": "arrow",
+      "elbowed": false
+    },
+    {
+      "id": "vault_ui_to_vapi",
+      "type": "arrow",
+      "x": 614,
+      "y": 5160,
+      "width": 82,
+      "height": 170,
+      "angle": 0,
+      "strokeColor": "#1e1e1e",
+      "backgroundColor": "transparent",
+      "fillStyle": "solid",
+      "strokeWidth": 2,
+      "strokeStyle": "solid",
+      "roughness": 1,
+      "opacity": 100,
+      "groupIds": [],
+      "frameId": null,
+      "roundness": {
+        "type": 2
+      },
+      "seed": 108418558,
+      "version": 1,
+      "versionNonce": 579537564,
+      "isDeleted": false,
+      "boundElements": [],
+      "updated": 1798761600000,
+      "link": null,
+      "locked": false,
+      "points": [
+        [
+          0,
+          0
+        ],
+        [
+          82,
+          170
+        ]
+      ],
+      "lastCommittedPoint": null,
+      "startBinding": {
+        "elementId": "vault_ui",
+        "focus": 0,
+        "gap": 4
+      },
+      "endBinding": {
+        "elementId": "vault_vapi",
         "focus": 0,
         "gap": 4
       },

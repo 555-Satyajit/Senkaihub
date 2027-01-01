@@ -1,4 +1,4 @@
-export const CLAN_TABS = ["feed", "chat", "wars", "members", "manage"] as const;
+export const CLAN_TABS = ["feed", "vaults", "chat", "wars", "members", "manage"] as const;
 export type ClanTab = (typeof CLAN_TABS)[number];
 
 export type ClanTool = "profile" | "applications" | "invites" | "bans" | "activity" | "danger";
@@ -19,10 +19,21 @@ export function clanTools(permissions: string[]): ClanTool[] {
   );
 }
 
+export interface ClanTabViewer {
+  isMember: boolean;
+  canManage: boolean;
+}
+
+/** The tabs this viewer has. Some of them can still be switched off by a feature flag. */
+export function clanTabs({ isMember, canManage }: ClanTabViewer): ClanTab[] {
+  return CLAN_TABS.filter((tab) =>
+    tab === "manage" ? canManage : tab === "vaults" ? isMember : true,
+  );
+}
+
 /** The tab named in the URL, or the feed when it isn't one this viewer has. */
-export function parseClanTab(value: string | null, canManage: boolean): ClanTab {
-  const tab = CLAN_TABS.find((known) => known === value) ?? "feed";
-  return tab === "manage" && !canManage ? "feed" : tab;
+export function parseClanTab(value: string | null, viewer: ClanTabViewer): ClanTab {
+  return clanTabs(viewer).find((known) => known === value) ?? "feed";
 }
 
 export function clanTabHref(slug: string, tab: ClanTab): string {

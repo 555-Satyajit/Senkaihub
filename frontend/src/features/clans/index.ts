@@ -1,7 +1,12 @@
 export { ClanDirectoryContainer } from "./containers/ClanDirectoryContainer";
 export { ClanPageContainer } from "./containers/ClanPageContainer";
+export { VaultPageContainer } from "./containers/VaultPageContainer";
 export { InviteContainer } from "./containers/InviteContainer";
 export { ClanDirectorySkeleton } from "./components/ClanDirectorySkeleton";
 export { useMyClan } from "./hooks/use-clans";
+export { useClanVault } from "./hooks/use-clan-vaults";
+export { clanErrorMessage } from "./model/clan-errors";
+export { vaultHref } from "./model/vault-view";
+export type { ClanVault } from "./model/clan";
 export { ClanCrest } from "./components/ClanCrest";
 export { ClanMessage } from "./components/ClanMessage";

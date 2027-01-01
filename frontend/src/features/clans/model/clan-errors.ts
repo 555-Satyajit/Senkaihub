@@ -31,6 +31,9 @@ const MESSAGES: Record<string, string> = {
   already_invited: "They already have an open invite.",
   reinvite_too_soon: "They turned down an invite recently. Wait a week before inviting them again.",
   too_many_invites: "There are too many open invites. Revoke one first.",
+  vault_not_found: "This vault was archived, or you can't open it.",
+  vault_exists: "Your clan already has a vault for this series.",
+  series_not_found: "That series isn't in the catalogue any more.",
   cannot_target_self: "You can't do that to yourself.",
 };
 

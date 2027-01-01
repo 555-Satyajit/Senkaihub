@@ -18,6 +18,7 @@ export interface ApiFeedPost {
   category: { id: number; name: string; slug: string; is_gallery_eligible?: boolean };
   clan?: FeedPostSchema["clan"];
   audience?: FeedPostSchema["audience"];
+  unlock_unit?: FeedPostSchema["unlock_unit"];
   image_url: string;
   thumbnail_url?: string;
   blur_data_url?: string;
@@ -67,6 +68,7 @@ export function mapApiPostToPostItem(p: ApiFeedPost): PostItem {
     },
     clan: p.clan ?? null,
     isMembersOnly: p.audience === "clan",
+    unlockUnit: p.unlock_unit ?? null,
     title: p.title,
     animeTitle: p.category.name,
     spoilerSafeFor: p.is_spoiler ? p.spoiler_threshold || "Spoiler" : undefined,

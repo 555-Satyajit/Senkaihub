@@ -16,7 +16,7 @@ import { Label } from "@/components/ui/label";
 import type { ClanConfirmation } from "../model/clan-confirmation";
 
 function ConfirmForm({
-  confirmation: { title, text, confirmLabel, note, mustType, onConfirm },
+  confirmation: { title, text, confirmLabel, isHarmless, note, mustType, onConfirm },
   onDone,
 }: {
   confirmation: ClanConfirmation;
@@ -61,7 +61,11 @@ function ConfirmForm({
         <AlertDialogCancel type="button" disabled={isBusy}>
           Cancel
         </AlertDialogCancel>
-        <AlertDialogAction type="submit" variant="destructive" disabled={isLocked || isBusy}>
+        <AlertDialogAction
+          type="submit"
+          variant={isHarmless ? "default" : "destructive"}
+          disabled={isLocked || isBusy}
+        >
           {isBusy ? "Working…" : confirmLabel}
         </AlertDialogAction>
       </AlertDialogFooter>
@@ -75,7 +79,7 @@ interface ClanConfirmDialogProps {
   onClose: () => void;
 }
 
-/** Asks before something that can't be undone. */
+/** Asks before something that can't be undone, or that shows what was hidden. */
 export function ClanConfirmDialog({ confirmation, onClose }: ClanConfirmDialogProps) {
   return (
     <AlertDialog open={confirmation !== null} onOpenChange={(open) => !open && onClose()}>

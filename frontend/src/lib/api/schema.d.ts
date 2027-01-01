@@ -551,7 +551,7 @@ export interface paths {
         };
         /**
          * Get Post
-         * @description Return a single post and its comments.
+         * @description Return a single post and its comments. 403 is `vault_locked`, for clan members only.
          */
         get: operations["apps_posts_api_get_post"];
         put?: never;
@@ -1225,6 +1225,67 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/clans/{slug}/vaults": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Vaults
+         * @description The clan's open spoiler vaults, for its members. Everybody else gets a 404.
+         */
+        get: operations["apps_clans_api_list_vaults"];
+        put?: never;
+        /** Create Vault */
+        post: operations["apps_clans_api_create_vault"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/clans/{slug}/vaults/{vault_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Archive Vault
+         * @description Close the vault for good. Its posts are kept, for their authors only.
+         */
+        delete: operations["apps_clans_api_archive_vault"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/clans/{slug}/vaults/{vault_id}/posts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Vault Posts
+         * @description The posts the caller has unlocked, newest first. Of the others only a count per unit.
+         */
+        get: operations["apps_clans_api_list_vault_posts"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/notifications/": {
         parameters: {
             query?: never;
@@ -1282,6 +1343,67 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/tracker/series": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Search Series
+         * @description Series by title: exact matches first, then titles that start with `q`.
+         */
+        get: operations["apps_tracker_api_search_series"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/tracker/me/progress": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * My Progress
+         * @description The caller's own list. Nobody else's progress is ever shown.
+         */
+        get: operations["apps_tracker_api_my_progress"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/tracker/me/progress/{series_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Set Progress
+         * @description Save the last episode or chapter finished. It may go down.
+         */
+        put: operations["apps_tracker_api_set_progress"];
+        post?: never;
+        /** Delete Progress */
+        delete: operations["apps_tracker_api_delete_progress"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -1305,6 +1427,26 @@ export interface components {
             fields?: {
                 [key: string]: string[];
             } | null;
+            vault?: components["schemas"]["VaultLockOut"] | null;
+        };
+        /**
+         * VaultLockOut
+         * @description What a locked post's page may say: where it is and when it opens. Nothing of the post.
+         */
+        VaultLockOut: {
+            /** Clan Slug */
+            clan_slug: string;
+            /** Vault Id */
+            vault_id: number;
+            /** Series Title */
+            series_title: string;
+            /**
+             * Series Kind
+             * @enum {string}
+             */
+            series_kind: "anime" | "manga";
+            /** Unlock Unit */
+            unlock_unit: number;
         };
         /**
          * FlagsResponseSchema
@@ -1719,6 +1861,10 @@ export interface components {
              * @enum {string}
              */
             audience: "public" | "clan";
+            /** Vault Id */
+            vault_id?: number | null;
+            /** Unlock Unit */
+            unlock_unit?: number | null;
             /** Image Url */
             image_url: string;
             /**
@@ -1847,6 +1993,10 @@ export interface components {
              * @enum {string}
              */
             audience: "public" | "clan";
+            /** Vault Id */
+            vault_id?: number | null;
+            /** Unlock Unit */
+            unlock_unit?: number | null;
             /** Image Url */
             image_url: string;
             /**
@@ -1908,6 +2058,10 @@ export interface components {
              * @enum {string}
              */
             audience: "public" | "clan";
+            /** Vault Id */
+            vault_id?: number | null;
+            /** Unlock Unit */
+            unlock_unit?: number | null;
             /** Image Upload Id */
             image_upload_id?: string | null;
             /**
@@ -2127,6 +2281,10 @@ export interface components {
              * @enum {string}
              */
             audience: "public" | "clan";
+            /** Vault Id */
+            vault_id?: number | null;
+            /** Unlock Unit */
+            unlock_unit?: number | null;
             /** Image Url */
             image_url: string;
             /**
@@ -2707,6 +2865,60 @@ export interface components {
             /** Max Uses */
             max_uses?: number | null;
         };
+        /** ClanVaultOut */
+        ClanVaultOut: {
+            /** Id */
+            id: number;
+            series: components["schemas"]["SeriesOut"];
+            /** My Unit */
+            my_unit: number;
+            /** Unlocked Count */
+            unlocked_count: number;
+            /** Locked Count */
+            locked_count: number;
+        };
+        /** SeriesOut */
+        SeriesOut: {
+            /** Id */
+            id: number;
+            /** Title */
+            title: string;
+            /** Title Native */
+            title_native: string;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "anime" | "manga";
+            /** Total Units */
+            total_units: number | null;
+            /** Total Confirmed */
+            total_confirmed: boolean;
+        };
+        /** ClanVaultIn */
+        ClanVaultIn: {
+            /** Series Id */
+            series_id: number;
+        };
+        /**
+         * LockedPostsOut
+         * @description All that is said about locked posts: how many open after this episode or chapter.
+         */
+        LockedPostsOut: {
+            /** Unlock Unit */
+            unlock_unit: number;
+            /** Count */
+            count: number;
+        };
+        /** VaultPostsOut */
+        VaultPostsOut: {
+            /** Items */
+            items: components["schemas"]["FeedPostOut"][];
+            /** Next Cursor */
+            next_cursor?: string | null;
+            /** Locked */
+            locked: components["schemas"]["LockedPostsOut"][];
+        };
         /** NotificationActorOut */
         NotificationActorOut: {
             /** Username */
@@ -2787,6 +2999,34 @@ export interface components {
              * @default false
              */
             all: boolean;
+        };
+        /** SeriesPageOut */
+        SeriesPageOut: {
+            /** Items */
+            items: components["schemas"]["SeriesOut"][];
+            /** Next Cursor */
+            next_cursor: string | null;
+        };
+        /** ProgressOut */
+        ProgressOut: {
+            series: components["schemas"]["SeriesOut"];
+            /** Unit */
+            unit: number;
+            /**
+             * Source
+             * @enum {string}
+             */
+            source: "self" | "file";
+            /**
+             * Updated At
+             * Format: date-time
+             */
+            updated_at: string;
+        };
+        /** ProgressIn */
+        ProgressIn: {
+            /** Unit */
+            unit: number;
         };
     };
     responses: never;
@@ -4036,6 +4276,24 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["PostDetailOut"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
                 };
             };
         };
@@ -6451,6 +6709,244 @@ export interface operations {
             };
         };
     };
+    apps_clans_api_list_vaults: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                slug: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ClanVaultOut"][];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+        };
+    };
+    apps_clans_api_create_vault: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                slug: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ClanVaultIn"];
+            };
+        };
+        responses: {
+            /** @description Created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ClanVaultOut"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+        };
+    };
+    apps_clans_api_archive_vault: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                slug: string;
+                vault_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+        };
+    };
+    apps_clans_api_list_vault_posts: {
+        parameters: {
+            query?: {
+                cursor?: string | null;
+            };
+            header?: never;
+            path: {
+                slug: string;
+                vault_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VaultPostsOut"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+        };
+    };
     apps_notifications_api_list_notifications: {
         parameters: {
             query?: {
@@ -6573,6 +7069,195 @@ export interface operations {
             };
             /** @description Unprocessable Entity */
             422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+        };
+    };
+    apps_tracker_api_search_series: {
+        parameters: {
+            query?: {
+                q?: string;
+                kind?: ("anime" | "manga") | null;
+                cursor?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SeriesPageOut"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+        };
+    };
+    apps_tracker_api_my_progress: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProgressOut"][];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+        };
+    };
+    apps_tracker_api_set_progress: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                series_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ProgressIn"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProgressOut"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+        };
+    };
+    apps_tracker_api_delete_progress: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                series_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+            /** @description Not Found */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };

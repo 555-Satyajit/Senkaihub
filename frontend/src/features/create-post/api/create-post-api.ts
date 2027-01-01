@@ -14,6 +14,9 @@ export interface CreatePostPayload {
   /** The author's own clan; leave it out for the public feed. */
   clan_slug?: PostCreateSchema["clan_slug"];
   audience?: PostCreateSchema["audience"];
+  /** A spoiler vault, and the episode or chapter after which the post is safe. Sent together. */
+  vault_id?: PostCreateSchema["vault_id"];
+  unlock_unit?: PostCreateSchema["unlock_unit"];
   /** A ready upload from POST /api/media/post-uploads. It works for one post only. */
   image_upload_id?: PostCreateSchema["image_upload_id"];
   is_spoiler: boolean;
@@ -34,6 +37,8 @@ export interface CreatePostResponse {
   category: ApiPostCategory;
   clan: PostSchema["clan"];
   audience: NonNullable<PostSchema["audience"]>;
+  vault_id?: PostSchema["vault_id"];
+  unlock_unit?: PostSchema["unlock_unit"];
   image_url: string;
   is_spoiler: boolean;
   include_in_gallery: PostSchema["include_in_gallery"];

@@ -19,6 +19,9 @@ export type MyClan = Schemas["MyClanOut"];
 export type ClanCreatePayload = Schemas["ClanCreateIn"];
 export type ClanUpdatePayload = Schemas["ClanUpdateIn"];
 
+export type ClanVault = Schemas["ClanVaultOut"];
+export type LockedPosts = Schemas["LockedPostsOut"];
+
 export type ClanFocus = ClanCardData["focus"];
 export type JoinPolicy = ClanCardData["join_policy"];
 export type ClanRole = ClanMember["role"];

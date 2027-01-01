@@ -835,6 +835,10 @@ cd frontend; pnpm test -- --run
   * `400`: `invalid_unlock_unit` (below 1, above a confirmed total, above 10,000, or sent without a vault), `vault_mismatch` (the request names another clan or a public audience), `clan_only_not_in_gallery`, `vault_post_not_pinnable`, `invalid_cursor`, `FEATURE_DISABLED`
   * `401`; `403`: `vault_locked`, `insufficient_role`, `clan_suspended` (members can still read), `onboarding_required`
   * `404`: `vault_not_found` (also for outsiders and archived vaults), `series_not_found`, `clan_not_found`; `409` `vault_exists`
+* **Frontend:** The Vaults tab of `/clan/[slug]` (members only) and `/clan/[slug]/vaults/[id]`, both behind `FeatureGate flag="clans.vaults"`, in `frontend/src/features/clans/`; series search and progress in `frontend/src/features/tracker/`.
+  * Going up asks first when it opens posts ("This unlocks posts up to episode 12."). Going down takes the posts and notifications out of the React Query cache before asking for them again, so nothing that is locked again comes back on screen.
+  * "Post in vault" opens `/create-post?clan={slug}&vault={id}`. If that vault can't be loaded, the page says so and posts nothing anywhere else.
+  * `/post/[id]` turns `vault_locked` into a "Locked until episode N" page that links to the vault. Its title and description are the same for every locked post and name neither the series nor the episode.
 * **Where it lives:** `backend/apps/clans/`: `vault_services.py`, `vault_selectors.py`, `vault_access.py`, `ClanVault`. `Post.vault` and `Post.unlock_unit` in `backend/apps/posts/models.py`. The rule is in `_visibility_q` (`backend/apps/posts/selectors.py`).
 * **How it works & Security (Interview-Grade):**
   * **Locked means not sent:** The rule is one clause of `_visibility_q`, the only copy, which the detail page, comments, shards, votes, bookmarks, reports, views and notifications all filter with. Officers who are behind are locked out too. Reports still reach the admins.

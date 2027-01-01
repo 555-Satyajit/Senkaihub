@@ -1,8 +1,12 @@
+import type { components } from "./schema";
+
 /** The API's shared error shape: {code, message, fields}. See backend common/errors.py. */
 export interface ApiErrorBody {
   code: string;
   message: string;
   fields?: Record<string, string[]> | null;
+  /** Only with `vault_locked`: where the post is and when it opens. */
+  vault?: components["schemas"]["VaultLockOut"] | null;
 }
 
 export function isApiErrorBody(error: unknown): error is ApiErrorBody {
