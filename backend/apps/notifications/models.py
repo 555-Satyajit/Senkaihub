@@ -61,6 +61,36 @@ class Notification(models.Model):
         return f"{self.kind} for {self.recipient_id}"
 
 
+class NotificationChoice(models.Model):
+    """What somebody chose for one group. Without a row the group's default holds (groups.py)."""
+
+    class Group(models.TextChoices):
+        COMMENTS = "comments", "Comments and replies"
+        FOLLOWERS = "followers", "Followers"
+        CLAN_REQUESTS = "clan_requests", "Clan invites and applications"
+        CLAN_CHANGES = "clan_changes", "Important clan changes"
+        CLAN_WARS = "clan_wars", "Clan wars"
+
+    class Choice(models.TextChoices):
+        POPUP = "popup", "Bell and popup"
+        BELL = "bell", "Bell only"
+        OFF = "off", "Off"
+
+    user = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="notification_choices"
+    )
+    group = models.CharField(max_length=20, choices=Group)
+    choice = models.CharField(max_length=10, choices=Choice)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=["user", "group"], name="notifications_choice_unique"),
+        ]
+
+    def __str__(self) -> str:
+        return f"{self.group}: {self.choice} for {self.user_id}"
+
+
 class PushSubscription(models.Model):
     """A browser that shows its user's notifications as popups. Written by push_devices only."""
 

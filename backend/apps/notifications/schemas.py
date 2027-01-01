@@ -23,6 +23,10 @@ NotificationKind = Literal[
 ]
 
 
+NotificationGroup = Literal["comments", "followers", "clan_requests", "clan_changes", "clan_wars"]
+NotificationChoiceValue = Literal["popup", "bell", "off"]
+
+
 class NotificationActorOut(Schema):
     username: str
     display_name: str
@@ -76,6 +80,22 @@ class NotificationReadIn(Schema):
         if self.all == (self.ids is not None):
             raise ValueError("Send either ids or all.")
         return self
+
+
+class NotificationGroupOut(Schema):
+    group: NotificationGroup
+    choice: NotificationChoiceValue
+    choices: list[NotificationChoiceValue]  # those this group allows
+
+
+class NotificationSettingsOut(Schema):
+    groups: list[NotificationGroupOut]
+
+
+class NotificationSettingsIn(Schema):
+    """Only what is sent changes."""
+
+    groups: dict[NotificationGroup, NotificationChoiceValue] | None = None
 
 
 class PushConfigOut(Schema):

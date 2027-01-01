@@ -10,6 +10,7 @@ from django.db import IntegrityError, transaction
 from django.utils import timezone
 
 from apps.notifications.models import Notification
+from apps.notifications.preferences import without_turned_off
 from apps.notifications.push_devices import is_push_on
 from apps.realtime.publisher import publish, user_channel
 
@@ -33,7 +34,8 @@ def notify(
     """Notify these users (by id) once the current transaction commits; nothing if it rolls back.
 
     With `replace`, one they already have with the same key is updated instead of kept as it is.
-    Nobody is told about their own action. A failure is logged and never reaches the caller.
+    Nobody is told about their own action, or about what they turned off in their settings.
+    A failure is logged and never reaches the caller.
     `recipients` is read right away, so it may be a query about rows the caller then deletes.
     """
     user_ids = set(recipients) - {actor.pk if actor else None}
@@ -52,6 +54,7 @@ def notify(
 
 def _deliver(user_ids: set[int], fields: dict, replace: bool) -> None:
     try:
+        user_ids = without_turned_off(user_ids, fields["kind"])
         if replace:
             _update_existing(user_ids, fields)
         # Accounts can be deleted between the action and now.

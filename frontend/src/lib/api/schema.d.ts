@@ -1507,6 +1507,30 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/notifications/settings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Settings
+         * @description What the caller chose to be told about, with the choices each group allows.
+         */
+        get: operations["apps_notifications_api_get_settings"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * Update Settings
+         * @description Change what is sent, and nothing if any of it is invalid. Returns all settings.
+         */
+        patch: operations["apps_notifications_api_update_settings"];
+        trace?: never;
+    };
     "/api/notifications/push": {
         parameters: {
             query?: never;
@@ -3732,6 +3756,36 @@ export interface components {
              * @default false
              */
             all: boolean;
+        };
+        /** NotificationGroupOut */
+        NotificationGroupOut: {
+            /**
+             * Group
+             * @enum {string}
+             */
+            group: "comments" | "followers" | "clan_requests" | "clan_changes" | "clan_wars";
+            /**
+             * Choice
+             * @enum {string}
+             */
+            choice: "popup" | "bell" | "off";
+            /** Choices */
+            choices: ("popup" | "bell" | "off")[];
+        };
+        /** NotificationSettingsOut */
+        NotificationSettingsOut: {
+            /** Groups */
+            groups: components["schemas"]["NotificationGroupOut"][];
+        };
+        /**
+         * NotificationSettingsIn
+         * @description Only what is sent changes.
+         */
+        NotificationSettingsIn: {
+            /** Groups */
+            groups?: {
+                [key: string]: "popup" | "bell" | "off";
+            } | null;
         };
         /** PushConfigOut */
         PushConfigOut: {
@@ -9007,6 +9061,95 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["UnreadCountOut"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+        };
+    };
+    apps_notifications_api_get_settings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NotificationSettingsOut"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+        };
+    };
+    apps_notifications_api_update_settings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NotificationSettingsIn"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NotificationSettingsOut"];
                 };
             };
             /** @description Bad Request */

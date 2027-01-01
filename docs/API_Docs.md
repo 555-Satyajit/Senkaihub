@@ -735,10 +735,12 @@ cd frontend; pnpm test -- --run
   * `GET /api/notifications/?cursor=&unread=&clans=`: `{ "items": [{ id, kind, actor: { username, display_name, avatar_url } | null, clan: { slug | null, name, tag, crest_url } | null, post: { public_id, title } | null, role, invite_code, is_new_leader, has_bye, war_outcome | null, is_read, created_at }], "next_cursor" }`, newest first, 20 per page. `clans=true` keeps those about clans.
   * `GET /api/notifications/unread-count`: `{ "count" }`
   * `POST /api/notifications/read` with `{ "ids": [..] }` (up to 100) or `{ "all": true }`: `200` with what is left as `{ "count" }`. Ids that aren't the caller's are ignored.
+  * `GET /api/notifications/settings`: `{ "groups": [{ group, choice, choices }] }`, the caller's choice for each group and the choices it allows.
+  * `PATCH /api/notifications/settings` with `{ "groups": { "<group>": "popup" | "bell" | "off" } }`: `200` with all settings, as from `GET`. Only the groups sent change; if any is invalid, none does.
   * `GET /api/notifications/push`: `{ "is_available", "public_key" }`, the VAPID public key a browser subscribes with. `false` and `""` while `notifications.push` is off or a key is missing.
   * `POST /api/notifications/push/devices` with `{ "endpoint", "p256dh", "auth" }` from the browser's `PushSubscription`: `204`. Saves this browser, or updates it and moves it to the caller. Needs `notifications.push`; 30 a minute.
   * `POST /api/notifications/push/devices/remove` with `{ "endpoint" }`: `204`, also when it isn't the caller's, which changes nothing. Works while the flags are off. Not a `DELETE`, so that the address, which is a secret, stays out of URLs.
-* **Status Codes:** `200`, `204`, `400` (`invalid_cursor`, `FEATURE_DISABLED`, `push_unavailable`, `invalid_push_address`, `invalid_push_keys`), `401`, `422`, `429`
+* **Status Codes:** `200`, `204`, `400` (`invalid_cursor`, `FEATURE_DISABLED`, `choice_not_allowed`, `push_unavailable`, `invalid_push_address`, `invalid_push_keys`), `401`, `422`, `429`
 * **Kinds:**
 
   | Kind | Who gets it |
@@ -754,7 +756,18 @@ cd frontend; pnpm test -- --run
   | `war_cancelled` | members of the registered clans, once per war |
   | `war_result` | members of every clan in the war, once per war, with `war_outcome` (`win`, `loss`, `draw` or `bye`) |
 
-* **Where it lives:** `backend/apps/notifications/` (`services.notify`, `selectors.py`, `tasks.py`; for push `push_devices.py`, `push_text.py`, `push_delivery.py`, `signals.py`).
+* **Groups:** What people choose by on the settings page. Every kind is in exactly one (`groups.py`; a test fails otherwise).
+
+  | Group | Kinds | Default | Can be `off` |
+  |---|---|---|---|
+  | `comments` | `comment`, `reply` | `popup` | Yes |
+  | `followers` | `follow` | `bell` | Yes |
+  | `clan_requests` | `clan_invited`, `clan_application`, `clan_accepted`, `clan_rejected` | `popup` | Yes |
+  | `clan_changes` | `clan_role_changed`, `clan_kicked`, `clan_leader_changed`, `clan_disbanded` | `popup` | No |
+  | `clan_wars` | `war_matched`, `war_cancelled`, `war_result` | `popup` | Yes |
+
+  `popup` is the bell and a popup, `bell` only the bell, `off` neither. Only choices that were made are stored (`notifications_notificationchoice`); without one the default holds. `notify` reads the choices of all recipients in one query and leaves out those who turned the group off: nothing is created or announced, and an existing notification isn't updated or made unread again. What is already in the bell stays.
+* **Where it lives:** `backend/apps/notifications/` (`services.notify`, `selectors.py`, `tasks.py`; for settings `groups.py`, `preferences.py`; for push `push_devices.py`, `push_text.py`, `push_delivery.py`, `signals.py`).
 * **Frontend:** `frontend/src/features/notifications/`: `model/notification-view.ts` (sentence and link for each kind), `hooks/use-notifications.ts` (the unread count: asked again when a `notification.created` event arrives (Step 31), and every 60 seconds while the tab is visible in case none does; never when signed out. A changed count reloads the lists, and opening the bell always does), `containers/NotificationListener.tsx` (in the root layout, listens for the event), `containers/NotificationsContainer.tsx` (the page and the popover), used by `components/layout/top-header.tsx`.
 * **Push (popups, also with every tab closed):**
   * **Running push:** In `backend/`, run `.venv/bin/python scripts/generate_vapid_keys.py` once. Set `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY` and `VAPID_SUBJECT` (a `mailto:` or `https:` contact for the push services) on the API and the Celery worker. In production, run a second Celery worker with `-Q push` and give the first `-Q celery`; one without `-Q` takes both queues. Run `seed_flags`, then turn on `notifications.push`. Any of the three empty keeps push off. Keep the keys: with new ones everybody has to turn push on again.
