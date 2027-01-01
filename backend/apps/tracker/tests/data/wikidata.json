@@ -1,0 +1,228 @@
+{
+ "anime_ids": {
+  "head": {
+   "vars": [
+    "item"
+   ]
+  },
+  "results": {
+   "bindings": [
+    {
+     "item": {
+      "type": "uri",
+      "value": "http://www.wikidata.org/entity/Q518169"
+     }
+    },
+    {
+     "item": {
+      "type": "uri",
+      "value": "http://www.wikidata.org/entity/Q50620988"
+     }
+    },
+    {
+     "item": {
+      "type": "uri",
+      "value": "http://www.wikidata.org/entity/Q117455980"
+     }
+    },
+    {
+     "item": {
+      "type": "uri",
+      "value": "http://www.wikidata.org/entity/Q125221706"
+     }
+    }
+   ]
+  }
+ },
+ "manga_ids": {
+  "head": {
+   "vars": [
+    "item"
+   ]
+  },
+  "results": {
+   "bindings": [
+    {
+     "item": {
+      "type": "uri",
+      "value": "http://www.wikidata.org/entity/Q518169"
+     }
+    },
+    {
+     "item": {
+      "type": "uri",
+      "value": "http://www.wikidata.org/entity/Q65231576"
+     }
+    },
+    {
+     "item": {
+      "type": "uri",
+      "value": "http://www.wikidata.org/entity/Q142071827"
+     }
+    }
+   ]
+  }
+ },
+ "anime_details": {
+  "head": {
+   "vars": [
+    "item",
+    "mal",
+    "anilist",
+    "totals",
+    "title",
+    "native"
+   ]
+  },
+  "results": {
+   "bindings": [
+    {
+     "item": {
+      "type": "uri",
+      "value": "http://www.wikidata.org/entity/Q50620988"
+     },
+     "mal": {
+      "type": "literal",
+      "value": "24439"
+     },
+     "anilist": {
+      "type": "literal",
+      "value": "20727"
+     },
+     "totals": {
+      "type": "literal",
+      "value": "24|26"
+     },
+     "title": {
+      "xml:lang": "en",
+      "type": "literal",
+      "value": "Blood Blockade Battlefront"
+     },
+     "native": {
+      "xml:lang": "ja",
+      "type": "literal",
+      "value": "血界戦線"
+     }
+    },
+    {
+     "item": {
+      "type": "uri",
+      "value": "http://www.wikidata.org/entity/Q117455980"
+     },
+     "mal": {
+      "type": "literal",
+      "value": "50265|50602"
+     },
+     "anilist": {
+      "type": "literal",
+      "value": "140960|142838"
+     },
+     "totals": {
+      "type": "literal",
+      "value": "25"
+     },
+     "title": {
+      "xml:lang": "en",
+      "type": "literal",
+      "value": "Spy × Family, season 1"
+     },
+     "native": {
+      "xml:lang": "ja",
+      "type": "literal",
+      "value": "SPY×FAMILY 第1期"
+     }
+    },
+    {
+     "item": {
+      "type": "uri",
+      "value": "http://www.wikidata.org/entity/Q125221706"
+     },
+     "mal": {
+      "type": "literal",
+      "value": "52299"
+     },
+     "anilist": {
+      "type": "literal",
+      "value": "151807"
+     },
+     "totals": {
+      "type": "literal",
+      "value": ""
+     },
+     "title": {
+      "xml:lang": "en",
+      "type": "literal",
+      "value": "Solo Leveling, season 1"
+     },
+     "native": {
+      "xml:lang": "ja",
+      "type": "literal",
+      "value": "俺だけレベルアップな件"
+     }
+    }
+   ]
+  }
+ },
+ "manga_details": {
+  "head": {
+   "vars": [
+    "item",
+    "mal",
+    "anilist",
+    "totals",
+    "title",
+    "native"
+   ]
+  },
+  "results": {
+   "bindings": [
+    {
+     "item": {
+      "type": "uri",
+      "value": "http://www.wikidata.org/entity/Q65231576"
+     },
+     "mal": {
+      "type": "literal",
+      "value": "119161"
+     },
+     "anilist": {
+      "type": "literal",
+      "value": "108556"
+     },
+     "totals": {
+      "type": "literal",
+      "value": ""
+     },
+     "title": {
+      "xml:lang": "en",
+      "type": "literal",
+      "value": "Spy × Family"
+     },
+     "native": {
+      "xml:lang": "ja",
+      "type": "literal",
+      "value": "SPY×FAMILY"
+     }
+    },
+    {
+     "item": {
+      "type": "uri",
+      "value": "http://www.wikidata.org/entity/Q142071827"
+     },
+     "mal": {
+      "type": "literal",
+      "value": "196170"
+     },
+     "anilist": {
+      "type": "literal",
+      "value": "216161"
+     },
+     "totals": {
+      "type": "literal",
+      "value": ""
+     }
+    }
+   ]
+  }
+ }
+}

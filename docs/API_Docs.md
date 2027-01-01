@@ -792,3 +792,25 @@ cd frontend; pnpm test -- --run
   * **History:** Every admin action writes an event and an admin log entry. The API never names the admin.
   * **Last activity:** `User.last_active_at` is set by `GET /api/users/me` and by writes, at most once an hour through the cache key `users:active:<id>`, and skipped while the cache is down. It isn't exposed.
   * **Inactive leaders:** The daily job `clans-replace-inactive-leaders` (04:00 UTC) looks for active clans whose leader hasn't been here for `CLAN_LEADER_INACTIVE_DAYS` (30), was deactivated, or is missing. The longest-serving active co-leader takes over, else officer, else member. The old leader becomes a member. If nobody is active, nothing changes. Each clan has its own transaction and is checked again under its lock, so running twice is harmless and one failure doesn't stop the rest.
+
+---
+
+## Step 28: Series and Progress
+* **What it is:** The anime and manga that spoiler vaults are about (Step 29), and how far each person is in them. A unit is an episode for anime and a chapter for manga.
+* **Endpoints** (`/api/tracker`):
+  * `GET /series?q=&kind=anime|manga&cursor=` (public): `{ "items": [{ id, title, title_native, kind, total_units | null, total_confirmed }], "next_cursor" }`, 20 per page. Exact titles first, then titles that start with `q`, then the rest. An `x` also finds `×` ("Spy × Family").
+  * `GET /me/progress` (signed in): `[{ series, unit, source: "self" | "file", updated_at }]`, last changed first.
+  * `PUT /me/progress/{series_id}` with `{ "unit" }` (session + CSRF + onboarding): `200` with the saved row. Creates or updates, and may go down. 0 means not started.
+  * `DELETE /me/progress/{series_id}` (session + CSRF + onboarding): `204`, also when there was nothing.
+* **Status Codes:** `400` `unit_too_high` (above a confirmed total, or above 10,000 without one), `invalid_cursor`; `401`; `403` `onboarding_required`; `404` `series_not_found`; `422` `validation_error`
+* **Filling the catalogue:** run `python manage.py import_wikidata_series` by hand. `--limit 400` takes at most 400 anime and 400 manga, for local use. It prints what was created, updated, unchanged and skipped, and why.
+  * It reads `query.wikidata.org` with a generic client name and no personal details. Wikidata is public domain (CC0). No AniList or MyAnimeList API is used, and no cover images.
+  * It matches on the Wikidata id, so it is safe to run again, also after an error. It never deletes, and never changes a series an admin edited (`is_curated`).
+  * Skipped: items without an English label, items with both an anime and a manga ID, and items that changed between the two. An ID that belongs to another series is left out and reported.
+  * Totals are hints: `total_confirmed` stays false, so they never limit anyone. Two different counts on Wikidata leave the total empty. Manga have none, because Wikidata has no chapter count here.
+  * Afterwards, open **Series** in the admin. The filter "needs checking" finds series without a total, with an unconfirmed one, or with more than one MyAnimeList ID. Saving a series there marks it curated.
+* **Where it lives:** `backend/apps/tracker/`: `models.py` (`Series`, `SeriesExternalId`, `UserProgress`), `selectors.py`, `services.py`, `wikidata.py` (queries), `catalogue_services.py` (saving).
+* **How it works & Security (Interview-Grade):**
+  * **Private:** Only the two `me` endpoints return progress, and only the caller's own.
+  * **One change at a time:** Every change of progress locks the user's row first. Two first saves for one series give one row, and the later one wins.
+  * **Whole items only:** Wikidata's service returns one row per combination of values. The queries group by item and ask for 200 items at a time, so an item with two IDs is never split across pages.

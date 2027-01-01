@@ -18945,6 +18945,796 @@
       "startArrowhead": null,
       "endArrowhead": "arrow",
       "elbowed": false
+    },
+    {
+      "id": "vault_frame",
+      "type": "rectangle",
+      "x": 280,
+      "y": 4860,
+      "width": 1900,
+      "height": 420,
+      "angle": 0,
+      "strokeColor": "#868e96",
+      "backgroundColor": "transparent",
+      "fillStyle": "solid",
+      "strokeWidth": 2,
+      "strokeStyle": "dashed",
+      "roughness": 1,
+      "opacity": 100,
+      "groupIds": [],
+      "frameId": null,
+      "roundness": {
+        "type": 3
+      },
+      "seed": 1751183542,
+      "version": 1,
+      "versionNonce": 1524815259,
+      "isDeleted": false,
+      "boundElements": [],
+      "updated": 1798761600000,
+      "link": null,
+      "locked": false
+    },
+    {
+      "id": "vault_title",
+      "type": "text",
+      "x": 300,
+      "y": 4875,
+      "width": 1100,
+      "height": 35.0,
+      "angle": 0,
+      "strokeColor": "#1e1e1e",
+      "backgroundColor": "transparent",
+      "fillStyle": "solid",
+      "strokeWidth": 2,
+      "strokeStyle": "solid",
+      "roughness": 1,
+      "opacity": 100,
+      "groupIds": [],
+      "frameId": null,
+      "roundness": null,
+      "seed": 1991160848,
+      "version": 1,
+      "versionNonce": 1707678978,
+      "isDeleted": false,
+      "boundElements": [],
+      "updated": 1798761600000,
+      "link": null,
+      "locked": false,
+      "text": "SenkaiHub Tracker (Series and Progress)",
+      "originalText": "SenkaiHub Tracker (Series and Progress)",
+      "fontSize": 28,
+      "fontFamily": 5,
+      "autoResize": true,
+      "lineHeight": 1.25,
+      "textAlign": "left",
+      "verticalAlign": "top",
+      "containerId": null
+    },
+    {
+      "id": "vault_wd",
+      "type": "rectangle",
+      "x": 320,
+      "y": 4940,
+      "width": 290,
+      "height": 100,
+      "angle": 0,
+      "strokeColor": "#e8590c",
+      "backgroundColor": "transparent",
+      "fillStyle": "solid",
+      "strokeWidth": 2,
+      "strokeStyle": "solid",
+      "roughness": 1,
+      "opacity": 100,
+      "groupIds": [],
+      "frameId": null,
+      "roundness": {
+        "type": 3
+      },
+      "seed": 216863271,
+      "version": 1,
+      "versionNonce": 1569651627,
+      "isDeleted": false,
+      "boundElements": [
+        {
+          "type": "text",
+          "id": "vault_wd_t"
+        },
+        {
+          "type": "arrow",
+          "id": "vault_cmd_to_wd"
+        }
+      ],
+      "updated": 1798761600000,
+      "link": null,
+      "locked": false
+    },
+    {
+      "id": "vault_wd_t",
+      "type": "text",
+      "x": 330,
+      "y": 4970.0,
+      "width": 270,
+      "height": 40,
+      "angle": 0,
+      "strokeColor": "#1e1e1e",
+      "backgroundColor": "transparent",
+      "fillStyle": "solid",
+      "strokeWidth": 2,
+      "strokeStyle": "solid",
+      "roughness": 1,
+      "opacity": 100,
+      "groupIds": [],
+      "frameId": null,
+      "roundness": null,
+      "seed": 49195393,
+      "version": 1,
+      "versionNonce": 1656094413,
+      "isDeleted": false,
+      "boundElements": [],
+      "updated": 1798761600000,
+      "link": null,
+      "locked": false,
+      "text": "Wikidata (CC0)\nquery.wikidata.org/sparql",
+      "originalText": "Wikidata (CC0)\nquery.wikidata.org/sparql",
+      "fontSize": 16,
+      "fontFamily": 5,
+      "autoResize": true,
+      "lineHeight": 1.25,
+      "textAlign": "center",
+      "verticalAlign": "middle",
+      "containerId": "vault_wd"
+    },
+    {
+      "id": "vault_cmd",
+      "type": "rectangle",
+      "x": 700,
+      "y": 4940,
+      "width": 290,
+      "height": 100,
+      "angle": 0,
+      "strokeColor": "#e8590c",
+      "backgroundColor": "transparent",
+      "fillStyle": "solid",
+      "strokeWidth": 2,
+      "strokeStyle": "solid",
+      "roughness": 1,
+      "opacity": 100,
+      "groupIds": [],
+      "frameId": null,
+      "roundness": {
+        "type": 3
+      },
+      "seed": 2008457808,
+      "version": 1,
+      "versionNonce": 328483972,
+      "isDeleted": false,
+      "boundElements": [
+        {
+          "type": "text",
+          "id": "vault_cmd_t"
+        },
+        {
+          "type": "arrow",
+          "id": "vault_cmd_to_wd"
+        },
+        {
+          "type": "arrow",
+          "id": "vault_cmd_to_series"
+        }
+      ],
+      "updated": 1798761600000,
+      "link": null,
+      "locked": false
+    },
+    {
+      "id": "vault_cmd_t",
+      "type": "text",
+      "x": 710,
+      "y": 4960.0,
+      "width": 270,
+      "height": 60,
+      "angle": 0,
+      "strokeColor": "#1e1e1e",
+      "backgroundColor": "transparent",
+      "fillStyle": "solid",
+      "strokeWidth": 2,
+      "strokeStyle": "solid",
+      "roughness": 1,
+      "opacity": 100,
+      "groupIds": [],
+      "frameId": null,
+      "roundness": null,
+      "seed": 703696487,
+      "version": 1,
+      "versionNonce": 729261735,
+      "isDeleted": false,
+      "boundElements": [],
+      "updated": 1798761600000,
+      "link": null,
+      "locked": false,
+      "text": "import_wikidata_series\nby hand, safe to repeat,\nskips curated series",
+      "originalText": "import_wikidata_series\nby hand, safe to repeat,\nskips curated series",
+      "fontSize": 16,
+      "fontFamily": 5,
+      "autoResize": true,
+      "lineHeight": 1.25,
+      "textAlign": "center",
+      "verticalAlign": "middle",
+      "containerId": "vault_cmd"
+    },
+    {
+      "id": "vault_series",
+      "type": "rectangle",
+      "x": 1080,
+      "y": 4940,
+      "width": 290,
+      "height": 100,
+      "angle": 0,
+      "strokeColor": "#e8590c",
+      "backgroundColor": "transparent",
+      "fillStyle": "solid",
+      "strokeWidth": 2,
+      "strokeStyle": "solid",
+      "roughness": 1,
+      "opacity": 100,
+      "groupIds": [],
+      "frameId": null,
+      "roundness": {
+        "type": 3
+      },
+      "seed": 2107257173,
+      "version": 1,
+      "versionNonce": 1676975256,
+      "isDeleted": false,
+      "boundElements": [
+        {
+          "type": "text",
+          "id": "vault_series_t"
+        },
+        {
+          "type": "arrow",
+          "id": "vault_cmd_to_series"
+        },
+        {
+          "type": "arrow",
+          "id": "vault_admin_to_series"
+        },
+        {
+          "type": "arrow",
+          "id": "vault_prog_to_series"
+        }
+      ],
+      "updated": 1798761600000,
+      "link": null,
+      "locked": false
+    },
+    {
+      "id": "vault_series_t",
+      "type": "text",
+      "x": 1090,
+      "y": 4960.0,
+      "width": 270,
+      "height": 60,
+      "angle": 0,
+      "strokeColor": "#1e1e1e",
+      "backgroundColor": "transparent",
+      "fillStyle": "solid",
+      "strokeWidth": 2,
+      "strokeStyle": "solid",
+      "roughness": 1,
+      "opacity": 100,
+      "groupIds": [],
+      "frameId": null,
+      "roundness": null,
+      "seed": 1031844592,
+      "version": 1,
+      "versionNonce": 1158205820,
+      "isDeleted": false,
+      "boundElements": [],
+      "updated": 1798761600000,
+      "link": null,
+      "locked": false,
+      "text": "tracker_series\ntracker_seriesexternalid\n(MyAnimeList / AniList ids)",
+      "originalText": "tracker_series\ntracker_seriesexternalid\n(MyAnimeList / AniList ids)",
+      "fontSize": 16,
+      "fontFamily": 5,
+      "autoResize": true,
+      "lineHeight": 1.25,
+      "textAlign": "center",
+      "verticalAlign": "middle",
+      "containerId": "vault_series"
+    },
+    {
+      "id": "vault_admin",
+      "type": "rectangle",
+      "x": 1460,
+      "y": 4940,
+      "width": 290,
+      "height": 100,
+      "angle": 0,
+      "strokeColor": "#e8590c",
+      "backgroundColor": "transparent",
+      "fillStyle": "solid",
+      "strokeWidth": 2,
+      "strokeStyle": "solid",
+      "roughness": 1,
+      "opacity": 100,
+      "groupIds": [],
+      "frameId": null,
+      "roundness": {
+        "type": 3
+      },
+      "seed": 1435943181,
+      "version": 1,
+      "versionNonce": 107760046,
+      "isDeleted": false,
+      "boundElements": [
+        {
+          "type": "text",
+          "id": "vault_admin_t"
+        },
+        {
+          "type": "arrow",
+          "id": "vault_admin_to_series"
+        }
+      ],
+      "updated": 1798761600000,
+      "link": null,
+      "locked": false
+    },
+    {
+      "id": "vault_admin_t",
+      "type": "text",
+      "x": 1470,
+      "y": 4970.0,
+      "width": 270,
+      "height": 40,
+      "angle": 0,
+      "strokeColor": "#1e1e1e",
+      "backgroundColor": "transparent",
+      "fillStyle": "solid",
+      "strokeWidth": 2,
+      "strokeStyle": "solid",
+      "roughness": 1,
+      "opacity": 100,
+      "groupIds": [],
+      "frameId": null,
+      "roundness": null,
+      "seed": 1918877628,
+      "version": 1,
+      "versionNonce": 984417226,
+      "isDeleted": false,
+      "boundElements": [],
+      "updated": 1798761600000,
+      "link": null,
+      "locked": false,
+      "text": "Django admin\nconfirm totals, is_curated",
+      "originalText": "Django admin\nconfirm totals, is_curated",
+      "fontSize": 16,
+      "fontFamily": 5,
+      "autoResize": true,
+      "lineHeight": 1.25,
+      "textAlign": "center",
+      "verticalAlign": "middle",
+      "containerId": "vault_admin"
+    },
+    {
+      "id": "vault_api",
+      "type": "rectangle",
+      "x": 700,
+      "y": 5110,
+      "width": 290,
+      "height": 100,
+      "angle": 0,
+      "strokeColor": "#e8590c",
+      "backgroundColor": "transparent",
+      "fillStyle": "solid",
+      "strokeWidth": 2,
+      "strokeStyle": "solid",
+      "roughness": 1,
+      "opacity": 100,
+      "groupIds": [],
+      "frameId": null,
+      "roundness": {
+        "type": 3
+      },
+      "seed": 1978623647,
+      "version": 1,
+      "versionNonce": 416137825,
+      "isDeleted": false,
+      "boundElements": [
+        {
+          "type": "text",
+          "id": "vault_api_t"
+        },
+        {
+          "type": "arrow",
+          "id": "vault_api_to_prog"
+        }
+      ],
+      "updated": 1798761600000,
+      "link": null,
+      "locked": false
+    },
+    {
+      "id": "vault_api_t",
+      "type": "text",
+      "x": 710,
+      "y": 5140.0,
+      "width": 270,
+      "height": 40,
+      "angle": 0,
+      "strokeColor": "#1e1e1e",
+      "backgroundColor": "transparent",
+      "fillStyle": "solid",
+      "strokeWidth": 2,
+      "strokeStyle": "solid",
+      "roughness": 1,
+      "opacity": 100,
+      "groupIds": [],
+      "frameId": null,
+      "roundness": null,
+      "seed": 2040185110,
+      "version": 1,
+      "versionNonce": 212175938,
+      "isDeleted": false,
+      "boundElements": [],
+      "updated": 1798761600000,
+      "link": null,
+      "locked": false,
+      "text": "/api/tracker/\nseries, me/progress",
+      "originalText": "/api/tracker/\nseries, me/progress",
+      "fontSize": 16,
+      "fontFamily": 5,
+      "autoResize": true,
+      "lineHeight": 1.25,
+      "textAlign": "center",
+      "verticalAlign": "middle",
+      "containerId": "vault_api"
+    },
+    {
+      "id": "vault_prog",
+      "type": "rectangle",
+      "x": 1080,
+      "y": 5110,
+      "width": 290,
+      "height": 100,
+      "angle": 0,
+      "strokeColor": "#e8590c",
+      "backgroundColor": "transparent",
+      "fillStyle": "solid",
+      "strokeWidth": 2,
+      "strokeStyle": "solid",
+      "roughness": 1,
+      "opacity": 100,
+      "groupIds": [],
+      "frameId": null,
+      "roundness": {
+        "type": 3
+      },
+      "seed": 1550465495,
+      "version": 1,
+      "versionNonce": 1617137308,
+      "isDeleted": false,
+      "boundElements": [
+        {
+          "type": "text",
+          "id": "vault_prog_t"
+        },
+        {
+          "type": "arrow",
+          "id": "vault_api_to_prog"
+        },
+        {
+          "type": "arrow",
+          "id": "vault_prog_to_series"
+        }
+      ],
+      "updated": 1798761600000,
+      "link": null,
+      "locked": false
+    },
+    {
+      "id": "vault_prog_t",
+      "type": "text",
+      "x": 1090,
+      "y": 5130.0,
+      "width": 270,
+      "height": 60,
+      "angle": 0,
+      "strokeColor": "#1e1e1e",
+      "backgroundColor": "transparent",
+      "fillStyle": "solid",
+      "strokeWidth": 2,
+      "strokeStyle": "solid",
+      "roughness": 1,
+      "opacity": 100,
+      "groupIds": [],
+      "frameId": null,
+      "roundness": null,
+      "seed": 988733947,
+      "version": 1,
+      "versionNonce": 1390241447,
+      "isDeleted": false,
+      "boundElements": [],
+      "updated": 1798761600000,
+      "link": null,
+      "locked": false,
+      "text": "tracker_userprogress\nunique (user, series),\nprivate to its owner",
+      "originalText": "tracker_userprogress\nunique (user, series),\nprivate to its owner",
+      "fontSize": 16,
+      "fontFamily": 5,
+      "autoResize": true,
+      "lineHeight": 1.25,
+      "textAlign": "center",
+      "verticalAlign": "middle",
+      "containerId": "vault_prog"
+    },
+    {
+      "id": "vault_cmd_to_wd",
+      "type": "arrow",
+      "x": 696,
+      "y": 4990,
+      "width": 82,
+      "height": 0,
+      "angle": 0,
+      "strokeColor": "#1e1e1e",
+      "backgroundColor": "transparent",
+      "fillStyle": "solid",
+      "strokeWidth": 2,
+      "strokeStyle": "solid",
+      "roughness": 1,
+      "opacity": 100,
+      "groupIds": [],
+      "frameId": null,
+      "roundness": {
+        "type": 2
+      },
+      "seed": 1622616372,
+      "version": 1,
+      "versionNonce": 1499258958,
+      "isDeleted": false,
+      "boundElements": [],
+      "updated": 1798761600000,
+      "link": null,
+      "locked": false,
+      "points": [
+        [
+          0,
+          0
+        ],
+        [
+          -82,
+          0
+        ]
+      ],
+      "lastCommittedPoint": null,
+      "startBinding": {
+        "elementId": "vault_cmd",
+        "focus": 0,
+        "gap": 4
+      },
+      "endBinding": {
+        "elementId": "vault_wd",
+        "focus": 0,
+        "gap": 4
+      },
+      "startArrowhead": null,
+      "endArrowhead": "arrow",
+      "elbowed": false
+    },
+    {
+      "id": "vault_cmd_to_series",
+      "type": "arrow",
+      "x": 994,
+      "y": 4990,
+      "width": 82,
+      "height": 0,
+      "angle": 0,
+      "strokeColor": "#1e1e1e",
+      "backgroundColor": "transparent",
+      "fillStyle": "solid",
+      "strokeWidth": 2,
+      "strokeStyle": "solid",
+      "roughness": 1,
+      "opacity": 100,
+      "groupIds": [],
+      "frameId": null,
+      "roundness": {
+        "type": 2
+      },
+      "seed": 324557816,
+      "version": 1,
+      "versionNonce": 1274904999,
+      "isDeleted": false,
+      "boundElements": [],
+      "updated": 1798761600000,
+      "link": null,
+      "locked": false,
+      "points": [
+        [
+          0,
+          0
+        ],
+        [
+          82,
+          0
+        ]
+      ],
+      "lastCommittedPoint": null,
+      "startBinding": {
+        "elementId": "vault_cmd",
+        "focus": 0,
+        "gap": 4
+      },
+      "endBinding": {
+        "elementId": "vault_series",
+        "focus": 0,
+        "gap": 4
+      },
+      "startArrowhead": null,
+      "endArrowhead": "arrow",
+      "elbowed": false
+    },
+    {
+      "id": "vault_admin_to_series",
+      "type": "arrow",
+      "x": 1456,
+      "y": 4990,
+      "width": 82,
+      "height": 0,
+      "angle": 0,
+      "strokeColor": "#1e1e1e",
+      "backgroundColor": "transparent",
+      "fillStyle": "solid",
+      "strokeWidth": 2,
+      "strokeStyle": "solid",
+      "roughness": 1,
+      "opacity": 100,
+      "groupIds": [],
+      "frameId": null,
+      "roundness": {
+        "type": 2
+      },
+      "seed": 453550466,
+      "version": 1,
+      "versionNonce": 2074429823,
+      "isDeleted": false,
+      "boundElements": [],
+      "updated": 1798761600000,
+      "link": null,
+      "locked": false,
+      "points": [
+        [
+          0,
+          0
+        ],
+        [
+          -82,
+          0
+        ]
+      ],
+      "lastCommittedPoint": null,
+      "startBinding": {
+        "elementId": "vault_admin",
+        "focus": 0,
+        "gap": 4
+      },
+      "endBinding": {
+        "elementId": "vault_series",
+        "focus": 0,
+        "gap": 4
+      },
+      "startArrowhead": null,
+      "endArrowhead": "arrow",
+      "elbowed": false
+    },
+    {
+      "id": "vault_api_to_prog",
+      "type": "arrow",
+      "x": 994,
+      "y": 5160,
+      "width": 82,
+      "height": 0,
+      "angle": 0,
+      "strokeColor": "#1e1e1e",
+      "backgroundColor": "transparent",
+      "fillStyle": "solid",
+      "strokeWidth": 2,
+      "strokeStyle": "solid",
+      "roughness": 1,
+      "opacity": 100,
+      "groupIds": [],
+      "frameId": null,
+      "roundness": {
+        "type": 2
+      },
+      "seed": 2013112821,
+      "version": 1,
+      "versionNonce": 900225256,
+      "isDeleted": false,
+      "boundElements": [],
+      "updated": 1798761600000,
+      "link": null,
+      "locked": false,
+      "points": [
+        [
+          0,
+          0
+        ],
+        [
+          82,
+          0
+        ]
+      ],
+      "lastCommittedPoint": null,
+      "startBinding": {
+        "elementId": "vault_api",
+        "focus": 0,
+        "gap": 4
+      },
+      "endBinding": {
+        "elementId": "vault_prog",
+        "focus": 0,
+        "gap": 4
+      },
+      "startArrowhead": null,
+      "endArrowhead": "arrow",
+      "elbowed": false
+    },
+    {
+      "id": "vault_prog_to_series",
+      "type": "arrow",
+      "x": 1225,
+      "y": 5106,
+      "width": 0,
+      "height": 62,
+      "angle": 0,
+      "strokeColor": "#1e1e1e",
+      "backgroundColor": "transparent",
+      "fillStyle": "solid",
+      "strokeWidth": 2,
+      "strokeStyle": "solid",
+      "roughness": 1,
+      "opacity": 100,
+      "groupIds": [],
+      "frameId": null,
+      "roundness": {
+        "type": 2
+      },
+      "seed": 1128897366,
+      "version": 1,
+      "versionNonce": 2051219080,
+      "isDeleted": false,
+      "boundElements": [],
+      "updated": 1798761600000,
+      "link": null,
+      "locked": false,
+      "points": [
+        [
+          0,
+          0
+        ],
+        [
+          0,
+          -62
+        ]
+      ],
+      "lastCommittedPoint": null,
+      "startBinding": {
+        "elementId": "vault_prog",
+        "focus": 0,
+        "gap": 4
+      },
+      "endBinding": {
+        "elementId": "vault_series",
+        "focus": 0,
+        "gap": 4
+      },
+      "startArrowhead": null,
+      "endArrowhead": "arrow",
+      "elbowed": false
     }
   ],
   "appState": {

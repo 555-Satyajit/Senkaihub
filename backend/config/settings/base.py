@@ -45,6 +45,7 @@ INSTALLED_APPS = [
     "apps.media",
     "apps.posts",
     "apps.moderation",
+    "apps.tracker",
     "apps.clans",
     "apps.notifications",
 ]
@@ -455,6 +456,13 @@ UNFOLD = {
                     },
                     {"title": "Bans", "icon": "block", "link": "/admin/clans/clanban/"},
                     {"title": "Activity", "icon": "history", "link": "/admin/clans/clanevent/"},
+                ],
+            },
+            {
+                "title": "Tracker",
+                "separator": True,
+                "items": [
+                    {"title": "Series", "icon": "movie", "link": "/admin/tracker/series/"},
                 ],
             },
             {

@@ -17,6 +17,9 @@ from apps.clans.succession_services import replace_inactive_leaders
 from apps.clans.tests.api_client import Api
 from apps.clans.tests.factories import add_user, leader_of, make_clan
 from apps.posts.tests.factories import PostFactory
+from apps.tracker.models import UserProgress
+from apps.tracker.tests.api_client import TrackerApi
+from apps.tracker.tests.factories import SeriesFactory
 from apps.users.tests.factories import UserFactory
 
 pytestmark = [
@@ -90,6 +93,11 @@ def _pin(user, clan, post):
 def _use_invite(user, invite):
     api = Api(user)
     return lambda: api.post(f"invites/{invite.code}/accept")
+
+
+def _save_progress(user, series, unit):
+    api = TrackerApi(user)
+    return lambda: api.save(series.pk, unit)
 
 
 def _run_succession() -> HttpResponse:
@@ -258,6 +266,14 @@ def test_two_people_on_a_one_use_invite():
         assert invite.uses == 1
         assert clan.memberships.count() == 2
         _check_consistent()
+
+
+def test_two_first_saves_of_progress():
+    for _ in _rounds():
+        user, series = UserFactory(), SeriesFactory()
+        results = _together(_save_progress(user, series, 3), _save_progress(user, series, 5))
+        assert results == ["200", "200"]
+        assert UserProgress.objects.get(user=user, series=series).unit in (3, 5)
 
 
 def test_replacing_an_inactive_leader_while_they_hand_over():
