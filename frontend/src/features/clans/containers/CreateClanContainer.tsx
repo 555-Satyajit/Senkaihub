@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { FormProvider, useForm } from "react-hook-form";
@@ -19,6 +19,9 @@ import {
 } from "../model/create-clan-form";
 import { ClanImagesContainer } from "./ClanImagesContainer";
 
+/** Longer than the gap between the two clicks of a double-click. */
+const DOUBLE_CLICK_MS = 500;
+
 /**
  * The three steps of founding a clan. Mounted only while its dialog is open, so every open starts
  * clean and closing it cancels a running upload.
@@ -35,6 +38,7 @@ export function CreateClanContainer({ onCreated }: { onCreated: () => void }) {
     defaultValues: EMPTY_CLAN_FORM,
   });
   const { setFocus } = form;
+  const steppedAt = useRef(0);
 
   // A refused field may be on a step that has only just been drawn again.
   useEffect(() => {
@@ -64,8 +68,14 @@ export function CreateClanContainer({ onCreated }: { onCreated: () => void }) {
   });
 
   const next = async () => {
+    // "Continue" turns into "Create clan" in the same place, so the second click of a double-click
+    // must not count: creating can't be undone.
+    if (Date.now() - steppedAt.current < DOUBLE_CLICK_MS) return;
     if (step === CREATE_STEPS.length - 1) return submit();
-    if (await form.trigger(CREATE_STEPS[step].fields, { shouldFocus: true })) setStep(step + 1);
+    if (await form.trigger(CREATE_STEPS[step].fields, { shouldFocus: true })) {
+      steppedAt.current = Date.now();
+      setStep(step + 1);
+    }
   };
 
   return (
