@@ -4,6 +4,8 @@ from django.test import Client
 
 from apps.clans.models import Clan
 from apps.clans.tests.factories import add_user, make_clan
+from apps.flags.models import FeatureFlag
+from apps.flags.services import invalidate_flags_cache
 from apps.media.models import MediaUpload
 from apps.media.tests.images import image_bytes
 from apps.posts.models import Post, PostCategory
@@ -152,3 +154,10 @@ def add_votes(duel: WarDuel, *, a: int = 0, b: int = 0, **fields) -> None:
         for choice, count in (("a", a), ("b", b))
         for _ in range(count)
     )
+
+
+def set_flag(enabled: bool) -> None:
+    FeatureFlag.objects.update_or_create(
+        key="clans.wars", defaults={"name": "Clan wars", "is_enabled": enabled}
+    )
+    invalidate_flags_cache()

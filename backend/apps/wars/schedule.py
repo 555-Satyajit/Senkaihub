@@ -14,7 +14,16 @@ from django.utils import timezone
 
 from apps.clans.models import Clan
 from apps.flags.services import is_feature_enabled
-from apps.wars import blind_copies, calendar, entry_services, lineups, matching, notices, results
+from apps.wars import (
+    blind_copies,
+    calendar,
+    entry_services,
+    lineups,
+    matching,
+    notices,
+    results,
+    standings,
+)
 from apps.wars.models import FINAL_STATUSES, War, WarSeason, WarTheme
 
 logger = logging.getLogger(__name__)
@@ -72,8 +81,7 @@ def close_registration(war_id: int, now: datetime) -> bool:
     if len(clan_ids) < MIN_CLANS:
         _cancel(war)
         return True
-    # Every clan has 0 points until wars have results.
-    matching.create_matches(war, clan_ids, points={})
+    matching.create_matches(war, clan_ids, points=standings.points_of(war.season))
     _set_status(war, War.Status.SUBMISSION)
     notices.tell_matched(war)
     return True
@@ -132,10 +140,13 @@ def publish(war_id: int, now: datetime) -> bool:
     war = _lock_due(war_id, War.Status.REVIEW, "results_at", now)
     if war is None:
         return False
+    season = standings.lock_season(war.season_id)
     _lock_clans(war)
     results.settle_matches(war)
     entry_services.unseal(war, publish=True)
     _set_status(war, War.Status.PUBLISHED)
+    standings.rebuild(season)
+    notices.tell_results(war)
     return True
 
 
@@ -177,6 +188,7 @@ def finish_season(now: datetime) -> None:
             return
         season.status = WarSeason.Status.FINISHED
         season.save(update_fields=["status"])
+        standings.give_awards(season)
 
 
 def _lock_opening() -> None:

@@ -178,6 +178,13 @@ class HofSnapshotOut(Schema):
     author_avatar_url: str = ""
 
 
+class HofClanOut(Schema):
+    slug: str | None  # null when the clan has no page any more
+    name: str
+    tag: str
+    crest_url: str
+
+
 class HallOfFameEntryOut(Schema):
     rank: int
     score: float
@@ -187,6 +194,7 @@ class HallOfFameEntryOut(Schema):
     snapshot: HofSnapshotOut
     post_removed: bool = False
     private_creator: bool = False
+    clan: HofClanOut | None = None  # the author's clan when they won
     awarded_at: datetime
 
 

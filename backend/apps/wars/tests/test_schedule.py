@@ -4,8 +4,6 @@ import pytest
 from django.core.management import call_command
 
 from apps.clans.membership_services import disband_clan
-from apps.flags.models import FeatureFlag
-from apps.flags.services import invalidate_flags_cache
 from apps.notifications.models import Notification
 from apps.wars import calendar, schedule
 from apps.wars.models import War, WarMatch, WarSeason, WarTheme
@@ -20,18 +18,12 @@ from apps.wars.tests.helpers import (
     add_themes,
     big_clan,
     enter_clans,
+    set_flag,
 )
 
 pytestmark = pytest.mark.django_db
 
 SECOND = timedelta(seconds=1)
-
-
-def set_flag(enabled: bool) -> None:
-    FeatureFlag.objects.update_or_create(
-        key="clans.wars", defaults={"name": "Clan wars", "is_enabled": enabled}
-    )
-    invalidate_flags_cache()
 
 
 def test_the_default_slot_is_a_week_from_monday(settings):

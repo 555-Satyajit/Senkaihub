@@ -488,6 +488,7 @@ class HallOfFameEntryAdmin(ModelAdmin):
         "rank",
         "post",
         "author",
+        "clan",
         "score",
         "shards",
         "comments",
@@ -501,6 +502,7 @@ class HallOfFameEntryAdmin(ModelAdmin):
     )
     readonly_fields = (
         "author",
+        "clan",
         "score",
         "shards",
         "comments",

@@ -105,5 +105,93 @@ class BallotOut(Schema):
     remaining: int  # with the skipped ones
 
 
+class WarResultPostOut(Schema):
+    public_id: UUID
+    title: str
+    image_url: str
+    thumbnail_url: str
+    blur_data_url: str
+    is_spoiler: bool
+
+
+class WarResultEntryOut(Schema):
+    votes: int  # without the ones an admin voided
+    artist: ClanPersonOut | None  # null for a private creator or a deleted account
+    private_creator: bool
+    post: WarResultPostOut | None  # null for a private creator and when it was removed
+
+
+class WarDuelOut(Schema):
+    slot: int
+    entry_a: WarResultEntryOut | None  # null when the clan had no drawing here
+    entry_b: WarResultEntryOut | None
+    result: Literal["a", "b", "draw"]
+    is_walkover: bool  # a drawing was missing or didn't count, so the votes didn't decide
+
+
+class WarResultMatchOut(WarMatchOut):
+    result: MatchResult
+    duels: list[WarDuelOut]
+
+
+class WarResultsOut(Schema):
+    war_id: int
+    season: int
+    number: int
+    theme: WarThemeOut
+    results_at: datetime
+    matches: list[WarResultMatchOut]
+
+
+class WarSeasonOut(Schema):
+    number: int
+    status: Literal["active", "finished"]
+    starts_at: datetime
+    ends_at: datetime
+
+
+class WarStandingOut(Schema):
+    rank: int
+    clan: ClanMiniOut | None  # null for a clan that is suspended or disbanded by now
+    vp: int
+    wins: int
+    draws: int
+    losses: int
+    byes: int
+    duels_won: int
+
+
+class WarLeaderboardOut(Schema):
+    season: WarSeasonOut | None  # null before the first season
+    seasons: list[int]  # every season's number, newest first
+    items: list[WarStandingOut]
+
+
+class WarRecordOut(Schema):
+    wins: int
+    draws: int
+    losses: int
+    byes: int
+
+
+class ClanWarOut(Schema):
+    war_id: int
+    season: int
+    number: int
+    theme: str
+    results_at: datetime
+    opponent: ClanMiniOut | None  # null for a bye, and for a clan that is hidden or gone by now
+    outcome: Literal["win", "loss", "draw", "bye"]
+    duels_won: int
+    duels_lost: int
+    vp: int
+
+
+class ClanWarPageOut(Schema):
+    record: WarRecordOut  # over all seasons
+    items: list[ClanWarOut]
+    next_cursor: str | None
+
+
 class VoteIn(Schema):
     choice: Literal["left", "right"]

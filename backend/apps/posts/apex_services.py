@@ -12,6 +12,7 @@ from django.db import IntegrityError, connection, transaction
 from django.db.models import Count, F, Q, QuerySet
 from django.utils import timezone
 
+from apps.clans.models import Clan
 from apps.users.selectors import profile_cache_key
 from common.errors import RuleViolation
 
@@ -215,7 +216,7 @@ def invalidate_hof_cache(
     try:
         # The new version comes first: a reader that loaded rows before this write can then no
         # longer store them as current, even if it does so after the delete.
-        cache.set(APEX_HOF_CACHE_VER_KEY, uuid4().hex[:12], timeout=None)
+        _expire_hof_cache()
         cache.delete_many(keys)
     except Exception:
         logger.exception(
@@ -281,12 +282,31 @@ def last_settled_rank(entries: Iterable[HallOfFameEntry]) -> int:
     return max((e.rank for e in entries if e.status == published and not e.is_manual), default=0)
 
 
+def credit_clan(entry: HallOfFameEntry) -> None:
+    """Credit the clan that the author is in now, which needn't be the one they posted to."""
+    clan = Clan.objects.filter(memberships__user=entry.author_id).first()
+    entry.clan = clan
+    entry.clan_name = clan.name if clan else ""
+    entry.clan_tag = clan.tag if clan else ""
+
+
+def rename_credited_clan(clan: Clan) -> None:
+    """Take a name that an admin reset out of the Hall of Fame too, where it would return once the
+    clan disbands."""
+    if HallOfFameEntry.objects.filter(clan=clan).update(clan_name=clan.name):
+        transaction.on_commit(_expire_hof_cache, robust=True)
+
+
+def _expire_hof_cache() -> None:
+    cache.set(APEX_HOF_CACHE_VER_KEY, uuid4().hex[:12], timeout=None)
+
+
 def provisional_entry(
     period_type: str, period_key: str, scope: str, rank: int, candidate: RankedPost
 ) -> HallOfFameEntry:
     """An unsaved computed entry, which admins can review before it goes public."""
     post, score, shards, comments = candidate
-    return HallOfFameEntry(
+    entry = HallOfFameEntry(
         period_type=period_type,
         period_key=period_key,
         scope=scope,
@@ -299,6 +319,8 @@ def provisional_entry(
         snapshot=build_hof_snapshot(post),
         status=HallOfFameEntry.Status.PROVISIONAL,
     )
+    credit_clan(entry)
+    return entry
 
 
 def compute_hall_of_fame_by_scope(
@@ -452,6 +474,7 @@ def save_manual_hof_entry(entry: HallOfFameEntry, *, curated_by) -> HallOfFameEn
         entry.is_manual = True
         entry.curated_by = curated_by
         entry.author = post.author
+        credit_clan(entry)
         entry.snapshot = build_hof_snapshot(post)
         entry.shards = shards
         entry.comments = comments

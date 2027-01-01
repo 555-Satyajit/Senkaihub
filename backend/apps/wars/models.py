@@ -169,6 +169,8 @@ class WarEntry(models.Model):
     slot = models.PositiveSmallIntegerField(null=True, blank=True)  # its place in the lineup, 1-3
     # The copy that voters see. Nothing about it leads to the artist or the clan.
     blind_image_url = models.URLField(max_length=500, blank=True)
+    # Decided when the results are calculated: the drawing didn't count, so its opponent won.
+    is_out = models.BooleanField(default=False)
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:
@@ -260,3 +262,46 @@ class WarVote(models.Model):
 
     def __str__(self) -> str:
         return f"Vote {self.pk} in duel {self.duel_id}"
+
+
+class ClanSeasonStanding(models.Model):
+    """One clan's row in a season's table. Only standings.rebuild writes it, from match results."""
+
+    season = models.ForeignKey(WarSeason, on_delete=models.CASCADE, related_name="standings")
+    clan = models.ForeignKey(
+        "clans.Clan", on_delete=models.CASCADE, related_name="season_standings"
+    )
+    rank = models.PositiveIntegerField()
+    vp = models.PositiveIntegerField()
+    wins = models.PositiveSmallIntegerField()
+    draws = models.PositiveSmallIntegerField()
+    losses = models.PositiveSmallIntegerField()
+    byes = models.PositiveSmallIntegerField()
+    duels_won = models.PositiveSmallIntegerField()
+
+    class Meta:
+        ordering = ["season", "rank"]
+        constraints = [
+            models.UniqueConstraint(fields=["season", "clan"], name="wars_standing_clan_unique"),
+            models.UniqueConstraint(fields=["season", "rank"], name="wars_standing_rank_unique"),
+        ]
+
+    def __str__(self) -> str:
+        return f"{self.clan_id}: rank {self.rank} in season {self.season_id}"
+
+
+class ClanAward(models.Model):
+    """A place among the first three of a finished season."""
+
+    clan = models.ForeignKey("clans.Clan", on_delete=models.CASCADE, related_name="war_awards")
+    season = models.ForeignKey(WarSeason, on_delete=models.CASCADE, related_name="awards")
+    rank = models.PositiveSmallIntegerField()
+
+    class Meta:
+        ordering = ["season", "rank"]
+        constraints = [
+            models.UniqueConstraint(fields=["season", "rank"], name="wars_award_rank_unique"),
+        ]
+
+    def __str__(self) -> str:
+        return f"Rank {self.rank} in season {self.season_id} for clan {self.clan_id}"

@@ -19,6 +19,7 @@ class Notification(models.Model):
         CLAN_DISBANDED = "clan_disbanded", "Clan disbanded"
         WAR_MATCHED = "war_matched", "Clan war matched"
         WAR_CANCELLED = "war_cancelled", "Clan war cancelled"
+        WAR_RESULT = "war_result", "Clan war result"
 
     recipient = models.ForeignKey(
         settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="notifications"

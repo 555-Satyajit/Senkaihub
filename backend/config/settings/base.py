@@ -404,6 +404,9 @@ WAR_REVIEW_MINUTES = env.int("WAR_REVIEW_MINUTES", default=24 * 60)
 WAR_SEASON_WARS = env.int("WAR_SEASON_WARS", default=8)
 WAR_MIN_MEMBERS = env.int("WAR_MIN_MEMBERS", default=5)
 WAR_MIN_VOTER_TRUST_LEVEL = env.int("WAR_MIN_VOTER_TRUST_LEVEL", default=1)
+WAR_MIN_DUEL_VOTES = env.int("WAR_MIN_DUEL_VOTES", default=10)  # with fewer it is a draw
+# Victory points per match.
+WAR_VP_WIN, WAR_VP_DRAW, WAR_VP_LOSS, WAR_VP_BYE = 3, 1, 0, 1
 
 # How long notifications are kept, read or not.
 NOTIFICATION_RETENTION_DAYS = 90

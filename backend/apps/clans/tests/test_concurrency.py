@@ -19,19 +19,30 @@ from apps.clans.role_services import transfer_leadership
 from apps.clans.succession_services import replace_inactive_leaders
 from apps.clans.tests.api_client import Api
 from apps.clans.tests.factories import add_user, leader_of, make_clan
+from apps.notifications.models import Notification
+from apps.posts.models import Post
 from apps.posts.tests.factories import PostFactory
 from apps.tracker.models import UserProgress
 from apps.tracker.tests.api_client import TrackerApi
 from apps.tracker.tests.factories import SeriesFactory
 from apps.users.tests.factories import UserFactory
-from apps.wars import schedule
-from apps.wars.models import War, WarDuel, WarEntry, WarSeason, WarTheme, WarVote
+from apps.wars import results, schedule
+from apps.wars.models import (
+    ClanSeasonStanding,
+    War,
+    WarDuel,
+    WarEntry,
+    WarSeason,
+    WarTheme,
+    WarVote,
+)
 from apps.wars.tests.helpers import (
     MONDAY,
     TUESDAY,
     WarApi,
     add_entry,
     add_themes,
+    add_votes,
     big_clan,
     drawing_category,
     enter_clans,
@@ -589,3 +600,28 @@ def test_two_votes_by_one_person(fake_r2):
         )
         assert results == ["201", "already_voted"]
         assert WarVote.objects.count() == 1
+
+
+def test_two_workers_publishing_while_an_admin_recalculates(fake_r2):
+    for _ in _rounds():
+        clans = [big_clan(), big_clan()]
+        war = _war_between(*clans)
+        for clan in clans:
+            add_entry(war, clan, r2=fake_r2)
+        schedule.advance_wars(war.voting_closes_at)
+        add_votes(WarDuel.objects.get(slot=1), a=11)
+
+        def recalculate(pk=war.pk):
+            results.recalculate(pk)
+            return HttpResponse()
+
+        publishing = [_advance(war.results_at)] * 2
+        assert _together(*publishing, recalculate) == ["200"] * 3
+        war.refresh_from_db()
+        assert war.status == "published"
+        points = ClanSeasonStanding.objects.values_list("vp", flat=True)
+        assert sorted(points) == [0, 3]
+        told = Notification.objects.filter(kind="war_result")
+        assert told.count() == sum(clan.memberships.count() for clan in clans)
+        assert set(Post.objects.values_list("audience", flat=True)) == {"public"}
+        Post.objects.all().delete()

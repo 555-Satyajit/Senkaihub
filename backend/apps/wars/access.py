@@ -1,6 +1,6 @@
 """Finds the war somebody is asking about and the clan they act for.
 
-Locks are always taken in this order: the war, then clans by id, then posts by id, then entries.
+Locks are always taken in this order: the war, its season, clans by id, posts by id, then entries.
 Taking somebody out of a clan locks the clan without the war and never asks for the war after
 that, so it can't deadlock with a step of the war.
 """

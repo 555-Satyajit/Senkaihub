@@ -15,6 +15,7 @@ from apps.clans.models import (
     ClanRole,
 )
 from apps.clans.permissions import ROLE_ORDER, has_permission, permissions_for
+from apps.wars import standings
 from common.cursors import decode_count_cursor, decode_time_cursor, encode_cursor
 from common.errors import RuleViolation
 
@@ -55,7 +56,13 @@ def clan_mini(clan: Clan) -> dict:
     return {"slug": clan.slug, "name": clan.name, "tag": clan.tag, "crest_url": clan.crest_url}
 
 
-def clan_card(clan: Clan) -> dict:
+def clan_cards(clans: list[Clan]) -> list[dict]:
+    """Cards with the clans' places in the war season, in one query for all of them."""
+    places = standings.places_of([clan.pk for clan in clans])
+    return [_clan_card(clan, places.get(clan.pk)) for clan in clans]
+
+
+def _clan_card(clan: Clan, place: standings.Place | None) -> dict:
     return {
         **clan_mini(clan),
         "motto": clan.motto,
@@ -64,6 +71,8 @@ def clan_card(clan: Clan) -> dict:
         "banner_url": clan.banner_url,
         "member_count": clan.member_count,
         "max_members": settings.CLAN_MAX_MEMBERS,
+        "season_vp": place.vp if place else None,
+        "season_rank": place.rank if place else None,
     }
 
 
@@ -92,13 +101,14 @@ def _detail(clan: Clan, membership: ClanMembership | None, viewer) -> dict:
         .first()
     )
     return {
-        **clan_card(clan),
+        **clan_cards([clan])[0],
         "description": clan.description,
         "role_titles": clan.role_titles,
         "created_at": clan.created_at,
         "is_suspended": clan.status == Clan.Status.SUSPENDED,
         # Only missing after the leader's account was deleted.
         "leader": _person(leader.user) if leader else None,
+        "awards": standings.awards_of(clan.pk),
         "viewer": _viewer(clan, membership, viewer),
     }
 
@@ -162,7 +172,7 @@ def clan_members(slug: str, viewer) -> list[dict]:
 def list_clans(
     *, q: str = "", focus: str | None = None, sort: str = "newest", cursor: str | None, limit: int
 ) -> dict:
-    """One page of the directory. Active clans only, in a single query whatever the page size."""
+    """One page of the directory. Active clans only, in two queries whatever the page size."""
     clans = Clan.objects.filter(status=Clan.Status.ACTIVE)
     q = q.replace("\x00", "").strip()  # Postgres refuses NUL characters
     if q:
@@ -180,7 +190,7 @@ def list_clans(
     page = rows[:limit]
     more = len(rows) > limit
     return {
-        "items": [clan_card(clan) for clan in page],
+        "items": clan_cards(page),
         "next_cursor": encode_cursor(sort, getattr(page[-1], field), page[-1].id) if more else None,
     }
 
@@ -276,7 +286,7 @@ def invite_preview(code: str, viewer) -> dict:
     else:
         for_you = None
     return {
-        "clan": clan_card(invite.clan),
+        "clan": clan_cards([invite.clan])[0],
         "valid": invite.is_open,
         "is_direct": is_direct,
         "for_you": for_you,

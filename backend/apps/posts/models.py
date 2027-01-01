@@ -382,6 +382,13 @@ class HallOfFameEntry(models.Model):
         on_delete=models.SET_NULL,
         related_name="hall_of_fame_entries",
     )
+    # The clan the author was in when the entry was made. The name and tag are for after it has
+    # disbanded.
+    clan = models.ForeignKey(
+        "clans.Clan", null=True, blank=True, on_delete=models.SET_NULL, related_name="+"
+    )
+    clan_name = models.CharField(max_length=40, blank=True, db_default="")
+    clan_tag = models.CharField(max_length=5, blank=True, db_default="")
     score = models.FloatField()
     shards = models.PositiveIntegerField(default=0)  # S_period at snapshot time
     comments = models.PositiveIntegerField(default=0)  # C_period at snapshot time

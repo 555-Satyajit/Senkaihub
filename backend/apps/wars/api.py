@@ -7,14 +7,23 @@ from ninja.security import django_auth
 from ninja.throttling import BaseThrottle, UserRateThrottle
 
 from apps.flags.decorators import require_feature
-from apps.wars import ballot, entry_services, registration_services, selectors, vote_services
+from apps.wars import (
+    ballot,
+    entry_services,
+    registration_services,
+    result_selectors,
+    selectors,
+    vote_services,
+)
 from apps.wars.schemas import (
     BallotOut,
     VoteIn,
     WarEntryIn,
     WarEntryOut,
+    WarLeaderboardOut,
     WarLineupIn,
     WarOut,
+    WarResultsOut,
     WarScheduleOut,
 )
 from common.auth import onboarded_auth
@@ -143,6 +152,20 @@ def vote(request: HttpRequest, duel_id: UUID, payload: VoteIn):
     ip_hash = hash_ip(BaseThrottle().get_ident(request) or "")
     vote_services.cast_vote(request.auth, duel_id, payload.choice, ip_hash=ip_hash)
     return Status(201, None)
+
+
+@router.get("/leaderboard", response={200: WarLeaderboardOut, **_errors(404, 422)}, auth=None)
+@require_feature("clans.wars")
+def get_leaderboard(request: HttpRequest, season: int | None = None):
+    """The table of a season, by default the newest one."""
+    return result_selectors.get_leaderboard(season)
+
+
+@router.get("/{war_id}/results", response={200: WarResultsOut, **_errors(404)}, auth=None)
+@require_feature("clans.wars")
+def get_results(request: HttpRequest, war_id: int):
+    """Who drew what, the votes and the winners. 404 until the war is published."""
+    return result_selectors.get_results(war_id)
 
 
 # Last: its path would also match the fixed ones above.
