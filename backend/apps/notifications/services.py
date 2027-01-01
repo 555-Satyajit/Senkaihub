@@ -127,8 +127,9 @@ def _queue_pushes(notification_ids: list[int]) -> None:
 
     try:
         if is_push_on():
-            # No retries: whoever caused the notification is waiting for their answer.
-            send_pushes_task.apply_async((notification_ids,), retry=False)
+            # With the default retries: without a broker this fails within a second, while
+            # retry=False waits for six.
+            send_pushes_task.delay(notification_ids)
     except Exception:
         logger.exception("Could not queue pushes for %s notification(s)", len(notification_ids))
 

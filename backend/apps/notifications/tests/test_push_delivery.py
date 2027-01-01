@@ -169,7 +169,7 @@ def test_bell_works_while_push_is_off(run, service, settings, off):
 
 def test_bell_works_while_the_queue_is_down(run, caplog):
     user = UserFactory()
-    with mock.patch.object(tasks.send_pushes_task, "apply_async", side_effect=OSError):
+    with mock.patch.object(tasks.send_pushes_task, "delay", side_effect=OSError):
         run(services.notify, [user.pk], Kind.FOLLOW)
     assert Notification.objects.filter(recipient=user).exists()
     assert "Could not queue pushes" in caplog.text
