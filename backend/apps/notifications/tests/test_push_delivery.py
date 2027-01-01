@@ -21,6 +21,7 @@ from apps.posts.services import add_comment
 from apps.posts.tests.factories import PostFactory
 from apps.users.services import follow
 from apps.users.tests.factories import UserFactory
+from config.celery import app as celery_app
 
 pytestmark = pytest.mark.django_db
 Kind = Notification.Kind
@@ -71,7 +72,11 @@ def run(django_capture_on_commit_callbacks):
 
 def _device(user, name="a") -> PushSubscription:
     return PushSubscription.objects.create(
-        user=user, endpoint=f"https://push.test/{user.pk}/{name}", p256dh="p", auth="a"
+        user=user,
+        endpoint=f"https://push.test/{user.pk}/{name}",
+        p256dh="p",
+        auth="a",
+        session_expires_at=timezone.now() + timedelta(days=14),
     )
 
 
@@ -147,6 +152,19 @@ def test_device_that_moved_to_somebody_else_gets_nothing_of_the_last_person(serv
     assert service.sent == []
 
 
+def test_nothing_is_sent_or_kept_waiting_after_the_session_ends(service):
+    user = UserFactory()
+    notification, device = _notification(user), _device(user)
+    device.session_expires_at = timezone.now() + timedelta(hours=1)
+    device.save()
+    _send(notification, device)
+    assert 3500 < service.sent[0]["options"]["ttl"] <= 3600
+    device.session_expires_at = timezone.now()
+    device.save()
+    _send(notification, device)
+    assert len(service.sent) == 1
+
+
 def test_deactivated_user_gets_nothing(service):
     user = UserFactory(is_active=False)
     _send(_notification(user), _device(user))
@@ -214,6 +232,14 @@ def test_other_failures_are_logged_without_secrets(service, answer, caplog):
     assert f"device {device.pk}" in caplog.text
     assert "push.test" not in caplog.text
     assert "the-private-key" not in caplog.text
+
+
+def test_pushes_have_a_queue_of_their_own():
+    route = celery_app.amqp.router.route({}, tasks.send_push_task.name)
+    assert route["queue"].name == "push"
+    # Queues that share a key would each get every task.
+    keys = [queue.routing_key for queue in celery_app.amqp.queues.values()]
+    assert len(keys) == len(set(keys))
 
 
 def test_redirects_are_not_followed():

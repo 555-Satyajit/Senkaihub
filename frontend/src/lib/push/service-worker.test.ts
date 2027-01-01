@@ -7,7 +7,6 @@ const source = readFileSync(new URL("../../../public/sw.js", import.meta.url), "
 type Listener = (event: Record<string, unknown>) => void;
 
 let listeners: Record<string, Listener>;
-let tabs: { url: string; focus: () => Promise<unknown>; navigate: (url: string) => Promise<void> }[];
 const showNotification = vi.fn();
 const openWindow = vi.fn();
 const navigate = vi.fn();
@@ -15,11 +14,11 @@ const navigate = vi.fn();
 beforeEach(() => {
   vi.clearAllMocks();
   listeners = {};
-  tabs = [];
+  const tab = { url: `${ORIGIN}/post/p1`, navigate, focus: async () => tab };
   const self = {
     location: { origin: ORIGIN },
     registration: { showNotification },
-    clients: { matchAll: async () => tabs, openWindow },
+    clients: { matchAll: async () => [tab], openWindow },
     addEventListener: (type: string, listener: Listener) => (listeners[type] = listener),
   };
   new Function("self", source)(self);
@@ -34,11 +33,6 @@ async function send(type: string, event: Record<string, unknown>) {
 const push = (text: string) => send("push", { data: { json: () => JSON.parse(text) } });
 const click = (data: unknown) =>
   send("notificationclick", { notification: { close: vi.fn(), data } });
-const openTab = (path: string) => {
-  const tab = { url: `${ORIGIN}${path}`, navigate, focus: async () => tab };
-  tabs.push(tab);
-};
-
 it("shows what the server sent", async () => {
   await push('{"id":3,"title":"Aki","body":"replied","url":"/post/p1","tag":"p1"}');
   expect(showNotification).toHaveBeenCalledWith(
@@ -73,12 +67,8 @@ it.each([
   expect(openWindow).toHaveBeenCalledWith(`${ORIGIN}${opened}`);
 });
 
-it("uses an open tab, but not one where a post is being written", async () => {
-  openTab("/create-post");
+it("leaves open tabs alone, even one that shows the same page", async () => {
   await click({ url: "/post/p1", id: 3 });
-  expect(openWindow).toHaveBeenCalledOnce();
-  openTab("/feed");
-  await click({ url: "/post/p1", id: 3 });
-  expect(navigate).toHaveBeenCalledWith(`${ORIGIN}/post/p1?notification=3`);
-  expect(openWindow).toHaveBeenCalledOnce();
+  expect(openWindow).toHaveBeenCalledWith(`${ORIGIN}/post/p1?notification=3`);
+  expect(navigate).not.toHaveBeenCalled();
 });

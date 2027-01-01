@@ -33,6 +33,9 @@ Background worker and scheduler:
 .venv/bin/celery -A config beat -l info
 ```
 
+This worker takes both queues. In production, run two, so that a slow push service can't hold up
+media and moderation tasks: one with `-Q celery` and one with `-Q push`.
+
 Valkey runs one instance with two logical databases: db 0 for the Celery broker and db 1 for
 the Django cache. Its config is [infra/valkey/valkey.conf](../infra/valkey/valkey.conf). In
 production, mount the same file and pass a strong `--requirepass` from a Dokploy secret.

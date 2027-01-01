@@ -1,6 +1,7 @@
 """Saving and removing push devices: whose they are, and which addresses are accepted."""
 
 import pytest
+from django.contrib.sessions.models import Session
 from django.test import Client
 
 from apps.flags.models import FeatureFlag
@@ -79,6 +80,8 @@ def test_saving_twice_keeps_one_row_and_takes_the_new_session():
     device = PushSubscription.objects.get()
     assert device.auth.startswith("B")
     assert second.session.session_key not in device.session_hash
+    session = Session.objects.get(session_key=second.session.session_key)
+    assert device.session_expires_at == session.expire_date
     second.post("/api/users/logout")
     assert not PushSubscription.objects.exists()
 

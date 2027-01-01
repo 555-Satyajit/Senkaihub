@@ -6,6 +6,7 @@ from pathlib import Path
 import environ
 from celery.schedules import crontab
 from corsheaders.defaults import default_headers
+from kombu import Queue
 
 BASE_DIR = Path(__file__).resolve().parent.parent.parent
 
@@ -184,6 +185,11 @@ CELERY_RESULT_BACKEND = None
 CELERY_TASK_ACKS_LATE = True
 CELERY_TASK_REJECT_ON_WORKER_LOST = True
 CELERY_WORKER_PREFETCH_MULTIPLIER = 1
+# Pushes wait on other companies' servers, so they have a queue of their own. A worker started
+# without -Q takes both; give "push" its own, so that a slow push service can't hold up the rest.
+# Without a routing key each, both queues would get every task, and each would run twice.
+CELERY_TASK_QUEUES = [Queue("celery", routing_key="celery"), Queue("push", routing_key="push")]
+CELERY_TASK_ROUTES = {"apps.notifications.tasks.send_push_task": {"queue": "push"}}
 CELERY_TIMEZONE = TIME_ZONE
 CELERY_BEAT_SCHEDULER = "django_celery_beat.schedulers:DatabaseScheduler"
 # The database scheduler copies these entries into its tables when beat starts.

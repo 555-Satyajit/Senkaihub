@@ -16,7 +16,7 @@ from apps.notifications.selectors import unread_notification
 
 logger = logging.getLogger(__name__)
 
-# How long a push service keeps it for a device that is offline. Older ones aren't sent at all.
+# How long a push service keeps it for a device that is offline, at most. Older ones aren't sent.
 EXPIRES_AFTER = timedelta(days=1)
 TIMEOUT_SECONDS = 10
 
@@ -47,6 +47,9 @@ def send_push(notification_id: int, device_id: int) -> None:
     device = PushSubscription.objects.select_related("user").filter(pk=device_id).first()
     if device is None or not device.user.is_active:
         return
+    session_left = device.session_expires_at - timezone.now()
+    if session_left <= timedelta(0):
+        return  # the browser looks signed out, and somebody else may be using it
     # Asked for as the device's owner of this moment: it may have moved to somebody else.
     notification = unread_notification(
         device.user, notification_id, since=timezone.now() - EXPIRES_AFTER
@@ -60,10 +63,14 @@ def send_push(notification_id: int, device_id: int) -> None:
         # News about one post replaces the last, on the device and while waiting for it. A topic
         # has at most 32 characters, which is exactly the id without its dashes.
         payload["tag"] = headers["Topic"] = post["public_id"].hex
-    _post(device, json.dumps(payload, ensure_ascii=False), headers)
+    _post(
+        device, json.dumps(payload, ensure_ascii=False), headers, min(EXPIRES_AFTER, session_left)
+    )
 
 
-def _post(device: PushSubscription, payload: str, headers: dict[str, str]) -> None:
+def _post(
+    device: PushSubscription, payload: str, headers: dict[str, str], expires_after: timedelta
+) -> None:
     """Logs only status codes and error names: messages can contain the address."""
     try:
         with _NoRedirects() as session:
@@ -75,7 +82,7 @@ def _post(device: PushSubscription, payload: str, headers: dict[str, str]) -> No
                 payload,
                 vapid_private_key=settings.VAPID_PRIVATE_KEY,
                 vapid_claims={"sub": settings.VAPID_SUBJECT},  # new each time: it is changed
-                ttl=int(EXPIRES_AFTER.total_seconds()),
+                ttl=int(expires_after.total_seconds()),
                 timeout=TIMEOUT_SECONDS,
                 headers=headers,
                 requests_session=session,

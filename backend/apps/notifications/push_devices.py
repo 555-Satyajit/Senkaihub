@@ -6,6 +6,7 @@ import re
 from urllib.parse import urlsplit
 
 from django.conf import settings
+from django.contrib.sessions.models import Session
 from django.db import transaction
 from django.utils.crypto import salted_hmac
 
@@ -53,6 +54,10 @@ def save_device(user, *, session_key: str, endpoint: str, p256dh: str, auth: str
     # An uncompressed P-256 point and a 16-byte secret, as the Push API defines them.
     if _decoded_size(p256dh) != 65 or _decoded_size(auth) != 16:
         raise RuleViolation("invalid_push_keys", "These aren't valid push keys.")
+    # The stored one: a request's own session only says when it would expire if it were saved now.
+    session = Session.objects.filter(session_key=session_key).first()
+    if session is None:  # signed out in another tab at this very moment
+        raise RuleViolation("not_authenticated", "Sign in first.", status=401)
     with transaction.atomic():
         PushSubscription.objects.update_or_create(
             endpoint=endpoint,
@@ -61,6 +66,7 @@ def save_device(user, *, session_key: str, endpoint: str, p256dh: str, auth: str
                 "p256dh": p256dh,
                 "auth": auth,
                 "session_hash": hash_session_key(session_key),
+                "session_expires_at": session.expire_date,
             },
         )
         newest = PushSubscription.objects.filter(user=user).order_by("-updated_at", "-pk")

@@ -73,6 +73,8 @@ class PushSubscription(models.Model):
     auth = models.CharField(max_length=50)
     # Which sign-in it was saved in, so that signing out removes it. Never the session key itself.
     session_hash = models.CharField(max_length=64, db_index=True)
+    # Popups end with that sign-in: nothing is sent once it has expired.
+    session_expires_at = models.DateTimeField()
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
 

@@ -10,7 +10,6 @@ const ICON = "/icons/icon-192.png";
 const OPENED_PARAM = "notification";
 
 self.addEventListener("install", () => self.skipWaiting());
-self.addEventListener("activate", (event) => event.waitUntil(self.clients.claim()));
 
 // Every push shows a popup, whatever is in it: Safari takes the permission away otherwise.
 self.addEventListener("push", (event) => {
@@ -23,7 +22,8 @@ self.addEventListener("push", (event) => {
 
 self.addEventListener("notificationclick", (event) => {
   event.notification.close();
-  event.waitUntil(open(targetOf(event.notification.data)));
+  // Always a new tab: loading the page in an open one would lose what is being typed there.
+  event.waitUntil(self.clients.openWindow(targetOf(event.notification.data).href));
 });
 
 function readPayload(data) {
@@ -55,23 +55,4 @@ function targetOf(data) {
   if (target.origin !== origin) target = list;
   if (data?.id) target.searchParams.set(OPENED_PARAM, String(data.id));
   return target;
-}
-
-async function open(target) {
-  const tabs = await self.clients.matchAll({ type: "window" });
-  // Not one where a post is being written: that would be lost.
-  const usable = tabs.filter((tab) => !new URL(tab.url).pathname.startsWith("/create-post"));
-  const tab =
-    usable.find((each) => new URL(each.url).pathname === target.pathname) ??
-    usable.find((each) => each.visibilityState === "visible") ??
-    usable[0];
-  if (tab) {
-    try {
-      await (await tab.focus()).navigate(target.href);
-      return;
-    } catch {
-      // It was closed meanwhile.
-    }
-  }
-  await self.clients.openWindow(target.href);
 }
