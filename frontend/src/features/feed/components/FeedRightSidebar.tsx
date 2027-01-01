@@ -1,11 +1,11 @@
 "use client";
 
+import Link from "next/link";
 import { ShieldCheck, Trophy } from "lucide-react";
 import { useCurrentUser } from "@/features/auth";
 import { useProfile } from "@/features/profile";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
-import { Badge } from "@/components/ui/badge";
 import { SoulShardIcon } from "@/components/icons/soul-shard-icon";
 
 const suggestedCreators = [
@@ -37,115 +37,105 @@ export function FeedRightSidebar() {
   const initials = (me?.username || "SH").slice(0, 2).toUpperCase();
 
   return (
-    <div className="flex flex-col gap-5 w-full">
-      {/* 1. User Clan & Soul Shards Status Card */}
-      <div className="rounded-[24px] bg-card p-6 shadow-xl relative overflow-hidden border border-border/40">
-        <div 
-          className="absolute top-0 right-0 w-40 h-40 rounded-full blur-2xl pointer-events-none"
-          style={{ background: "var(--gradient-primary-glow)" }}
-        />
-        
-        {/* Card Header: Clan Profile & Online Dot */}
-        <div className="flex items-center justify-between">
-          <span className="font-heading font-black text-xs text-muted-foreground uppercase tracking-wider">
-            CLAN PROFILE
-          </span>
-          <Badge className="bg-emerald-500/15 text-emerald-400 border-emerald-500/30 text-[10px] font-semibold gap-1 px-2.5 py-0.5">
-            <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse" />
-            Online
-          </Badge>
-        </div>
-
-        {/* Profile Details */}
-        <div className="mt-5 flex items-center gap-3.5">
-          <Avatar className="w-14 h-14 rounded-2xl ring-2 ring-primary/40 shadow-md">
+    <div className="flex w-full flex-col divide-y divide-border/50 border-l border-border/40 pl-6">
+      {/* 1. Compact Profile Summary */}
+      <section className="flex flex-col gap-4 pb-6">
+        <Link href="/profile" className="group flex items-center gap-3.5">
+          <Avatar className="size-12 rounded-[12px] ring-1 ring-border/60">
             <AvatarImage src={avatarSrc} alt={displayName} />
-            <AvatarFallback className="rounded-2xl bg-secondary text-foreground font-black">
+            <AvatarFallback className="rounded-[12px] bg-secondary font-black text-foreground">
               {initials}
             </AvatarFallback>
           </Avatar>
-          <div>
+          <div className="min-w-0 flex-1">
             <div className="flex items-center gap-1.5">
-              <h3 className="font-heading font-bold text-base text-foreground tracking-tight uppercase">{displayName}</h3>
-              <ShieldCheck className="w-4 h-4 text-accent" />
+              <h3 className="truncate font-heading text-sm font-bold text-foreground group-hover:underline">
+                {displayName}
+              </h3>
+              <ShieldCheck aria-hidden="true" className="size-4 shrink-0 text-accent" />
             </div>
-            <p className="text-xs text-muted-foreground mt-0.5">@{me?.username || "guest"}</p>
+            <p className="truncate text-xs text-muted-foreground">@{me?.username || "guest"}</p>
           </div>
+        </Link>
+
+        <div className="flex items-center gap-5 text-xs tabular-nums">
+          <span>
+            <strong className="font-heading text-sm font-black text-foreground">
+              {profile?.followers_count ?? 0}
+            </strong>{" "}
+            <span className="text-muted-foreground">Followers</span>
+          </span>
+          <span>
+            <strong className="font-heading text-sm font-black text-foreground">
+              {profile?.following_count ?? 0}
+            </strong>{" "}
+            <span className="text-muted-foreground">Following</span>
+          </span>
         </div>
 
-        {/* Followers / Following Stats Row */}
-        <div className="grid grid-cols-2 gap-3 mt-5">
-          <div className="bg-secondary/60 border border-border/50 rounded-2xl py-3 text-center transition-colors hover:bg-secondary/80">
-            <span className="block font-heading font-black text-lg text-foreground">{profile?.followers_count ?? 0}</span>
-            <span className="text-[11px] text-muted-foreground font-medium">Followers</span>
-          </div>
-          <div className="bg-secondary/60 border border-border/50 rounded-2xl py-3 text-center transition-colors hover:bg-secondary/80">
-            <span className="block font-heading font-black text-lg text-foreground">{profile?.following_count ?? 0}</span>
-            <span className="text-[11px] text-muted-foreground font-medium">Following</span>
-          </div>
-        </div>
-
-        {/* Soul Shards Metric Section - Clean, Spacious, and Elegant */}
-        <div className="mt-5 pt-4 border-t border-border/40 flex items-center justify-between gap-4">
-          <div className="flex items-center gap-3 min-w-0">
-            <div className="w-11 h-11 rounded-2xl bg-primary/10 border border-primary/20 flex items-center justify-center shrink-0 shadow-sm">
-              <SoulShardIcon filled className="w-5 h-5 text-primary" />
-            </div>
+        <div className="flex items-center justify-between gap-3 pt-1">
+          <div className="flex min-w-0 items-center gap-2.5">
+            <SoulShardIcon filled className="size-5 shrink-0 text-primary" />
             <div className="min-w-0">
-              <div className="font-heading font-black text-2xl text-foreground tracking-tight leading-none">
+              <span className="font-heading text-base font-black text-foreground tabular-nums">
                 {(profile?.shards_earned ?? 0).toLocaleString()}
-              </div>
-              <div className="text-[11px] text-muted-foreground font-medium tracking-normal mt-1 truncate">
-                Soul Shards Collected
-              </div>
+              </span>
+              <span className="ml-1.5 text-xs text-muted-foreground">Soul Shards</span>
             </div>
           </div>
 
-          <div className="shrink-0 flex items-center gap-1.5 bg-accent/10 border border-accent/25 px-3 py-1.5 rounded-xl">
-            <Trophy className="w-3.5 h-3.5 text-accent shrink-0" />
-            <span className="text-xs font-bold text-accent">Tier 3</span>
-          </div>
+          <span className="inline-flex shrink-0 items-center gap-1 text-xs font-semibold text-accent">
+            <Trophy aria-hidden="true" className="size-3.5" />
+            Tier 3
+          </span>
         </div>
-      </div>
+      </section>
 
-      {/* 2. Suggested For You Widget */}
-      <div className="rounded-[24px] bg-card p-6 shadow-xl flex flex-col gap-3 border border-border/40">
+      {/* 2. Suggested Creators */}
+      <section className="flex flex-col gap-3 py-6">
         <div className="flex items-center justify-between">
-          <h4 className="font-heading font-bold text-xs uppercase tracking-wider text-foreground">
-            Suggested For You
+          <h4 className="font-heading text-xs font-semibold tracking-wider text-muted-foreground uppercase">
+            Suggested for you
           </h4>
-          <Button variant="link" className="text-[11px] text-muted-foreground hover:text-primary p-0 h-auto">
-            See All
+          <Button
+            variant="link"
+            nativeButton={false}
+            render={<Link href="/search" />}
+            className="h-auto p-0 text-xs font-semibold text-muted-foreground hover:text-primary"
+          >
+            See all
           </Button>
         </div>
 
-        <div className="flex flex-col gap-3 mt-1">
+        <div className="flex flex-col divide-y divide-border/30">
           {suggestedCreators.map((creator) => (
-            <div key={creator.name} className="flex items-center justify-between gap-2">
-              <div className="flex items-center gap-2.5 min-w-0">
-                <Avatar className="w-10 h-10 rounded-xl ring-1 ring-border/50">
+            <div key={creator.name} className="flex items-center justify-between gap-2.5 py-2.5 first:pt-1 last:pb-0">
+              <div className="flex min-w-0 items-center gap-2.5">
+                <Avatar className="size-9 shrink-0 rounded-[10px] ring-1 ring-border/50">
                   <AvatarImage src={creator.avatar} alt={creator.name} />
-                  <AvatarFallback className="rounded-xl text-xs">{creator.name[0]}</AvatarFallback>
+                  <AvatarFallback className="rounded-[10px] text-xs">{creator.name[0]}</AvatarFallback>
                 </Avatar>
                 <div className="min-w-0">
                   <div className="flex items-center gap-1">
-                    <p className="font-semibold text-xs text-foreground truncate">{creator.name}</p>
-                    {creator.verified && <ShieldCheck className="w-3 h-3 text-sky-400 shrink-0" />}
+                    <p className="truncate text-xs font-semibold text-foreground">{creator.name}</p>
+                    {creator.verified && (
+                      <ShieldCheck aria-hidden="true" className="size-3 shrink-0 text-accent" />
+                    )}
                   </div>
-                  <p className="text-[10px] text-muted-foreground truncate">{creator.status}</p>
+                  <p className="truncate text-[11px] text-muted-foreground">{creator.status}</p>
                 </div>
               </div>
               <Button
                 size="sm"
-                className="rounded-lg h-7 px-3 text-[11px] text-primary-foreground font-semibold shrink-0 border-0 hover:brightness-110"
                 style={{ background: "var(--gradient-btn)" }}
+                className="h-7 shrink-0 rounded-[8px] border-0 px-3 text-[11px] font-semibold text-primary-foreground hover:brightness-110"
               >
                 Follow
               </Button>
             </div>
           ))}
         </div>
-      </div>
+      </section>
     </div>
   );
 }
