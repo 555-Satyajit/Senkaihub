@@ -6,7 +6,7 @@ import { withShardResult } from "./gallery-cache";
 
 const post = (id: string, likesCount: number): PostItem => ({
   id,
-  author: { name: "Aki", username: "aki", avatar: "", clan: "", clanBadgeColor: "" },
+  author: { name: "Aki", username: "aki", avatar: "" },
   title: id,
   animeTitle: "Fan Art",
   category: "Fan Art",

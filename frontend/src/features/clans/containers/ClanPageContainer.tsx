@@ -15,6 +15,7 @@ import { useClan } from "../hooks/use-clans";
 import type { ClanDetails } from "../model/clan";
 import { clanErrorMessage } from "../model/clan-errors";
 import { clanTabHref, clanTools, parseClanTab } from "../model/clan-tabs";
+import { ClanFeedContainer } from "./ClanFeedContainer";
 import { ClanMembershipContainer } from "./ClanMembershipContainer";
 import { ClanMembersContainer } from "./ClanMembersContainer";
 import { ClanToolsContainer } from "./ClanToolsContainer";
@@ -87,7 +88,7 @@ export function ClanPageContainer({ slug, initialClan }: ClanPageContainerProps)
               </p>
             </section>
           )}
-          <ClanMessage title="No clan posts yet" text="Posts from this clan will show up here." />
+          <ClanFeedContainer key={clan.viewer.role ?? "outsider"} clan={clan} />
         </TabsContent>
         <TabsContent value="chat">
           <FeatureGate flag="clans.chat" fallback={<ClanMessage title="Clan chat isn't available" />}>

@@ -27,7 +27,7 @@ import { retryClanQuery } from "./use-clans";
  * A change to a clan. Everything about clans is fetched again afterwards, also after a refusal:
  * that usually means somebody else acted first. The mutation ends when the page is up to date.
  */
-function useClanMutation<Input, Result>(mutationFn: (input: Input) => Promise<Result>) {
+export function useClanMutation<Input, Result>(mutationFn: (input: Input) => Promise<Result>) {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn,

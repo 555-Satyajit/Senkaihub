@@ -22,6 +22,7 @@ import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { SoulShardIcon } from "@/components/icons/soul-shard-icon";
 import { CommentThreadContainer } from "@/features/comments";
+import { PostClanLabel } from "@/features/feed/components/PostClanLabel";
 import { PostItem } from "@/features/feed/model/feed-types";
 import { usePostActions } from "@/features/feed/hooks/usePostActions";
 import { useRecordApexShard } from "@/features/hall-of-fame";
@@ -145,9 +146,11 @@ export function PostDetailModal({ post, open, onOpenChange }: PostDetailModalPro
                   >
                     {post.author.username}
                   </Link>
-                  <Badge variant="outline" className="text-[9px] px-1.5 py-0 rounded-md border-border bg-secondary/80 text-foreground shrink-0">
-                    {post.author.clan}
-                  </Badge>
+                  <PostClanLabel
+                    clan={post.clan}
+                    isMembersOnly={post.isMembersOnly}
+                    className="text-xs text-muted-foreground"
+                  />
                 </div>
                 <span className="text-[11px] text-muted-foreground block truncate">
                   {post.animeTitle}

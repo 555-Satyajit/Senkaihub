@@ -9,7 +9,8 @@ function errorMessage(err: unknown, fallback: string): string {
   return err instanceof Error && err.message ? err.message : fallback;
 }
 
-export function useInfiniteFeed() {
+/** The home feed, or one clan's. Another clan needs a new instance (a `key`). */
+export function useInfiniteFeed(clanSlug?: string) {
   const [posts, setPosts] = useState<PostItem[]>([]);
   const [nextCursor, setNextCursor] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState(true);
@@ -21,7 +22,7 @@ export function useInfiniteFeed() {
 
   useEffect(() => {
     let active = true;
-    fetchFeedPosts()
+    fetchFeedPosts({ clanSlug })
       .then((res) => {
         if (!active) return;
         setPosts(dedupePosts(res.items));
@@ -39,7 +40,7 @@ export function useInfiniteFeed() {
     return () => {
       active = false;
     };
-  }, [reloadCount]);
+  }, [clanSlug, reloadCount]);
 
   const retry = useCallback(() => {
     setIsLoading(true);
@@ -50,7 +51,7 @@ export function useInfiniteFeed() {
   const loadMore = useCallback(() => {
     if (isLoadingMore || !hasMore || !nextCursor || loadMoreError) return;
     setIsLoadingMore(true);
-    fetchFeedPosts(nextCursor)
+    fetchFeedPosts({ cursor: nextCursor, clanSlug })
       .then((res) => {
         setPosts((prev) => dedupePosts([...prev, ...res.items]));
         setNextCursor(res.nextCursor);
@@ -62,7 +63,7 @@ export function useInfiniteFeed() {
       .finally(() => {
         setIsLoadingMore(false);
       });
-  }, [isLoadingMore, hasMore, nextCursor, loadMoreError]);
+  }, [isLoadingMore, hasMore, nextCursor, loadMoreError, clanSlug]);
 
   /** Clears a load-more failure so the next scroll (or button) tries again. */
   const retryLoadMore = useCallback(() => {

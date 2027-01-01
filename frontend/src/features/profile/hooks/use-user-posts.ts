@@ -10,7 +10,7 @@ export const userPostsKey = (username: string) => ["posts", "by-author", usernam
 export function useUserPosts(username: string | undefined) {
   return useQuery({
     queryKey: userPostsKey(username ?? ""),
-    queryFn: () => fetchFeedPosts(null, username!),
+    queryFn: () => fetchFeedPosts({ authorUsername: username! }),
     enabled: Boolean(username),
     staleTime: 30_000,
   });

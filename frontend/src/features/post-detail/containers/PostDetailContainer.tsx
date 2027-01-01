@@ -13,7 +13,7 @@ import {
   ShieldAlert,
   BarChart2
 } from "lucide-react";
-import { PostBadges, type PostItem } from "@/features/feed";
+import { PostBadges, PostClanLabel, type PostItem } from "@/features/feed";
 import { usePostActions } from "@/features/feed/hooks/usePostActions";
 import { usePostView } from "@/features/feed/hooks/usePostView";
 import { pollOptionViews } from "@/features/feed/model/poll";
@@ -152,12 +152,11 @@ export function PostDetailContainer({ post }: PostDetailContainerProps) {
                       {post.author.username}
                     </Link>
                     <PostBadges {...post} />
-                    <Badge 
-                      variant="outline"
-                      className="text-[9px] md:text-[10px] font-semibold px-1.5 py-0 md:px-2 md:py-0.5 rounded-md border-border/80 bg-secondary/80 text-foreground shrink-0"
-                    >
-                      {post.author.clan}
-                    </Badge>
+                    <PostClanLabel
+                      clan={post.clan}
+                      isMembersOnly={post.isMembersOnly}
+                      className="text-xs text-muted-foreground"
+                    />
                   </div>
                   <div className="flex items-center gap-1.5 text-[11px] md:text-xs text-muted-foreground mt-0.5 truncate">
                     <span className="truncate">{post.animeTitle}</span>

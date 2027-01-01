@@ -23,6 +23,8 @@ const MESSAGES: Record<string, string> = {
   insufficient_role: "Your role in this clan doesn't allow that any more.",
   role_full: "Every place for that role is taken.",
   leader_must_transfer: "Hand the clan to someone else before you leave.",
+  post_not_found: "That post is no longer in this clan.",
+  too_many_pins: "A clan can pin three posts. Unpin one first.",
   cannot_target_self: "You can't do that to yourself.",
 };
 

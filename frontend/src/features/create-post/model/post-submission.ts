@@ -24,6 +24,8 @@ interface PostContent {
   caption: string;
   provenance: string;
   source_url: string;
+  audience: string;
+  clan_slug: string | null;
 }
 
 /**
@@ -31,9 +33,20 @@ interface PostContent {
  * aren't in it, and the user has to be told.
  */
 export function isEarlierVersion(created: PostContent, sent: PostContent): boolean {
-  return (["title", "caption", "provenance", "source_url"] as const).some(
+  return (["title", "caption", "provenance", "source_url", "audience", "clan_slug"] as const).some(
     (field) => created[field] !== sent[field],
   );
+}
+
+/** What to say about an earlier version. Who can see it comes first: that can't be edited. */
+export function earlierVersionText(created: PostContent, sent: PostContent): string {
+  if (created.audience === "public" && sent.audience === "clan") {
+    return "It went out as a public post, so everyone can see it. Delete it if it was only for your clan.";
+  }
+  if (created.audience !== sent.audience || created.clan_slug !== sent.clan_slug) {
+    return "It went where you first sent it, and that can’t be changed. Delete it to post it somewhere else.";
+  }
+  return "Your latest changes weren’t saved. You can still edit its title and text.";
 }
 
 /** The upload expired or was already used, so only choosing the image again can help. */

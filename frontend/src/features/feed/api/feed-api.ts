@@ -64,9 +64,9 @@ export function mapApiPostToPostItem(p: ApiFeedPost): PostItem {
       name: p.author.display_name || p.author.username,
       username: p.author.username,
       avatar: p.author.avatar_url || "",
-      clan: p.clan?.name ?? "Public Feed",
-      clanBadgeColor: "hsl(var(--primary))",
     },
+    clan: p.clan ?? null,
+    isMembersOnly: p.audience === "clan",
     title: p.title,
     animeTitle: p.category.name,
     spoilerSafeFor: p.is_spoiler ? p.spoiler_threshold || "Spoiler" : undefined,
@@ -105,10 +105,16 @@ export function mapApiPostToPostItem(p: ApiFeedPost): PostItem {
   };
 }
 
-export async function fetchFeedPosts(
-  cursor?: string | null,
-  authorUsername?: string | null
-): Promise<{
+/** The home feed or, with `clanSlug`, what the viewer may see of that clan's posts. */
+export async function fetchFeedPosts({
+  cursor,
+  authorUsername,
+  clanSlug,
+}: {
+  cursor?: string | null;
+  authorUsername?: string | null;
+  clanSlug?: string | null;
+} = {}): Promise<{
   items: PostItem[];
   nextCursor: string | null;
 }> {
@@ -116,6 +122,7 @@ export async function fetchFeedPosts(
   url.searchParams.set("limit", "10");
   if (cursor) url.searchParams.set("cursor", cursor);
   if (authorUsername) url.searchParams.set("author_username", authorUsername);
+  if (clanSlug) url.searchParams.set("clan", clanSlug);
 
   const res = await fetch(url.toString(), { credentials: "include" });
   if (!res.ok) throw new Error("Failed to load feed");
