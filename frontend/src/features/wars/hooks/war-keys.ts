@@ -12,5 +12,6 @@ export const warKeys = {
     ["clans", "wars", "leaderboard", username, season] as const,
   history: (slug: string) => ["clans", "wars", "history", slug] as const,
   /** On its own: a new answer would swap the drawings while somebody is choosing. */
-  ballot: (username: string) => ["war-ballot", username] as const,
+  ballot: (username: string, round: number, hidden: string[]) =>
+    ["war-ballot", username, round, ...hidden] as const,
 };

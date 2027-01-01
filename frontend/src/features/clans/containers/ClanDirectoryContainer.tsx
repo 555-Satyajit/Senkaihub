@@ -1,5 +1,9 @@
 "use client";
 
+import Link from "next/link";
+import { Swords } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { FeatureGate } from "@/features/flags/components/FeatureGate";
 import { ClanCard } from "../components/ClanCard";
 import { ClanDirectoryFilters } from "../components/ClanDirectoryFilters";
 import { CLAN_GRID } from "../components/ClanDirectorySkeleton";
@@ -24,7 +28,15 @@ export function ClanDirectoryContainer() {
           </h1>
           <p className="mt-0.5 text-sm text-muted-foreground">Find your people, or bring them together.</p>
         </div>
-        <CreateClanButtonContainer />
+        <div className="flex flex-wrap gap-2">
+          <FeatureGate flag="clans.wars">
+            <Button variant="outline" nativeButton={false} render={<Link href="/wars" />}>
+              <Swords aria-hidden="true" />
+              Clan wars
+            </Button>
+          </FeatureGate>
+          <CreateClanButtonContainer />
+        </div>
       </div>
 
       {mine.clan && (

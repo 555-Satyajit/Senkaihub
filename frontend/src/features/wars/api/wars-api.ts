@@ -1,6 +1,8 @@
 import { apiClient } from "@/lib/api/client";
 import { ApiRequestError } from "@/lib/api/errors";
 import type {
+  Ballot,
+  BallotSide,
   ClanWarPage,
   War,
   WarEntry,
@@ -82,6 +84,23 @@ export async function withdrawEntry(): Promise<void> {
 export async function saveLineup(entryIds: number[]): Promise<void> {
   const { error, response } = await apiClient.PUT("/api/wars/current/lineup", {
     body: { entry_ids: entryIds },
+  });
+  if (error) throw new ApiRequestError(response.status, error);
+}
+
+/** The next duel to judge, without the ones in `skip`. */
+export async function fetchBallot(skip: string[]): Promise<Ballot> {
+  const { data, error, response } = await apiClient.GET("/api/wars/current/ballot", {
+    params: { query: { skip: skip.join(",") } },
+  });
+  if (error) throw new ApiRequestError(response.status, error);
+  return data;
+}
+
+export async function castVote(duelId: string, choice: BallotSide): Promise<void> {
+  const { error, response } = await apiClient.POST("/api/wars/duels/{duel_id}/vote", {
+    params: { path: { duel_id: duelId } },
+    body: { choice },
   });
   if (error) throw new ApiRequestError(response.status, error);
 }
