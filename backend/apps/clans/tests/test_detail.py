@@ -91,6 +91,7 @@ def test_members_are_ordered_by_role_then_time(clan):
     ]
     assert set(members[0]) == {
         "username", "display_name", "avatar_url", "role", "title", "joined_at",
+        "muted_until",
     }  # fmt: skip
 
 

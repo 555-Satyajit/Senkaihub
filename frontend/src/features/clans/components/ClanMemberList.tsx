@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 import type { ClanMember, RoleTitles } from "../model/clan";
 import { CLAN_ROLES, clanDate, roleTitle } from "../model/clan-labels";
+import { muteEnd } from "../model/mute";
 import { ClanPersonRow } from "./ClanPersonRow";
 
 interface ClanMemberListProps {
@@ -30,7 +31,12 @@ export function ClanMemberList({ members, titles, renderActions }: ClanMemberLis
                 <ClanPersonRow
                   key={member.username}
                   person={member}
-                  detail={`Joined ${clanDate(member.joined_at)}`}
+                  detail={[
+                    `Joined ${clanDate(member.joined_at)}`,
+                    member.muted_until && `Muted until ${muteEnd(member.muted_until)}`,
+                  ]
+                    .filter(Boolean)
+                    .join(" · ")}
                   actions={renderActions(member)}
                 />
               ))}

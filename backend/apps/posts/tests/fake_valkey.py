@@ -17,6 +17,7 @@ class FakeValkey:
         self.data: dict[bytes, object] = {}
         self.ttl: dict[bytes, int] = {}
         self._last_stream_id = (0, 0)
+        self.published: list[tuple[str, bytes]] = []
 
     def _set(self, key) -> set:
         return self.data.setdefault(_b(key), set())
@@ -25,6 +26,10 @@ class FakeValkey:
         # Valkey deletes a set when its last member is removed.
         if self.data.get(_b(key)) == set():
             del self.data[_b(key)]
+
+    def publish(self, channel, message):
+        self.published.append((channel, _b(message)))
+        return 0
 
     def exists(self, key):
         return int(_b(key) in self.data)
@@ -112,6 +117,10 @@ class FakeValkey:
         if zset == {}:
             self.data.pop(_b(key), None)
         return removed
+
+    def zremrangebyscore(self, key, low, high):
+        zset = self.data.get(_b(key), {})
+        return self.zrem(key, *[m for m, score in zset.items() if low <= score <= high])
 
     def zcard(self, key):
         zset = self.data.get(_b(key))

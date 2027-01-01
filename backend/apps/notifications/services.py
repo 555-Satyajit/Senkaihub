@@ -10,6 +10,7 @@ from django.db import IntegrityError, transaction
 from django.utils import timezone
 
 from apps.notifications.models import Notification
+from apps.realtime.publisher import publish, user_channel
 
 logger = logging.getLogger(__name__)
 
@@ -75,13 +76,45 @@ def _update_existing(user_ids: set[int], fields: dict) -> None:
         same = Notification.objects.filter(
             recipient_id__in=user_ids, dedupe_key=fields["dedupe_key"]
         )
-        same.filter(created_at__lt=now - REPLACE_UNREAD_AFTER).update(read_at=None, created_at=now)
+        # Locked, so that of two replacements at once only one finds it old.
+        old = same.filter(created_at__lt=now - REPLACE_UNREAD_AFTER).select_for_update()
+        unread_again = list(old.order_by("pk"))
+        same.filter(pk__in=[row.pk for row in unread_again]).update(read_at=None, created_at=now)
         same.update(**fields)
+        _announce(unread_again, fields["kind"])
 
 
 def _insert(rows: list[Notification]) -> None:
+    if not rows:
+        return
+    kind = rows[0].kind
     with transaction.atomic():
-        Notification.objects.bulk_create(rows, ignore_conflicts=True)  # the dedupe key
+        if rows[0].dedupe_key:
+            Notification.objects.bulk_create(rows, ignore_conflicts=True)
+            rows = _really_inserted(rows)
+        else:
+            Notification.objects.bulk_create(rows)
+        _announce(rows, kind)
+
+
+def _really_inserted(rows: list[Notification]) -> list[Notification]:
+    """Those the dedupe key didn't drop, with their ids, which ignore_conflicts doesn't return.
+
+    Ours have exactly the creation time that bulk_create gave them.
+    """
+    created_at = {row.recipient_id: row.created_at for row in rows}
+    saved = Notification.objects.filter(
+        recipient_id__in=created_at, dedupe_key=rows[0].dedupe_key
+    ).only("id", "recipient_id", "created_at")
+    return [row for row in saved if row.created_at == created_at[row.recipient_id]]
+
+
+def _announce(rows: list[Notification], kind: str) -> None:
+    """Tell the recipients' open tabs. The text stays behind the API."""
+    for row in rows:
+        publish(
+            user_channel(row.recipient_id), "notification.created", {"id": row.pk, "kind": kind}
+        )
 
 
 def mark_read(user, ids: list[int] | None) -> None:

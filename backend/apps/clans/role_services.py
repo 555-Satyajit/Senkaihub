@@ -35,37 +35,6 @@ BAN_REASON_MAX = 200
 ASSIGNABLE_ROLES = (ClanRole.CO_LEADER, ClanRole.OFFICER, ClanRole.MEMBER)
 
 
-def _member_not_found() -> RuleViolation:
-    return RuleViolation("member_not_found", "That person isn't in this clan.", status=404)
-
-
-def _check_not_self(actor, user_id: int) -> None:
-    if actor.pk == user_id:
-        raise RuleViolation("cannot_target_self", "You can't do that to yourself.")
-
-
-def _member(clan: Clan, username: str) -> ClanMembership:
-    if "\x00" in username:  # Postgres refuses NUL characters
-        raise _member_not_found()
-    membership = (
-        ClanMembership.objects.select_related("user")
-        .filter(clan=clan, user__username__iexact=username)
-        .first()
-    )
-    if membership is None:
-        raise _member_not_found()
-    return membership
-
-
-def _target(clan: Clan, actor_membership: ClanMembership, username: str) -> ClanMembership:
-    """The member being acted on, once the actor is known to outrank them."""
-    target = _member(clan, username)
-    _check_not_self(actor_membership.user, target.user_id)
-    if not outranks(actor_membership.role, target.role):
-        raise access.insufficient_role()
-    return target
-
-
 def _has_seat(clan: Clan, role: str, *, besides: ClanMembership) -> bool:
     """Whether one more person fits in `role`. Exact while the clan is locked."""
     limits = {
@@ -83,7 +52,7 @@ def change_role(actor, slug: str, username: str, role: str) -> ClanMembership:
         clan, membership = access.lock_clan_to_manage(slug, actor, "manage_roles")
         if role not in ASSIGNABLE_ROLES:
             raise RuleViolation("invalid_role", "Pick co-leader, officer or member.", field="role")
-        target = _target(clan, membership, username)
+        target = access.target_member(clan, membership, username)
         # The new role has to be below the actor's own, so a co-leader can't appoint co-leaders.
         if not outranks(membership.role, role):
             raise access.insufficient_role()
@@ -119,7 +88,7 @@ def kick_member(actor, slug: str, username: str) -> None:
     """Remove a member. They may join or apply again; a ban stops that."""
     with transaction.atomic():
         clan, membership = access.lock_clan_to_manage(slug, actor, "kick_members")
-        target = _target(clan, membership, username)
+        target = access.target_member(clan, membership, username)
         remove_member(target)
         close_links_of(clan, target.user)
         record_event(clan, ClanEvent.Kind.KICKED, actor=actor, target=target.user)
@@ -134,7 +103,7 @@ def ban_user(actor, slug: str, username: str, *, reason: str = "") -> ClanBan:
         user = user_by_username(username)
         if user is None:
             raise RuleViolation("member_not_found", "User not found.", status=404)
-        _check_not_self(actor, user.pk)
+        access.check_not_self(actor, user.pk)
         if ClanBan.objects.filter(clan=clan, user=user).exists():
             raise RuleViolation("already_banned", "They're already banned.", status=409)
         target = ClanMembership.objects.filter(clan=clan, user=user).first()
@@ -190,7 +159,7 @@ def transfer_leadership(actor, slug: str, username: str) -> None:
     """Hand the clan to another member. The old leader becomes a co-leader if there is a seat."""
     with transaction.atomic():
         clan, old_leader = access.lock_clan_to_manage(slug, actor, "transfer_leadership")
-        new_leader = _target(clan, old_leader, username)
+        new_leader = access.target_member(clan, old_leader, username)
         # The new leader may be leaving a co-leader seat, so that one counts as free.
         has_seat = _has_seat(clan, ClanRole.CO_LEADER, besides=new_leader)
         # Demote first: the database allows only one leader at any moment.

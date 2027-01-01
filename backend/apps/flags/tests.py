@@ -1,5 +1,6 @@
 from importlib import import_module
 from io import StringIO
+from unittest import mock
 
 from django.apps import apps
 from django.core.cache import cache
@@ -30,6 +31,12 @@ class FeatureFlagTests(TestCase):
         flags = get_all_flags()
         self.assertFalse(flags["clans"])
         self.assertFalse(flags["clans.wars"])
+
+    def test_read_from_the_database_while_the_cache_is_down(self) -> None:
+        FeatureFlag.objects.create(key="clans.chat", name="Clan Chat", is_enabled=False)
+        down = mock.Mock(get=mock.Mock(side_effect=OSError), set=mock.Mock(side_effect=OSError))
+        with mock.patch("apps.flags.services.cache", down):
+            self.assertFalse(is_feature_enabled("clans.chat"))
 
     def test_cache_invalidation_on_save(self) -> None:
         flag = FeatureFlag.objects.create(key="feed", name="Feed", is_enabled=True)

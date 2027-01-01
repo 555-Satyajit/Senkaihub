@@ -16,6 +16,7 @@ import { useClan } from "../hooks/use-clans";
 import type { ClanDetails } from "../model/clan";
 import { clanErrorMessage } from "../model/clan-errors";
 import { clanTabHref, clanTabs, clanTools, parseClanTab } from "../model/clan-tabs";
+import { ClanChatContainer } from "./ClanChatContainer";
 import { ClanFeedContainer } from "./ClanFeedContainer";
 import { ClanMembershipContainer } from "./ClanMembershipContainer";
 import { ClanMembersContainer } from "./ClanMembersContainer";
@@ -114,11 +115,16 @@ export function ClanPageContainer({ slug, initialClan }: ClanPageContainerProps)
             </FeatureGate>
           </TabsContent>
         )}
-        <TabsContent value="chat">
-          <FeatureGate flag="clans.chat" fallback={<ClanMessage title="Clan chat isn't available" />}>
-            <ClanMessage title="Clan chat is coming soon" />
-          </FeatureGate>
-        </TabsContent>
+        {isMember && (
+          <TabsContent value="chat">
+            <FeatureGate
+              flag="clans.chat"
+              fallback={<ClanMessage title="Clan chat isn't available" />}
+            >
+              <ClanChatContainer clan={clan} />
+            </FeatureGate>
+          </TabsContent>
+        )}
         <TabsContent value="wars">
           <FeatureGate flag="clans.wars" fallback={<ClanMessage title="Clan wars aren't available" />}>
             <ClanMessage title="Clan wars are coming soon" />

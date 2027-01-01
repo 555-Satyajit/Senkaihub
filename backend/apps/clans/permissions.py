@@ -38,6 +38,11 @@ def permissions_for(role: str | None) -> list[str]:
     return list(_PERMISSIONS.get(role, ()))
 
 
+def roles_from(role: str) -> tuple[str, ...]:
+    """This role and every higher one."""
+    return ROLE_ORDER[: ROLE_ORDER.index(role) + 1]
+
+
 def outranks(actor_role: str, target_role: str) -> bool:
     """Whether the actor's role is strictly higher than the target's."""
     return ROLE_ORDER.index(actor_role) < ROLE_ORDER.index(target_role)

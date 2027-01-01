@@ -14,8 +14,12 @@ python3 -m venv .venv            # or: python3 -m virtualenv .venv
 cp .env.example .env
 .venv/bin/python manage.py migrate
 .venv/bin/python manage.py createsuperuser
-.venv/bin/python manage.py runserver
+.venv/bin/uvicorn config.asgi:application --reload --port 8000 --timeout-graceful-shutdown 2
 ```
+
+Use uvicorn, not `manage.py runserver`, where live chat and notifications don't work: each event
+stream ends as soon as it opens. Without `--timeout-graceful-shutdown`, a reload waits for every
+open tab to close its stream.
 
 - API docs: http://localhost:8000/api/docs
 - OpenAPI spec (frontend types are generated from this): http://localhost:8000/api/openapi.json

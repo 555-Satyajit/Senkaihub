@@ -3,6 +3,8 @@
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCurrentUser } from "@/features/auth";
 import { useFeatureFlag } from "@/features/flags/hooks/useFeatureFlags";
+import { useRealtimeCatchUp, useRealtimeEvent } from "@/features/realtime";
+import { useCoalesced } from "@/hooks/use-coalesced";
 import {
   fetchNotifications,
   fetchUnreadCount,
@@ -11,6 +13,8 @@ import {
 import type { NotificationFilter } from "../model/notification";
 
 const POLL_MS = 60_000;
+/** Several at once are asked for together. */
+const REFRESH_AFTER_MS = 500;
 
 /** Every account's lists and counts, for changes that decide which notifications one may see. */
 export const allNotificationsKey = ["notifications"] as const;
@@ -48,6 +52,19 @@ export function useUnreadCount() {
     refetchInterval: POLL_MS,
   });
   return { isOn, count: isAsked ? (query.data ?? 0) : 0 };
+}
+
+/** Asks at once when the server says there is something new. Without the stream, the minute holds. */
+export function useNotificationEvents() {
+  const queryClient = useQueryClient();
+  const refresh = useCoalesced(
+    () => void queryClient.invalidateQueries({ queryKey: allNotificationsKey }),
+    REFRESH_AFTER_MS,
+  );
+  useRealtimeEvent("notification.created", refresh);
+  useRealtimeCatchUp(({ isFirst }) => {
+    if (!isFirst) refresh();
+  });
 }
 
 export function useNotifications(filter: NotificationFilter) {

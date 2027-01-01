@@ -48,6 +48,8 @@ INSTALLED_APPS = [
     "apps.tracker",
     "apps.clans",
     "apps.notifications",
+    "apps.realtime",
+    "apps.chat",
 ]
 
 MIDDLEWARE = [
@@ -222,6 +224,11 @@ CELERY_BEAT_SCHEDULE = {
         "task": "apps.notifications.tasks.purge_old_notifications_task",
         "schedule": crontab(minute=45, hour=3),
     },
+    # The text of chat messages deleted more than CHAT_DELETED_TEXT_DAYS ago.
+    "chat-erase-deleted": {
+        "task": "apps.chat.tasks.erase_deleted_messages_task",
+        "schedule": crontab(minute=15, hour=4),
+    },
     # The Apex: Hall of Fame periodic snapshots (UTC).
     "apex-hof-weekly": {
         "task": "apps.posts.tasks.compute_hall_of_fame_task",
@@ -359,6 +366,23 @@ CLAN_LEADER_INACTIVE_DAYS = env.int("CLAN_LEADER_INACTIVE_DAYS", default=30)
 CLAN_MAX_OPEN_INVITES = env.int("CLAN_MAX_OPEN_INVITES", default=20)
 CLAN_DIRECT_INVITE_DAYS = env.int("CLAN_DIRECT_INVITE_DAYS", default=7)
 CLAN_REINVITE_COOLDOWN_DAYS = env.int("CLAN_REINVITE_COOLDOWN_DAYS", default=7)
+
+# Event stream (apps.realtime). One Valkey subscription per process, outside Django's cache.
+REALTIME_VALKEY_URL = env("VALKEY_CACHE_URL")
+REALTIME_KEEPALIVE_SECONDS = 20
+# A stream closes after this long, give or take the jitter, and the browser opens a new one.
+REALTIME_STREAM_SECONDS = 30 * 60
+REALTIME_STREAM_JITTER_SECONDS = 5 * 60
+REALTIME_MAX_STREAMS_PER_USER = 3
+# Events that may wait for one browser. One that falls further behind is disconnected.
+REALTIME_QUEUE_SIZE = 100
+
+# Clan chat (apps.chat)
+CHAT_MAX_EXTRA_ROOMS = env.int("CHAT_MAX_EXTRA_ROOMS", default=5)  # besides the main room
+CHAT_RATE_MESSAGES = 10
+CHAT_RATE_WINDOW_SECONDS = 10
+CHAT_REPORTS_PER_DAY = 20
+CHAT_DELETED_TEXT_DAYS = 30
 
 # How long notifications are kept, read or not.
 NOTIFICATION_RETENTION_DAYS = 90

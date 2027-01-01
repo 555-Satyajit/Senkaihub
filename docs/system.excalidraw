@@ -20975,6 +20975,2512 @@
       "startArrowhead": null,
       "endArrowhead": "arrow",
       "elbowed": false
+    },
+    {
+      "id": "rt_frame",
+      "type": "rectangle",
+      "x": 280,
+      "y": 5900,
+      "width": 1900,
+      "height": 620,
+      "angle": 0,
+      "strokeColor": "#868e96",
+      "backgroundColor": "transparent",
+      "fillStyle": "solid",
+      "strokeWidth": 2,
+      "strokeStyle": "dashed",
+      "roughness": 1,
+      "opacity": 100,
+      "groupIds": [],
+      "frameId": null,
+      "roundness": {
+        "type": 3
+      },
+      "seed": 1058631967,
+      "version": 1,
+      "versionNonce": 1826562002,
+      "isDeleted": false,
+      "boundElements": [],
+      "updated": 1798761600000,
+      "link": null,
+      "locked": false
+    },
+    {
+      "id": "rt_title",
+      "type": "text",
+      "x": 300,
+      "y": 5915,
+      "width": 945,
+      "height": 35.0,
+      "angle": 0,
+      "strokeColor": "#1e1e1e",
+      "backgroundColor": "transparent",
+      "fillStyle": "solid",
+      "strokeWidth": 2,
+      "strokeStyle": "solid",
+      "roughness": 1,
+      "opacity": 100,
+      "groupIds": [],
+      "frameId": null,
+      "roundness": null,
+      "seed": 2072408630,
+      "version": 1,
+      "versionNonce": 1327075477,
+      "isDeleted": false,
+      "boundElements": [],
+      "updated": 1798761600000,
+      "link": null,
+      "locked": false,
+      "text": "SenkaiHub Realtime (API -> Valkey pub/sub -> stream -> browser)",
+      "originalText": "SenkaiHub Realtime (API -> Valkey pub/sub -> stream -> browser)",
+      "fontSize": 28,
+      "fontFamily": 5,
+      "autoResize": true,
+      "lineHeight": 1.25,
+      "textAlign": "left",
+      "verticalAlign": "top",
+      "containerId": null
+    },
+    {
+      "id": "rt_api",
+      "type": "rectangle",
+      "x": 330,
+      "y": 6000,
+      "width": 290,
+      "height": 100,
+      "angle": 0,
+      "strokeColor": "#e8590c",
+      "backgroundColor": "transparent",
+      "fillStyle": "solid",
+      "strokeWidth": 2,
+      "strokeStyle": "solid",
+      "roughness": 1,
+      "opacity": 100,
+      "groupIds": [],
+      "frameId": null,
+      "roundness": {
+        "type": 3
+      },
+      "seed": 591917780,
+      "version": 1,
+      "versionNonce": 1823444479,
+      "isDeleted": false,
+      "boundElements": [
+        {
+          "id": "rt_api_t",
+          "type": "text"
+        },
+        {
+          "id": "rt_api_to_pub",
+          "type": "arrow"
+        }
+      ],
+      "updated": 1798761600000,
+      "link": null,
+      "locked": false
+    },
+    {
+      "id": "rt_api_t",
+      "type": "text",
+      "x": 340,
+      "y": 6030.0,
+      "width": 270,
+      "height": 40.0,
+      "angle": 0,
+      "strokeColor": "#1e1e1e",
+      "backgroundColor": "transparent",
+      "fillStyle": "solid",
+      "strokeWidth": 2,
+      "strokeStyle": "solid",
+      "roughness": 1,
+      "opacity": 100,
+      "groupIds": [],
+      "frameId": null,
+      "roundness": null,
+      "seed": 532264969,
+      "version": 1,
+      "versionNonce": 1074237384,
+      "isDeleted": false,
+      "boundElements": [],
+      "updated": 1798761600000,
+      "link": null,
+      "locked": false,
+      "text": "Any app: notify(), chat,\nmembership changes",
+      "originalText": "Any app: notify(), chat,\nmembership changes",
+      "fontSize": 16,
+      "fontFamily": 5,
+      "autoResize": true,
+      "lineHeight": 1.25,
+      "textAlign": "center",
+      "verticalAlign": "middle",
+      "containerId": "rt_api"
+    },
+    {
+      "id": "rt_pub",
+      "type": "rectangle",
+      "x": 710,
+      "y": 6000,
+      "width": 290,
+      "height": 100,
+      "angle": 0,
+      "strokeColor": "#e8590c",
+      "backgroundColor": "transparent",
+      "fillStyle": "solid",
+      "strokeWidth": 2,
+      "strokeStyle": "solid",
+      "roughness": 1,
+      "opacity": 100,
+      "groupIds": [],
+      "frameId": null,
+      "roundness": {
+        "type": 3
+      },
+      "seed": 1269645847,
+      "version": 1,
+      "versionNonce": 149246483,
+      "isDeleted": false,
+      "boundElements": [
+        {
+          "id": "rt_pub_t",
+          "type": "text"
+        },
+        {
+          "id": "rt_api_to_pub",
+          "type": "arrow"
+        },
+        {
+          "id": "rt_pub_to_valkey",
+          "type": "arrow"
+        }
+      ],
+      "updated": 1798761600000,
+      "link": null,
+      "locked": false
+    },
+    {
+      "id": "rt_pub_t",
+      "type": "text",
+      "x": 720,
+      "y": 6020.0,
+      "width": 270,
+      "height": 60.0,
+      "angle": 0,
+      "strokeColor": "#1e1e1e",
+      "backgroundColor": "transparent",
+      "fillStyle": "solid",
+      "strokeWidth": 2,
+      "strokeStyle": "solid",
+      "roughness": 1,
+      "opacity": 100,
+      "groupIds": [],
+      "frameId": null,
+      "roundness": null,
+      "seed": 1204086874,
+      "version": 1,
+      "versionNonce": 1346302720,
+      "isDeleted": false,
+      "boundElements": [],
+      "updated": 1798761600000,
+      "link": null,
+      "locked": false,
+      "text": "publish(channel, type, data)\nafter the commit;\nValkey down: event dropped",
+      "originalText": "publish(channel, type, data)\nafter the commit;\nValkey down: event dropped",
+      "fontSize": 16,
+      "fontFamily": 5,
+      "autoResize": true,
+      "lineHeight": 1.25,
+      "textAlign": "center",
+      "verticalAlign": "middle",
+      "containerId": "rt_pub"
+    },
+    {
+      "id": "rt_valkey",
+      "type": "rectangle",
+      "x": 1090,
+      "y": 6000,
+      "width": 290,
+      "height": 100,
+      "angle": 0,
+      "strokeColor": "#e8590c",
+      "backgroundColor": "transparent",
+      "fillStyle": "solid",
+      "strokeWidth": 2,
+      "strokeStyle": "solid",
+      "roughness": 1,
+      "opacity": 100,
+      "groupIds": [],
+      "frameId": null,
+      "roundness": {
+        "type": 3
+      },
+      "seed": 817524353,
+      "version": 1,
+      "versionNonce": 804388895,
+      "isDeleted": false,
+      "boundElements": [
+        {
+          "id": "rt_valkey_t",
+          "type": "text"
+        },
+        {
+          "id": "rt_pub_to_valkey",
+          "type": "arrow"
+        },
+        {
+          "id": "rt_valkey_to_hub",
+          "type": "arrow"
+        }
+      ],
+      "updated": 1798761600000,
+      "link": null,
+      "locked": false
+    },
+    {
+      "id": "rt_valkey_t",
+      "type": "text",
+      "x": 1100,
+      "y": 6030.0,
+      "width": 270,
+      "height": 40.0,
+      "angle": 0,
+      "strokeColor": "#1e1e1e",
+      "backgroundColor": "transparent",
+      "fillStyle": "solid",
+      "strokeWidth": 2,
+      "strokeStyle": "solid",
+      "roughness": 1,
+      "opacity": 100,
+      "groupIds": [],
+      "frameId": null,
+      "roundness": null,
+      "seed": 831587460,
+      "version": 1,
+      "versionNonce": 658458923,
+      "isDeleted": false,
+      "boundElements": [],
+      "updated": 1798761600000,
+      "link": null,
+      "locked": false,
+      "text": "Valkey pub/sub\nrt:user:{id}, rt:clan:{id}",
+      "originalText": "Valkey pub/sub\nrt:user:{id}, rt:clan:{id}",
+      "fontSize": 16,
+      "fontFamily": 5,
+      "autoResize": true,
+      "lineHeight": 1.25,
+      "textAlign": "center",
+      "verticalAlign": "middle",
+      "containerId": "rt_valkey"
+    },
+    {
+      "id": "rt_hub",
+      "type": "rectangle",
+      "x": 1470,
+      "y": 6000,
+      "width": 290,
+      "height": 100,
+      "angle": 0,
+      "strokeColor": "#e8590c",
+      "backgroundColor": "transparent",
+      "fillStyle": "solid",
+      "strokeWidth": 2,
+      "strokeStyle": "solid",
+      "roughness": 1,
+      "opacity": 100,
+      "groupIds": [],
+      "frameId": null,
+      "roundness": {
+        "type": 3
+      },
+      "seed": 599499699,
+      "version": 1,
+      "versionNonce": 1048674823,
+      "isDeleted": false,
+      "boundElements": [
+        {
+          "id": "rt_hub_t",
+          "type": "text"
+        },
+        {
+          "id": "rt_valkey_to_hub",
+          "type": "arrow"
+        },
+        {
+          "id": "rt_hub_to_stream",
+          "type": "arrow"
+        },
+        {
+          "id": "rt_hub_to_pg",
+          "type": "arrow"
+        },
+        {
+          "id": "rt_hub_to_reg",
+          "type": "arrow"
+        }
+      ],
+      "updated": 1798761600000,
+      "link": null,
+      "locked": false
+    },
+    {
+      "id": "rt_hub_t",
+      "type": "text",
+      "x": 1480,
+      "y": 6020.0,
+      "width": 270,
+      "height": 60.0,
+      "angle": 0,
+      "strokeColor": "#1e1e1e",
+      "backgroundColor": "transparent",
+      "fillStyle": "solid",
+      "strokeWidth": 2,
+      "strokeStyle": "solid",
+      "roughness": 1,
+      "opacity": 100,
+      "groupIds": [],
+      "frameId": null,
+      "roundness": null,
+      "seed": 1598115648,
+      "version": 1,
+      "versionNonce": 486778304,
+      "isDeleted": false,
+      "boundElements": [],
+      "updated": 1798761600000,
+      "link": null,
+      "locked": false,
+      "text": "Hub, one per uvicorn worker\none Valkey connection,\nslow browsers are dropped",
+      "originalText": "Hub, one per uvicorn worker\none Valkey connection,\nslow browsers are dropped",
+      "fontSize": 16,
+      "fontFamily": 5,
+      "autoResize": true,
+      "lineHeight": 1.25,
+      "textAlign": "center",
+      "verticalAlign": "middle",
+      "containerId": "rt_hub"
+    },
+    {
+      "id": "rt_stream",
+      "type": "rectangle",
+      "x": 1850,
+      "y": 6000,
+      "width": 290,
+      "height": 100,
+      "angle": 0,
+      "strokeColor": "#e8590c",
+      "backgroundColor": "transparent",
+      "fillStyle": "solid",
+      "strokeWidth": 2,
+      "strokeStyle": "solid",
+      "roughness": 1,
+      "opacity": 100,
+      "groupIds": [],
+      "frameId": null,
+      "roundness": {
+        "type": 3
+      },
+      "seed": 328607112,
+      "version": 1,
+      "versionNonce": 691147904,
+      "isDeleted": false,
+      "boundElements": [
+        {
+          "id": "rt_stream_t",
+          "type": "text"
+        },
+        {
+          "id": "rt_hub_to_stream",
+          "type": "arrow"
+        },
+        {
+          "id": "rt_stream_to_client",
+          "type": "arrow"
+        }
+      ],
+      "updated": 1798761600000,
+      "link": null,
+      "locked": false
+    },
+    {
+      "id": "rt_stream_t",
+      "type": "text",
+      "x": 1860,
+      "y": 6020.0,
+      "width": 270,
+      "height": 60.0,
+      "angle": 0,
+      "strokeColor": "#1e1e1e",
+      "backgroundColor": "transparent",
+      "fillStyle": "solid",
+      "strokeWidth": 2,
+      "strokeStyle": "solid",
+      "roughness": 1,
+      "opacity": 100,
+      "groupIds": [],
+      "frameId": null,
+      "roundness": null,
+      "seed": 271995718,
+      "version": 1,
+      "versionNonce": 2117399113,
+      "isDeleted": false,
+      "boundElements": [],
+      "updated": 1798761600000,
+      "link": null,
+      "locked": false,
+      "text": "GET /api/realtime/stream\n(SSE, needs HTTP/2)\nping every 20 s when quiet",
+      "originalText": "GET /api/realtime/stream\n(SSE, needs HTTP/2)\nping every 20 s when quiet",
+      "fontSize": 16,
+      "fontFamily": 5,
+      "autoResize": true,
+      "lineHeight": 1.25,
+      "textAlign": "center",
+      "verticalAlign": "middle",
+      "containerId": "rt_stream"
+    },
+    {
+      "id": "rt_reg",
+      "type": "rectangle",
+      "x": 1090,
+      "y": 6180,
+      "width": 290,
+      "height": 100,
+      "angle": 0,
+      "strokeColor": "#e8590c",
+      "backgroundColor": "transparent",
+      "fillStyle": "solid",
+      "strokeWidth": 2,
+      "strokeStyle": "solid",
+      "roughness": 1,
+      "opacity": 100,
+      "groupIds": [],
+      "frameId": null,
+      "roundness": {
+        "type": 3
+      },
+      "seed": 806077210,
+      "version": 1,
+      "versionNonce": 658685543,
+      "isDeleted": false,
+      "boundElements": [
+        {
+          "id": "rt_reg_t",
+          "type": "text"
+        },
+        {
+          "id": "rt_hub_to_reg",
+          "type": "arrow"
+        }
+      ],
+      "updated": 1798761600000,
+      "link": null,
+      "locked": false
+    },
+    {
+      "id": "rt_reg_t",
+      "type": "text",
+      "x": 1100,
+      "y": 6200.0,
+      "width": 270,
+      "height": 60.0,
+      "angle": 0,
+      "strokeColor": "#1e1e1e",
+      "backgroundColor": "transparent",
+      "fillStyle": "solid",
+      "strokeWidth": 2,
+      "strokeStyle": "solid",
+      "roughness": 1,
+      "opacity": 100,
+      "groupIds": [],
+      "frameId": null,
+      "roundness": null,
+      "seed": 1967215580,
+      "version": 1,
+      "versionNonce": 1162103161,
+      "isDeleted": false,
+      "boundElements": [],
+      "updated": 1798761600000,
+      "link": null,
+      "locked": false,
+      "text": "rt:streams:{user}\n3 tabs per person,\na 4th replaces the oldest",
+      "originalText": "rt:streams:{user}\n3 tabs per person,\na 4th replaces the oldest",
+      "fontSize": 16,
+      "fontFamily": 5,
+      "autoResize": true,
+      "lineHeight": 1.25,
+      "textAlign": "center",
+      "verticalAlign": "middle",
+      "containerId": "rt_reg"
+    },
+    {
+      "id": "rt_pg",
+      "type": "rectangle",
+      "x": 1470,
+      "y": 6180,
+      "width": 290,
+      "height": 100,
+      "angle": 0,
+      "strokeColor": "#e8590c",
+      "backgroundColor": "transparent",
+      "fillStyle": "solid",
+      "strokeWidth": 2,
+      "strokeStyle": "solid",
+      "roughness": 1,
+      "opacity": 100,
+      "groupIds": [],
+      "frameId": null,
+      "roundness": {
+        "type": 3
+      },
+      "seed": 379598734,
+      "version": 1,
+      "versionNonce": 1044186031,
+      "isDeleted": false,
+      "boundElements": [
+        {
+          "id": "rt_pg_t",
+          "type": "text"
+        },
+        {
+          "id": "rt_hub_to_pg",
+          "type": "arrow"
+        }
+      ],
+      "updated": 1798761600000,
+      "link": null,
+      "locked": false
+    },
+    {
+      "id": "rt_pg_t",
+      "type": "text",
+      "x": 1480,
+      "y": 6200.0,
+      "width": 270,
+      "height": 60.0,
+      "angle": 0,
+      "strokeColor": "#1e1e1e",
+      "backgroundColor": "transparent",
+      "fillStyle": "solid",
+      "strokeWidth": 2,
+      "strokeStyle": "solid",
+      "roughness": 1,
+      "opacity": 100,
+      "groupIds": [],
+      "frameId": null,
+      "roundness": null,
+      "seed": 1172360669,
+      "version": 1,
+      "versionNonce": 1814400460,
+      "isDeleted": false,
+      "boundElements": [],
+      "updated": 1798761600000,
+      "link": null,
+      "locked": false,
+      "text": "PostgreSQL\nsession + clan, read only\nwhile a stream opens",
+      "originalText": "PostgreSQL\nsession + clan, read only\nwhile a stream opens",
+      "fontSize": 16,
+      "fontFamily": 5,
+      "autoResize": true,
+      "lineHeight": 1.25,
+      "textAlign": "center",
+      "verticalAlign": "middle",
+      "containerId": "rt_pg"
+    },
+    {
+      "id": "rt_client",
+      "type": "rectangle",
+      "x": 1850,
+      "y": 6180,
+      "width": 290,
+      "height": 100,
+      "angle": 0,
+      "strokeColor": "#e8590c",
+      "backgroundColor": "transparent",
+      "fillStyle": "solid",
+      "strokeWidth": 2,
+      "strokeStyle": "solid",
+      "roughness": 1,
+      "opacity": 100,
+      "groupIds": [],
+      "frameId": null,
+      "roundness": {
+        "type": 3
+      },
+      "seed": 1865278871,
+      "version": 1,
+      "versionNonce": 1011365630,
+      "isDeleted": false,
+      "boundElements": [
+        {
+          "id": "rt_client_t",
+          "type": "text"
+        },
+        {
+          "id": "rt_stream_to_client",
+          "type": "arrow"
+        },
+        {
+          "id": "rt_client_to_catch",
+          "type": "arrow"
+        },
+        {
+          "id": "rt_client_to_poll",
+          "type": "arrow"
+        }
+      ],
+      "updated": 1798761600000,
+      "link": null,
+      "locked": false
+    },
+    {
+      "id": "rt_client_t",
+      "type": "text",
+      "x": 1860,
+      "y": 6200.0,
+      "width": 270,
+      "height": 60.0,
+      "angle": 0,
+      "strokeColor": "#1e1e1e",
+      "backgroundColor": "transparent",
+      "fillStyle": "solid",
+      "strokeWidth": 2,
+      "strokeStyle": "solid",
+      "roughness": 1,
+      "opacity": 100,
+      "groupIds": [],
+      "frameId": null,
+      "roundness": null,
+      "seed": 306414643,
+      "version": 1,
+      "versionNonce": 1326807522,
+      "isDeleted": false,
+      "boundElements": [],
+      "updated": 1798761600000,
+      "link": null,
+      "locked": false,
+      "text": "RealtimeProvider (root layout)\none stream per tab, retries\nafter 1-30 s, checks session",
+      "originalText": "RealtimeProvider (root layout)\none stream per tab, retries\nafter 1-30 s, checks session",
+      "fontSize": 16,
+      "fontFamily": 5,
+      "autoResize": true,
+      "lineHeight": 1.25,
+      "textAlign": "center",
+      "verticalAlign": "middle",
+      "containerId": "rt_client"
+    },
+    {
+      "id": "rt_catch",
+      "type": "rectangle",
+      "x": 1850,
+      "y": 6360,
+      "width": 290,
+      "height": 100,
+      "angle": 0,
+      "strokeColor": "#e8590c",
+      "backgroundColor": "transparent",
+      "fillStyle": "solid",
+      "strokeWidth": 2,
+      "strokeStyle": "solid",
+      "roughness": 1,
+      "opacity": 100,
+      "groupIds": [],
+      "frameId": null,
+      "roundness": {
+        "type": 3
+      },
+      "seed": 1718195584,
+      "version": 1,
+      "versionNonce": 1252029046,
+      "isDeleted": false,
+      "boundElements": [
+        {
+          "id": "rt_catch_t",
+          "type": "text"
+        },
+        {
+          "id": "rt_client_to_catch",
+          "type": "arrow"
+        }
+      ],
+      "updated": 1798761600000,
+      "link": null,
+      "locked": false
+    },
+    {
+      "id": "rt_catch_t",
+      "type": "text",
+      "x": 1860,
+      "y": 6380.0,
+      "width": 270,
+      "height": 60.0,
+      "angle": 0,
+      "strokeColor": "#1e1e1e",
+      "backgroundColor": "transparent",
+      "fillStyle": "solid",
+      "strokeWidth": 2,
+      "strokeStyle": "solid",
+      "roughness": 1,
+      "opacity": 100,
+      "groupIds": [],
+      "frameId": null,
+      "roundness": null,
+      "seed": 1281912731,
+      "version": 1,
+      "versionNonce": 198608185,
+      "isDeleted": false,
+      "boundElements": [],
+      "updated": 1798761600000,
+      "link": null,
+      "locked": false,
+      "text": "On every connect: features\nask the API for what\nthey missed",
+      "originalText": "On every connect: features\nask the API for what\nthey missed",
+      "fontSize": 16,
+      "fontFamily": 5,
+      "autoResize": true,
+      "lineHeight": 1.25,
+      "textAlign": "center",
+      "verticalAlign": "middle",
+      "containerId": "rt_catch"
+    },
+    {
+      "id": "rt_poll",
+      "type": "rectangle",
+      "x": 1470,
+      "y": 6360,
+      "width": 290,
+      "height": 100,
+      "angle": 0,
+      "strokeColor": "#e8590c",
+      "backgroundColor": "transparent",
+      "fillStyle": "solid",
+      "strokeWidth": 2,
+      "strokeStyle": "solid",
+      "roughness": 1,
+      "opacity": 100,
+      "groupIds": [],
+      "frameId": null,
+      "roundness": {
+        "type": 3
+      },
+      "seed": 1681306713,
+      "version": 1,
+      "versionNonce": 1282536338,
+      "isDeleted": false,
+      "boundElements": [
+        {
+          "id": "rt_poll_t",
+          "type": "text"
+        },
+        {
+          "id": "rt_client_to_poll",
+          "type": "arrow"
+        }
+      ],
+      "updated": 1798761600000,
+      "link": null,
+      "locked": false
+    },
+    {
+      "id": "rt_poll_t",
+      "type": "text",
+      "x": 1480,
+      "y": 6390.0,
+      "width": 270,
+      "height": 40.0,
+      "angle": 0,
+      "strokeColor": "#1e1e1e",
+      "backgroundColor": "transparent",
+      "fillStyle": "solid",
+      "strokeWidth": 2,
+      "strokeStyle": "solid",
+      "roughness": 1,
+      "opacity": 100,
+      "groupIds": [],
+      "frameId": null,
+      "roundness": null,
+      "seed": 709348565,
+      "version": 1,
+      "versionNonce": 1004420779,
+      "isDeleted": false,
+      "boundElements": [],
+      "updated": 1798761600000,
+      "link": null,
+      "locked": false,
+      "text": "Down for a minute or replaced:\nask every 15 s",
+      "originalText": "Down for a minute or replaced:\nask every 15 s",
+      "fontSize": 16,
+      "fontFamily": 5,
+      "autoResize": true,
+      "lineHeight": 1.25,
+      "textAlign": "center",
+      "verticalAlign": "middle",
+      "containerId": "rt_poll"
+    },
+    {
+      "id": "rt_api_to_pub",
+      "type": "arrow",
+      "x": 624,
+      "y": 6050.0,
+      "width": 82,
+      "height": 0.0,
+      "angle": 0,
+      "strokeColor": "#1e1e1e",
+      "backgroundColor": "transparent",
+      "fillStyle": "solid",
+      "strokeWidth": 2,
+      "strokeStyle": "solid",
+      "roughness": 1,
+      "opacity": 100,
+      "groupIds": [],
+      "frameId": null,
+      "roundness": {
+        "type": 2
+      },
+      "seed": 942105360,
+      "version": 1,
+      "versionNonce": 404811485,
+      "isDeleted": false,
+      "boundElements": [],
+      "updated": 1798761600000,
+      "link": null,
+      "locked": false,
+      "points": [
+        [
+          0,
+          0
+        ],
+        [
+          82,
+          0.0
+        ]
+      ],
+      "lastCommittedPoint": null,
+      "startBinding": {
+        "elementId": "rt_api",
+        "focus": 0,
+        "gap": 4
+      },
+      "endBinding": {
+        "elementId": "rt_pub",
+        "focus": 0,
+        "gap": 4
+      },
+      "startArrowhead": null,
+      "endArrowhead": "arrow",
+      "elbowed": false
+    },
+    {
+      "id": "rt_pub_to_valkey",
+      "type": "arrow",
+      "x": 1004,
+      "y": 6050.0,
+      "width": 82,
+      "height": 0.0,
+      "angle": 0,
+      "strokeColor": "#1e1e1e",
+      "backgroundColor": "transparent",
+      "fillStyle": "solid",
+      "strokeWidth": 2,
+      "strokeStyle": "solid",
+      "roughness": 1,
+      "opacity": 100,
+      "groupIds": [],
+      "frameId": null,
+      "roundness": {
+        "type": 2
+      },
+      "seed": 1881831670,
+      "version": 1,
+      "versionNonce": 899364783,
+      "isDeleted": false,
+      "boundElements": [],
+      "updated": 1798761600000,
+      "link": null,
+      "locked": false,
+      "points": [
+        [
+          0,
+          0
+        ],
+        [
+          82,
+          0.0
+        ]
+      ],
+      "lastCommittedPoint": null,
+      "startBinding": {
+        "elementId": "rt_pub",
+        "focus": 0,
+        "gap": 4
+      },
+      "endBinding": {
+        "elementId": "rt_valkey",
+        "focus": 0,
+        "gap": 4
+      },
+      "startArrowhead": null,
+      "endArrowhead": "arrow",
+      "elbowed": false
+    },
+    {
+      "id": "rt_valkey_to_hub",
+      "type": "arrow",
+      "x": 1384,
+      "y": 6050.0,
+      "width": 82,
+      "height": 0.0,
+      "angle": 0,
+      "strokeColor": "#1e1e1e",
+      "backgroundColor": "transparent",
+      "fillStyle": "solid",
+      "strokeWidth": 2,
+      "strokeStyle": "solid",
+      "roughness": 1,
+      "opacity": 100,
+      "groupIds": [],
+      "frameId": null,
+      "roundness": {
+        "type": 2
+      },
+      "seed": 935753505,
+      "version": 1,
+      "versionNonce": 1259927055,
+      "isDeleted": false,
+      "boundElements": [],
+      "updated": 1798761600000,
+      "link": null,
+      "locked": false,
+      "points": [
+        [
+          0,
+          0
+        ],
+        [
+          82,
+          0.0
+        ]
+      ],
+      "lastCommittedPoint": null,
+      "startBinding": {
+        "elementId": "rt_valkey",
+        "focus": 0,
+        "gap": 4
+      },
+      "endBinding": {
+        "elementId": "rt_hub",
+        "focus": 0,
+        "gap": 4
+      },
+      "startArrowhead": null,
+      "endArrowhead": "arrow",
+      "elbowed": false
+    },
+    {
+      "id": "rt_hub_to_stream",
+      "type": "arrow",
+      "x": 1764,
+      "y": 6050.0,
+      "width": 82,
+      "height": 0.0,
+      "angle": 0,
+      "strokeColor": "#1e1e1e",
+      "backgroundColor": "transparent",
+      "fillStyle": "solid",
+      "strokeWidth": 2,
+      "strokeStyle": "solid",
+      "roughness": 1,
+      "opacity": 100,
+      "groupIds": [],
+      "frameId": null,
+      "roundness": {
+        "type": 2
+      },
+      "seed": 2063478697,
+      "version": 1,
+      "versionNonce": 2134366844,
+      "isDeleted": false,
+      "boundElements": [],
+      "updated": 1798761600000,
+      "link": null,
+      "locked": false,
+      "points": [
+        [
+          0,
+          0
+        ],
+        [
+          82,
+          0.0
+        ]
+      ],
+      "lastCommittedPoint": null,
+      "startBinding": {
+        "elementId": "rt_hub",
+        "focus": 0,
+        "gap": 4
+      },
+      "endBinding": {
+        "elementId": "rt_stream",
+        "focus": 0,
+        "gap": 4
+      },
+      "startArrowhead": null,
+      "endArrowhead": "arrow",
+      "elbowed": false
+    },
+    {
+      "id": "rt_stream_to_client",
+      "type": "arrow",
+      "x": 1995.0,
+      "y": 6104,
+      "width": 0.0,
+      "height": 72,
+      "angle": 0,
+      "strokeColor": "#1e1e1e",
+      "backgroundColor": "transparent",
+      "fillStyle": "solid",
+      "strokeWidth": 2,
+      "strokeStyle": "solid",
+      "roughness": 1,
+      "opacity": 100,
+      "groupIds": [],
+      "frameId": null,
+      "roundness": {
+        "type": 2
+      },
+      "seed": 1895162605,
+      "version": 1,
+      "versionNonce": 1472846893,
+      "isDeleted": false,
+      "boundElements": [],
+      "updated": 1798761600000,
+      "link": null,
+      "locked": false,
+      "points": [
+        [
+          0,
+          0
+        ],
+        [
+          0.0,
+          72
+        ]
+      ],
+      "lastCommittedPoint": null,
+      "startBinding": {
+        "elementId": "rt_stream",
+        "focus": 0,
+        "gap": 4
+      },
+      "endBinding": {
+        "elementId": "rt_client",
+        "focus": 0,
+        "gap": 4
+      },
+      "startArrowhead": null,
+      "endArrowhead": "arrow",
+      "elbowed": false
+    },
+    {
+      "id": "rt_client_to_catch",
+      "type": "arrow",
+      "x": 1995.0,
+      "y": 6284,
+      "width": 0.0,
+      "height": 72,
+      "angle": 0,
+      "strokeColor": "#1e1e1e",
+      "backgroundColor": "transparent",
+      "fillStyle": "solid",
+      "strokeWidth": 2,
+      "strokeStyle": "solid",
+      "roughness": 1,
+      "opacity": 100,
+      "groupIds": [],
+      "frameId": null,
+      "roundness": {
+        "type": 2
+      },
+      "seed": 30904710,
+      "version": 1,
+      "versionNonce": 1636529928,
+      "isDeleted": false,
+      "boundElements": [],
+      "updated": 1798761600000,
+      "link": null,
+      "locked": false,
+      "points": [
+        [
+          0,
+          0
+        ],
+        [
+          0.0,
+          72
+        ]
+      ],
+      "lastCommittedPoint": null,
+      "startBinding": {
+        "elementId": "rt_client",
+        "focus": 0,
+        "gap": 4
+      },
+      "endBinding": {
+        "elementId": "rt_catch",
+        "focus": 0,
+        "gap": 4
+      },
+      "startArrowhead": null,
+      "endArrowhead": "arrow",
+      "elbowed": false
+    },
+    {
+      "id": "rt_client_to_poll",
+      "type": "arrow",
+      "x": 1995.0,
+      "y": 6284,
+      "width": 380.0,
+      "height": 72,
+      "angle": 0,
+      "strokeColor": "#1e1e1e",
+      "backgroundColor": "transparent",
+      "fillStyle": "solid",
+      "strokeWidth": 2,
+      "strokeStyle": "solid",
+      "roughness": 1,
+      "opacity": 100,
+      "groupIds": [],
+      "frameId": null,
+      "roundness": {
+        "type": 2
+      },
+      "seed": 156771547,
+      "version": 1,
+      "versionNonce": 2126283006,
+      "isDeleted": false,
+      "boundElements": [],
+      "updated": 1798761600000,
+      "link": null,
+      "locked": false,
+      "points": [
+        [
+          0,
+          0
+        ],
+        [
+          -380.0,
+          72
+        ]
+      ],
+      "lastCommittedPoint": null,
+      "startBinding": {
+        "elementId": "rt_client",
+        "focus": 0,
+        "gap": 4
+      },
+      "endBinding": {
+        "elementId": "rt_poll",
+        "focus": 0,
+        "gap": 4
+      },
+      "startArrowhead": null,
+      "endArrowhead": "arrow",
+      "elbowed": false
+    },
+    {
+      "id": "rt_hub_to_pg",
+      "type": "arrow",
+      "x": 1615.0,
+      "y": 6104,
+      "width": 0.0,
+      "height": 72,
+      "angle": 0,
+      "strokeColor": "#1e1e1e",
+      "backgroundColor": "transparent",
+      "fillStyle": "solid",
+      "strokeWidth": 2,
+      "strokeStyle": "solid",
+      "roughness": 1,
+      "opacity": 100,
+      "groupIds": [],
+      "frameId": null,
+      "roundness": {
+        "type": 2
+      },
+      "seed": 1672041430,
+      "version": 1,
+      "versionNonce": 491432166,
+      "isDeleted": false,
+      "boundElements": [],
+      "updated": 1798761600000,
+      "link": null,
+      "locked": false,
+      "points": [
+        [
+          0,
+          0
+        ],
+        [
+          0.0,
+          72
+        ]
+      ],
+      "lastCommittedPoint": null,
+      "startBinding": {
+        "elementId": "rt_hub",
+        "focus": 0,
+        "gap": 4
+      },
+      "endBinding": {
+        "elementId": "rt_pg",
+        "focus": 0,
+        "gap": 4
+      },
+      "startArrowhead": null,
+      "endArrowhead": "arrow",
+      "elbowed": false
+    },
+    {
+      "id": "rt_hub_to_reg",
+      "type": "arrow",
+      "x": 1615.0,
+      "y": 6104,
+      "width": 380.0,
+      "height": 72,
+      "angle": 0,
+      "strokeColor": "#1e1e1e",
+      "backgroundColor": "transparent",
+      "fillStyle": "solid",
+      "strokeWidth": 2,
+      "strokeStyle": "solid",
+      "roughness": 1,
+      "opacity": 100,
+      "groupIds": [],
+      "frameId": null,
+      "roundness": {
+        "type": 2
+      },
+      "seed": 1456631070,
+      "version": 1,
+      "versionNonce": 1079566341,
+      "isDeleted": false,
+      "boundElements": [],
+      "updated": 1798761600000,
+      "link": null,
+      "locked": false,
+      "points": [
+        [
+          0,
+          0
+        ],
+        [
+          -380.0,
+          72
+        ]
+      ],
+      "lastCommittedPoint": null,
+      "startBinding": {
+        "elementId": "rt_hub",
+        "focus": 0,
+        "gap": 4
+      },
+      "endBinding": {
+        "elementId": "rt_reg",
+        "focus": 0,
+        "gap": 4
+      },
+      "startArrowhead": null,
+      "endArrowhead": "arrow",
+      "elbowed": false
+    },
+    {
+      "id": "chat_frame",
+      "type": "rectangle",
+      "x": 280,
+      "y": 6590,
+      "width": 1900,
+      "height": 620,
+      "angle": 0,
+      "strokeColor": "#868e96",
+      "backgroundColor": "transparent",
+      "fillStyle": "solid",
+      "strokeWidth": 2,
+      "strokeStyle": "dashed",
+      "roughness": 1,
+      "opacity": 100,
+      "groupIds": [],
+      "frameId": null,
+      "roundness": {
+        "type": 3
+      },
+      "seed": 58080294,
+      "version": 1,
+      "versionNonce": 992328036,
+      "isDeleted": false,
+      "boundElements": [],
+      "updated": 1798761600000,
+      "link": null,
+      "locked": false
+    },
+    {
+      "id": "chat_title",
+      "type": "text",
+      "x": 300,
+      "y": 6605,
+      "width": 735,
+      "height": 35.0,
+      "angle": 0,
+      "strokeColor": "#1e1e1e",
+      "backgroundColor": "transparent",
+      "fillStyle": "solid",
+      "strokeWidth": 2,
+      "strokeStyle": "solid",
+      "roughness": 1,
+      "opacity": 100,
+      "groupIds": [],
+      "frameId": null,
+      "roundness": null,
+      "seed": 1719895783,
+      "version": 1,
+      "versionNonce": 1220664657,
+      "isDeleted": false,
+      "boundElements": [],
+      "updated": 1798761600000,
+      "link": null,
+      "locked": false,
+      "text": "SenkaiHub Clan Chat (Rooms, Messages, Moderation)",
+      "originalText": "SenkaiHub Clan Chat (Rooms, Messages, Moderation)",
+      "fontSize": 28,
+      "fontFamily": 5,
+      "autoResize": true,
+      "lineHeight": 1.25,
+      "textAlign": "left",
+      "verticalAlign": "top",
+      "containerId": null
+    },
+    {
+      "id": "chat_ui",
+      "type": "rectangle",
+      "x": 330,
+      "y": 6690,
+      "width": 290,
+      "height": 100,
+      "angle": 0,
+      "strokeColor": "#e8590c",
+      "backgroundColor": "transparent",
+      "fillStyle": "solid",
+      "strokeWidth": 2,
+      "strokeStyle": "solid",
+      "roughness": 1,
+      "opacity": 100,
+      "groupIds": [],
+      "frameId": null,
+      "roundness": {
+        "type": 3
+      },
+      "seed": 1103825441,
+      "version": 1,
+      "versionNonce": 1632016676,
+      "isDeleted": false,
+      "boundElements": [
+        {
+          "id": "chat_ui_t",
+          "type": "text"
+        },
+        {
+          "id": "chat_ui_to_api",
+          "type": "arrow"
+        },
+        {
+          "id": "chat_log_to_ui",
+          "type": "arrow"
+        }
+      ],
+      "updated": 1798761600000,
+      "link": null,
+      "locked": false
+    },
+    {
+      "id": "chat_ui_t",
+      "type": "text",
+      "x": 340,
+      "y": 6710.0,
+      "width": 270,
+      "height": 60.0,
+      "angle": 0,
+      "strokeColor": "#1e1e1e",
+      "backgroundColor": "transparent",
+      "fillStyle": "solid",
+      "strokeWidth": 2,
+      "strokeStyle": "solid",
+      "roughness": 1,
+      "opacity": 100,
+      "groupIds": [],
+      "frameId": null,
+      "roundness": null,
+      "seed": 1655224360,
+      "version": 1,
+      "versionNonce": 1585491434,
+      "isDeleted": false,
+      "boundElements": [],
+      "updated": 1798761600000,
+      "link": null,
+      "locked": false,
+      "text": "Chat tab, members only\n/clan/{slug}?tab=chat\n(React Query)",
+      "originalText": "Chat tab, members only\n/clan/{slug}?tab=chat\n(React Query)",
+      "fontSize": 16,
+      "fontFamily": 5,
+      "autoResize": true,
+      "lineHeight": 1.25,
+      "textAlign": "center",
+      "verticalAlign": "middle",
+      "containerId": "chat_ui"
+    },
+    {
+      "id": "chat_api",
+      "type": "rectangle",
+      "x": 710,
+      "y": 6690,
+      "width": 290,
+      "height": 100,
+      "angle": 0,
+      "strokeColor": "#e8590c",
+      "backgroundColor": "transparent",
+      "fillStyle": "solid",
+      "strokeWidth": 2,
+      "strokeStyle": "solid",
+      "roughness": 1,
+      "opacity": 100,
+      "groupIds": [],
+      "frameId": null,
+      "roundness": {
+        "type": 3
+      },
+      "seed": 1033769160,
+      "version": 1,
+      "versionNonce": 1744790462,
+      "isDeleted": false,
+      "boundElements": [
+        {
+          "id": "chat_api_t",
+          "type": "text"
+        },
+        {
+          "id": "chat_ui_to_api",
+          "type": "arrow"
+        },
+        {
+          "id": "chat_api_to_svc",
+          "type": "arrow"
+        }
+      ],
+      "updated": 1798761600000,
+      "link": null,
+      "locked": false
+    },
+    {
+      "id": "chat_api_t",
+      "type": "text",
+      "x": 720,
+      "y": 6710.0,
+      "width": 270,
+      "height": 60.0,
+      "angle": 0,
+      "strokeColor": "#1e1e1e",
+      "backgroundColor": "transparent",
+      "fillStyle": "solid",
+      "strokeWidth": 2,
+      "strokeStyle": "solid",
+      "roughness": 1,
+      "opacity": 100,
+      "groupIds": [],
+      "frameId": null,
+      "roundness": null,
+      "seed": 1877740181,
+      "version": 1,
+      "versionNonce": 1777227077,
+      "isDeleted": false,
+      "boundElements": [],
+      "updated": 1798761600000,
+      "link": null,
+      "locked": false,
+      "text": "/api/chat/...\nclans.chat flag,\noutsiders get 404",
+      "originalText": "/api/chat/...\nclans.chat flag,\noutsiders get 404",
+      "fontSize": 16,
+      "fontFamily": 5,
+      "autoResize": true,
+      "lineHeight": 1.25,
+      "textAlign": "center",
+      "verticalAlign": "middle",
+      "containerId": "chat_api"
+    },
+    {
+      "id": "chat_svc",
+      "type": "rectangle",
+      "x": 1090,
+      "y": 6690,
+      "width": 290,
+      "height": 100,
+      "angle": 0,
+      "strokeColor": "#e8590c",
+      "backgroundColor": "transparent",
+      "fillStyle": "solid",
+      "strokeWidth": 2,
+      "strokeStyle": "solid",
+      "roughness": 1,
+      "opacity": 100,
+      "groupIds": [],
+      "frameId": null,
+      "roundness": {
+        "type": 3
+      },
+      "seed": 588776124,
+      "version": 1,
+      "versionNonce": 1751454969,
+      "isDeleted": false,
+      "boundElements": [
+        {
+          "id": "chat_svc_t",
+          "type": "text"
+        },
+        {
+          "id": "chat_api_to_svc",
+          "type": "arrow"
+        },
+        {
+          "id": "chat_svc_to_db",
+          "type": "arrow"
+        },
+        {
+          "id": "chat_svc_to_ev",
+          "type": "arrow"
+        }
+      ],
+      "updated": 1798761600000,
+      "link": null,
+      "locked": false
+    },
+    {
+      "id": "chat_svc_t",
+      "type": "text",
+      "x": 1100,
+      "y": 6710.0,
+      "width": 270,
+      "height": 60.0,
+      "angle": 0,
+      "strokeColor": "#1e1e1e",
+      "backgroundColor": "transparent",
+      "fillStyle": "solid",
+      "strokeWidth": 2,
+      "strokeStyle": "solid",
+      "roughness": 1,
+      "opacity": 100,
+      "groupIds": [],
+      "frameId": null,
+      "roundness": null,
+      "seed": 1915480894,
+      "version": 1,
+      "versionNonce": 1764465943,
+      "isDeleted": false,
+      "boundElements": [],
+      "updated": 1798761600000,
+      "link": null,
+      "locked": false,
+      "text": "message_services\nlocks the room: ids appear\nin order; client_id once",
+      "originalText": "message_services\nlocks the room: ids appear\nin order; client_id once",
+      "fontSize": 16,
+      "fontFamily": 5,
+      "autoResize": true,
+      "lineHeight": 1.25,
+      "textAlign": "center",
+      "verticalAlign": "middle",
+      "containerId": "chat_svc"
+    },
+    {
+      "id": "chat_db",
+      "type": "rectangle",
+      "x": 1470,
+      "y": 6690,
+      "width": 290,
+      "height": 100,
+      "angle": 0,
+      "strokeColor": "#e8590c",
+      "backgroundColor": "transparent",
+      "fillStyle": "solid",
+      "strokeWidth": 2,
+      "strokeStyle": "solid",
+      "roughness": 1,
+      "opacity": 100,
+      "groupIds": [],
+      "frameId": null,
+      "roundness": {
+        "type": 3
+      },
+      "seed": 1842534173,
+      "version": 1,
+      "versionNonce": 351161749,
+      "isDeleted": false,
+      "boundElements": [
+        {
+          "id": "chat_db_t",
+          "type": "text"
+        },
+        {
+          "id": "chat_svc_to_db",
+          "type": "arrow"
+        }
+      ],
+      "updated": 1798761600000,
+      "link": null,
+      "locked": false
+    },
+    {
+      "id": "chat_db_t",
+      "type": "text",
+      "x": 1480,
+      "y": 6710.0,
+      "width": 270,
+      "height": 60.0,
+      "angle": 0,
+      "strokeColor": "#1e1e1e",
+      "backgroundColor": "transparent",
+      "fillStyle": "solid",
+      "strokeWidth": 2,
+      "strokeStyle": "solid",
+      "roughness": 1,
+      "opacity": 100,
+      "groupIds": [],
+      "frameId": null,
+      "roundness": null,
+      "seed": 1250513955,
+      "version": 1,
+      "versionNonce": 566052172,
+      "isDeleted": false,
+      "boundElements": [],
+      "updated": 1798761600000,
+      "link": null,
+      "locked": false,
+      "text": "chat_chatmessage\nchat_chatroom (min_role)\nchat_chatreadstate",
+      "originalText": "chat_chatmessage\nchat_chatroom (min_role)\nchat_chatreadstate",
+      "fontSize": 16,
+      "fontFamily": 5,
+      "autoResize": true,
+      "lineHeight": 1.25,
+      "textAlign": "center",
+      "verticalAlign": "middle",
+      "containerId": "chat_db"
+    },
+    {
+      "id": "chat_ev",
+      "type": "rectangle",
+      "x": 1090,
+      "y": 6870,
+      "width": 290,
+      "height": 100,
+      "angle": 0,
+      "strokeColor": "#e8590c",
+      "backgroundColor": "transparent",
+      "fillStyle": "solid",
+      "strokeWidth": 2,
+      "strokeStyle": "solid",
+      "roughness": 1,
+      "opacity": 100,
+      "groupIds": [],
+      "frameId": null,
+      "roundness": {
+        "type": 3
+      },
+      "seed": 650075887,
+      "version": 1,
+      "versionNonce": 286191625,
+      "isDeleted": false,
+      "boundElements": [
+        {
+          "id": "chat_ev_t",
+          "type": "text"
+        },
+        {
+          "id": "chat_svc_to_ev",
+          "type": "arrow"
+        },
+        {
+          "id": "chat_ev_to_rt",
+          "type": "arrow"
+        }
+      ],
+      "updated": 1798761600000,
+      "link": null,
+      "locked": false
+    },
+    {
+      "id": "chat_ev_t",
+      "type": "text",
+      "x": 1100,
+      "y": 6900.0,
+      "width": 270,
+      "height": 40.0,
+      "angle": 0,
+      "strokeColor": "#1e1e1e",
+      "backgroundColor": "transparent",
+      "fillStyle": "solid",
+      "strokeWidth": 2,
+      "strokeStyle": "solid",
+      "roughness": 1,
+      "opacity": 100,
+      "groupIds": [],
+      "frameId": null,
+      "roundness": null,
+      "seed": 642325240,
+      "version": 1,
+      "versionNonce": 1750274,
+      "isDeleted": false,
+      "boundElements": [],
+      "updated": 1798761600000,
+      "link": null,
+      "locked": false,
+      "text": "events.py, after the commit\naudience + text read again",
+      "originalText": "events.py, after the commit\naudience + text read again",
+      "fontSize": 16,
+      "fontFamily": 5,
+      "autoResize": true,
+      "lineHeight": 1.25,
+      "textAlign": "center",
+      "verticalAlign": "middle",
+      "containerId": "chat_ev"
+    },
+    {
+      "id": "chat_rt",
+      "type": "rectangle",
+      "x": 710,
+      "y": 6870,
+      "width": 290,
+      "height": 100,
+      "angle": 0,
+      "strokeColor": "#e8590c",
+      "backgroundColor": "transparent",
+      "fillStyle": "solid",
+      "strokeWidth": 2,
+      "strokeStyle": "solid",
+      "roughness": 1,
+      "opacity": 100,
+      "groupIds": [],
+      "frameId": null,
+      "roundness": {
+        "type": 3
+      },
+      "seed": 1712464846,
+      "version": 1,
+      "versionNonce": 1057541428,
+      "isDeleted": false,
+      "boundElements": [
+        {
+          "id": "chat_rt_t",
+          "type": "text"
+        },
+        {
+          "id": "chat_ev_to_rt",
+          "type": "arrow"
+        },
+        {
+          "id": "chat_rt_to_log",
+          "type": "arrow"
+        }
+      ],
+      "updated": 1798761600000,
+      "link": null,
+      "locked": false
+    },
+    {
+      "id": "chat_rt_t",
+      "type": "text",
+      "x": 720,
+      "y": 6890.0,
+      "width": 270,
+      "height": 60.0,
+      "angle": 0,
+      "strokeColor": "#1e1e1e",
+      "backgroundColor": "transparent",
+      "fillStyle": "solid",
+      "strokeWidth": 2,
+      "strokeStyle": "solid",
+      "roughness": 1,
+      "opacity": 100,
+      "groupIds": [],
+      "frameId": null,
+      "roundness": null,
+      "seed": 1308713214,
+      "version": 1,
+      "versionNonce": 1399499608,
+      "isDeleted": false,
+      "boundElements": [],
+      "updated": 1798761600000,
+      "link": null,
+      "locked": false,
+      "text": "Realtime (frame above)\nopen room: clan channel\nrestricted: user channels",
+      "originalText": "Realtime (frame above)\nopen room: clan channel\nrestricted: user channels",
+      "fontSize": 16,
+      "fontFamily": 5,
+      "autoResize": true,
+      "lineHeight": 1.25,
+      "textAlign": "center",
+      "verticalAlign": "middle",
+      "containerId": "chat_rt"
+    },
+    {
+      "id": "chat_log",
+      "type": "rectangle",
+      "x": 330,
+      "y": 6870,
+      "width": 290,
+      "height": 100,
+      "angle": 0,
+      "strokeColor": "#e8590c",
+      "backgroundColor": "transparent",
+      "fillStyle": "solid",
+      "strokeWidth": 2,
+      "strokeStyle": "solid",
+      "roughness": 1,
+      "opacity": 100,
+      "groupIds": [],
+      "frameId": null,
+      "roundness": {
+        "type": 3
+      },
+      "seed": 661066327,
+      "version": 1,
+      "versionNonce": 2133296776,
+      "isDeleted": false,
+      "boundElements": [
+        {
+          "id": "chat_log_t",
+          "type": "text"
+        },
+        {
+          "id": "chat_rt_to_log",
+          "type": "arrow"
+        },
+        {
+          "id": "chat_log_to_ui",
+          "type": "arrow"
+        }
+      ],
+      "updated": 1798761600000,
+      "link": null,
+      "locked": false
+    },
+    {
+      "id": "chat_log_t",
+      "type": "text",
+      "x": 340,
+      "y": 6890.0,
+      "width": 270,
+      "height": 60.0,
+      "angle": 0,
+      "strokeColor": "#1e1e1e",
+      "backgroundColor": "transparent",
+      "fillStyle": "solid",
+      "strokeWidth": 2,
+      "strokeStyle": "solid",
+      "roughness": 1,
+      "opacity": 100,
+      "groupIds": [],
+      "frameId": null,
+      "roundness": null,
+      "seed": 397844355,
+      "version": 1,
+      "versionNonce": 119804109,
+      "isDeleted": false,
+      "boundElements": [],
+      "updated": 1798761600000,
+      "link": null,
+      "locked": false,
+      "text": "message-list.ts\nmerge by id + client_id,\ndeleted stays deleted",
+      "originalText": "message-list.ts\nmerge by id + client_id,\ndeleted stays deleted",
+      "fontSize": 16,
+      "fontFamily": 5,
+      "autoResize": true,
+      "lineHeight": 1.25,
+      "textAlign": "center",
+      "verticalAlign": "middle",
+      "containerId": "chat_log"
+    },
+    {
+      "id": "chat_rep",
+      "type": "rectangle",
+      "x": 1470,
+      "y": 6870,
+      "width": 290,
+      "height": 100,
+      "angle": 0,
+      "strokeColor": "#e8590c",
+      "backgroundColor": "transparent",
+      "fillStyle": "solid",
+      "strokeWidth": 2,
+      "strokeStyle": "solid",
+      "roughness": 1,
+      "opacity": 100,
+      "groupIds": [],
+      "frameId": null,
+      "roundness": {
+        "type": 3
+      },
+      "seed": 1450596924,
+      "version": 1,
+      "versionNonce": 1030975135,
+      "isDeleted": false,
+      "boundElements": [
+        {
+          "id": "chat_rep_t",
+          "type": "text"
+        }
+      ],
+      "updated": 1798761600000,
+      "link": null,
+      "locked": false
+    },
+    {
+      "id": "chat_rep_t",
+      "type": "text",
+      "x": 1480,
+      "y": 6890.0,
+      "width": 270,
+      "height": 60.0,
+      "angle": 0,
+      "strokeColor": "#1e1e1e",
+      "backgroundColor": "transparent",
+      "fillStyle": "solid",
+      "strokeWidth": 2,
+      "strokeStyle": "solid",
+      "roughness": 1,
+      "opacity": 100,
+      "groupIds": [],
+      "frameId": null,
+      "roundness": null,
+      "seed": 1704707396,
+      "version": 1,
+      "versionNonce": 1211881288,
+      "isDeleted": false,
+      "boundElements": [],
+      "updated": 1798761600000,
+      "link": null,
+      "locked": false,
+      "text": "chat_chatmessagereport\ncopy of the text,\nSenkaiHub admin only",
+      "originalText": "chat_chatmessagereport\ncopy of the text,\nSenkaiHub admin only",
+      "fontSize": 16,
+      "fontFamily": 5,
+      "autoResize": true,
+      "lineHeight": 1.25,
+      "textAlign": "center",
+      "verticalAlign": "middle",
+      "containerId": "chat_rep"
+    },
+    {
+      "id": "chat_mute",
+      "type": "rectangle",
+      "x": 1090,
+      "y": 7050,
+      "width": 290,
+      "height": 100,
+      "angle": 0,
+      "strokeColor": "#e8590c",
+      "backgroundColor": "transparent",
+      "fillStyle": "solid",
+      "strokeWidth": 2,
+      "strokeStyle": "solid",
+      "roughness": 1,
+      "opacity": 100,
+      "groupIds": [],
+      "frameId": null,
+      "roundness": {
+        "type": 3
+      },
+      "seed": 1433490647,
+      "version": 1,
+      "versionNonce": 438119731,
+      "isDeleted": false,
+      "boundElements": [
+        {
+          "id": "chat_mute_t",
+          "type": "text"
+        }
+      ],
+      "updated": 1798761600000,
+      "link": null,
+      "locked": false
+    },
+    {
+      "id": "chat_mute_t",
+      "type": "text",
+      "x": 1100,
+      "y": 7080.0,
+      "width": 270,
+      "height": 40.0,
+      "angle": 0,
+      "strokeColor": "#1e1e1e",
+      "backgroundColor": "transparent",
+      "fillStyle": "solid",
+      "strokeWidth": 2,
+      "strokeStyle": "solid",
+      "roughness": 1,
+      "opacity": 100,
+      "groupIds": [],
+      "frameId": null,
+      "roundness": null,
+      "seed": 571597651,
+      "version": 1,
+      "versionNonce": 660882212,
+      "isDeleted": false,
+      "boundElements": [],
+      "updated": 1798761600000,
+      "link": null,
+      "locked": false,
+      "text": "Mute: clans_clanmembership\nmuted_until (1, 24, 168 h)",
+      "originalText": "Mute: clans_clanmembership\nmuted_until (1, 24, 168 h)",
+      "fontSize": 16,
+      "fontFamily": 5,
+      "autoResize": true,
+      "lineHeight": 1.25,
+      "textAlign": "center",
+      "verticalAlign": "middle",
+      "containerId": "chat_mute"
+    },
+    {
+      "id": "chat_beat",
+      "type": "rectangle",
+      "x": 1470,
+      "y": 7050,
+      "width": 290,
+      "height": 100,
+      "angle": 0,
+      "strokeColor": "#e8590c",
+      "backgroundColor": "transparent",
+      "fillStyle": "solid",
+      "strokeWidth": 2,
+      "strokeStyle": "solid",
+      "roughness": 1,
+      "opacity": 100,
+      "groupIds": [],
+      "frameId": null,
+      "roundness": {
+        "type": 3
+      },
+      "seed": 1900542430,
+      "version": 1,
+      "versionNonce": 635994823,
+      "isDeleted": false,
+      "boundElements": [
+        {
+          "id": "chat_beat_t",
+          "type": "text"
+        }
+      ],
+      "updated": 1798761600000,
+      "link": null,
+      "locked": false
+    },
+    {
+      "id": "chat_beat_t",
+      "type": "text",
+      "x": 1480,
+      "y": 7070.0,
+      "width": 270,
+      "height": 60.0,
+      "angle": 0,
+      "strokeColor": "#1e1e1e",
+      "backgroundColor": "transparent",
+      "fillStyle": "solid",
+      "strokeWidth": 2,
+      "strokeStyle": "solid",
+      "roughness": 1,
+      "opacity": 100,
+      "groupIds": [],
+      "frameId": null,
+      "roundness": null,
+      "seed": 1772931636,
+      "version": 1,
+      "versionNonce": 882006333,
+      "isDeleted": false,
+      "boundElements": [],
+      "updated": 1798761600000,
+      "link": null,
+      "locked": false,
+      "text": "Celery Beat 04:15 UTC\nerases deleted text\nafter 30 days",
+      "originalText": "Celery Beat 04:15 UTC\nerases deleted text\nafter 30 days",
+      "fontSize": 16,
+      "fontFamily": 5,
+      "autoResize": true,
+      "lineHeight": 1.25,
+      "textAlign": "center",
+      "verticalAlign": "middle",
+      "containerId": "chat_beat"
+    },
+    {
+      "id": "chat_ui_to_api",
+      "type": "arrow",
+      "x": 624,
+      "y": 6740.0,
+      "width": 82,
+      "height": 0.0,
+      "angle": 0,
+      "strokeColor": "#1e1e1e",
+      "backgroundColor": "transparent",
+      "fillStyle": "solid",
+      "strokeWidth": 2,
+      "strokeStyle": "solid",
+      "roughness": 1,
+      "opacity": 100,
+      "groupIds": [],
+      "frameId": null,
+      "roundness": {
+        "type": 2
+      },
+      "seed": 260680110,
+      "version": 1,
+      "versionNonce": 528362845,
+      "isDeleted": false,
+      "boundElements": [],
+      "updated": 1798761600000,
+      "link": null,
+      "locked": false,
+      "points": [
+        [
+          0,
+          0
+        ],
+        [
+          82,
+          0.0
+        ]
+      ],
+      "lastCommittedPoint": null,
+      "startBinding": {
+        "elementId": "chat_ui",
+        "focus": 0,
+        "gap": 4
+      },
+      "endBinding": {
+        "elementId": "chat_api",
+        "focus": 0,
+        "gap": 4
+      },
+      "startArrowhead": null,
+      "endArrowhead": "arrow",
+      "elbowed": false
+    },
+    {
+      "id": "chat_api_to_svc",
+      "type": "arrow",
+      "x": 1004,
+      "y": 6740.0,
+      "width": 82,
+      "height": 0.0,
+      "angle": 0,
+      "strokeColor": "#1e1e1e",
+      "backgroundColor": "transparent",
+      "fillStyle": "solid",
+      "strokeWidth": 2,
+      "strokeStyle": "solid",
+      "roughness": 1,
+      "opacity": 100,
+      "groupIds": [],
+      "frameId": null,
+      "roundness": {
+        "type": 2
+      },
+      "seed": 300301022,
+      "version": 1,
+      "versionNonce": 1277940344,
+      "isDeleted": false,
+      "boundElements": [],
+      "updated": 1798761600000,
+      "link": null,
+      "locked": false,
+      "points": [
+        [
+          0,
+          0
+        ],
+        [
+          82,
+          0.0
+        ]
+      ],
+      "lastCommittedPoint": null,
+      "startBinding": {
+        "elementId": "chat_api",
+        "focus": 0,
+        "gap": 4
+      },
+      "endBinding": {
+        "elementId": "chat_svc",
+        "focus": 0,
+        "gap": 4
+      },
+      "startArrowhead": null,
+      "endArrowhead": "arrow",
+      "elbowed": false
+    },
+    {
+      "id": "chat_svc_to_db",
+      "type": "arrow",
+      "x": 1384,
+      "y": 6740.0,
+      "width": 82,
+      "height": 0.0,
+      "angle": 0,
+      "strokeColor": "#1e1e1e",
+      "backgroundColor": "transparent",
+      "fillStyle": "solid",
+      "strokeWidth": 2,
+      "strokeStyle": "solid",
+      "roughness": 1,
+      "opacity": 100,
+      "groupIds": [],
+      "frameId": null,
+      "roundness": {
+        "type": 2
+      },
+      "seed": 683109147,
+      "version": 1,
+      "versionNonce": 1951610770,
+      "isDeleted": false,
+      "boundElements": [],
+      "updated": 1798761600000,
+      "link": null,
+      "locked": false,
+      "points": [
+        [
+          0,
+          0
+        ],
+        [
+          82,
+          0.0
+        ]
+      ],
+      "lastCommittedPoint": null,
+      "startBinding": {
+        "elementId": "chat_svc",
+        "focus": 0,
+        "gap": 4
+      },
+      "endBinding": {
+        "elementId": "chat_db",
+        "focus": 0,
+        "gap": 4
+      },
+      "startArrowhead": null,
+      "endArrowhead": "arrow",
+      "elbowed": false
+    },
+    {
+      "id": "chat_svc_to_ev",
+      "type": "arrow",
+      "x": 1235.0,
+      "y": 6794,
+      "width": 0.0,
+      "height": 72,
+      "angle": 0,
+      "strokeColor": "#1e1e1e",
+      "backgroundColor": "transparent",
+      "fillStyle": "solid",
+      "strokeWidth": 2,
+      "strokeStyle": "solid",
+      "roughness": 1,
+      "opacity": 100,
+      "groupIds": [],
+      "frameId": null,
+      "roundness": {
+        "type": 2
+      },
+      "seed": 1827238534,
+      "version": 1,
+      "versionNonce": 53349057,
+      "isDeleted": false,
+      "boundElements": [],
+      "updated": 1798761600000,
+      "link": null,
+      "locked": false,
+      "points": [
+        [
+          0,
+          0
+        ],
+        [
+          0.0,
+          72
+        ]
+      ],
+      "lastCommittedPoint": null,
+      "startBinding": {
+        "elementId": "chat_svc",
+        "focus": 0,
+        "gap": 4
+      },
+      "endBinding": {
+        "elementId": "chat_ev",
+        "focus": 0,
+        "gap": 4
+      },
+      "startArrowhead": null,
+      "endArrowhead": "arrow",
+      "elbowed": false
+    },
+    {
+      "id": "chat_ev_to_rt",
+      "type": "arrow",
+      "x": 1086,
+      "y": 6920.0,
+      "width": 82,
+      "height": 0.0,
+      "angle": 0,
+      "strokeColor": "#1e1e1e",
+      "backgroundColor": "transparent",
+      "fillStyle": "solid",
+      "strokeWidth": 2,
+      "strokeStyle": "solid",
+      "roughness": 1,
+      "opacity": 100,
+      "groupIds": [],
+      "frameId": null,
+      "roundness": {
+        "type": 2
+      },
+      "seed": 763229928,
+      "version": 1,
+      "versionNonce": 812817874,
+      "isDeleted": false,
+      "boundElements": [],
+      "updated": 1798761600000,
+      "link": null,
+      "locked": false,
+      "points": [
+        [
+          0,
+          0
+        ],
+        [
+          -82,
+          0.0
+        ]
+      ],
+      "lastCommittedPoint": null,
+      "startBinding": {
+        "elementId": "chat_ev",
+        "focus": 0,
+        "gap": 4
+      },
+      "endBinding": {
+        "elementId": "chat_rt",
+        "focus": 0,
+        "gap": 4
+      },
+      "startArrowhead": null,
+      "endArrowhead": "arrow",
+      "elbowed": false
+    },
+    {
+      "id": "chat_rt_to_log",
+      "type": "arrow",
+      "x": 706,
+      "y": 6920.0,
+      "width": 82,
+      "height": 0.0,
+      "angle": 0,
+      "strokeColor": "#1e1e1e",
+      "backgroundColor": "transparent",
+      "fillStyle": "solid",
+      "strokeWidth": 2,
+      "strokeStyle": "solid",
+      "roughness": 1,
+      "opacity": 100,
+      "groupIds": [],
+      "frameId": null,
+      "roundness": {
+        "type": 2
+      },
+      "seed": 1530516756,
+      "version": 1,
+      "versionNonce": 1092186272,
+      "isDeleted": false,
+      "boundElements": [],
+      "updated": 1798761600000,
+      "link": null,
+      "locked": false,
+      "points": [
+        [
+          0,
+          0
+        ],
+        [
+          -82,
+          0.0
+        ]
+      ],
+      "lastCommittedPoint": null,
+      "startBinding": {
+        "elementId": "chat_rt",
+        "focus": 0,
+        "gap": 4
+      },
+      "endBinding": {
+        "elementId": "chat_log",
+        "focus": 0,
+        "gap": 4
+      },
+      "startArrowhead": null,
+      "endArrowhead": "arrow",
+      "elbowed": false
+    },
+    {
+      "id": "chat_log_to_ui",
+      "type": "arrow",
+      "x": 475.0,
+      "y": 6866,
+      "width": 0.0,
+      "height": 72,
+      "angle": 0,
+      "strokeColor": "#1e1e1e",
+      "backgroundColor": "transparent",
+      "fillStyle": "solid",
+      "strokeWidth": 2,
+      "strokeStyle": "solid",
+      "roughness": 1,
+      "opacity": 100,
+      "groupIds": [],
+      "frameId": null,
+      "roundness": {
+        "type": 2
+      },
+      "seed": 1392537869,
+      "version": 1,
+      "versionNonce": 1310044632,
+      "isDeleted": false,
+      "boundElements": [],
+      "updated": 1798761600000,
+      "link": null,
+      "locked": false,
+      "points": [
+        [
+          0,
+          0
+        ],
+        [
+          0.0,
+          -72
+        ]
+      ],
+      "lastCommittedPoint": null,
+      "startBinding": {
+        "elementId": "chat_log",
+        "focus": 0,
+        "gap": 4
+      },
+      "endBinding": {
+        "elementId": "chat_ui",
+        "focus": 0,
+        "gap": 4
+      },
+      "startArrowhead": null,
+      "endArrowhead": "arrow",
+      "elbowed": false
     }
   ],
   "appState": {

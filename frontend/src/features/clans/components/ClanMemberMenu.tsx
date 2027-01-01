@@ -9,9 +9,10 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import type { AssignableRole, ClanMember, RoleTitles } from "../model/clan";
+import type { AssignableRole, ClanMember, MuteHours, RoleTitles } from "../model/clan";
 import { displayName, roleTitle } from "../model/clan-labels";
 import type { MemberActions } from "../model/member-actions";
+import { MUTE_LENGTHS } from "../model/mute";
 
 export type MemberRemoval = "kick" | "ban" | "transfer";
 
@@ -21,6 +22,8 @@ interface ClanMemberMenuProps {
   titles: RoleTitles;
   isBusy: boolean;
   onChangeRole: (role: AssignableRole) => void;
+  /** Null allows them to write in the chat again. Missing while the clan has no chat. */
+  onMute?: (hours: MuteHours | null) => void;
   /** These are confirmed first. */
   onAsk: (action: MemberRemoval) => void;
 }
@@ -31,6 +34,7 @@ export function ClanMemberMenu({
   titles,
   isBusy,
   onChangeRole,
+  onMute,
   onAsk,
 }: ClanMemberMenuProps) {
   return (
@@ -58,6 +62,20 @@ export function ClanMemberMenu({
           <DropdownMenuItem onClick={() => onAsk("transfer")}>Hand over the clan</DropdownMenuItem>
         )}
         {(actions.roles.length > 0 || actions.canTransfer) && <DropdownMenuSeparator />}
+        {onMute && actions.canMute && (
+          <>
+            {member.muted_until ? (
+              <DropdownMenuItem onClick={() => onMute(null)}>Unmute in chat</DropdownMenuItem>
+            ) : (
+              MUTE_LENGTHS.map(({ hours, label }) => (
+                <DropdownMenuItem key={hours} onClick={() => onMute(hours)}>
+                  Mute in chat for {label}
+                </DropdownMenuItem>
+              ))
+            )}
+            <DropdownMenuSeparator />
+          </>
+        )}
         {actions.canKick && (
           <DropdownMenuItem variant="destructive" onClick={() => onAsk("kick")}>
             Kick

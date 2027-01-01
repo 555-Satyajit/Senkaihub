@@ -1,11 +1,13 @@
 "use client";
 
 import { useState } from "react";
+import { useFeatureFlag } from "@/features/flags/hooks/useFeatureFlags";
 import { ClanConfirmDialog } from "../components/ClanConfirmDialog";
 import { ClanListSkeleton } from "../components/ClanListSkeleton";
 import { ClanMemberList } from "../components/ClanMemberList";
 import { ClanMemberMenu, type MemberRemoval } from "../components/ClanMemberMenu";
 import { ClanMessage } from "../components/ClanMessage";
+import { useMuteMember } from "../hooks/use-chat-rooms";
 import {
   runClanAction,
   useBanMember,
@@ -14,7 +16,7 @@ import {
   useTransferClan,
 } from "../hooks/use-clan-actions";
 import { useClanMembers } from "../hooks/use-clans";
-import type { AssignableRole, ClanDetails, ClanMember } from "../model/clan";
+import type { AssignableRole, ClanDetails, ClanMember, MuteHours } from "../model/clan";
 import {
   BAN_REASON_MAX,
   transferConfirmation,
@@ -30,6 +32,8 @@ export function ClanMembersContainer({ clan }: { clan: ClanDetails }) {
   const kick = useKickMember(clan.slug);
   const ban = useBanMember(clan.slug);
   const transfer = useTransferClan(clan.slug);
+  const mute = useMuteMember(clan.slug);
+  const hasChat = useFeatureFlag("clans.chat");
   const [confirmation, setConfirmation] = useState<ClanConfirmation | null>(null);
 
   if (members.isPending) return <ClanListSkeleton label="Loading members" />;
@@ -47,6 +51,12 @@ export function ClanMembersContainer({ clan }: { clan: ClanDetails }) {
     void runClanAction(
       () => changeRole.mutateAsync({ username: member.username, role }),
       `${displayName(member)} is now ${roleTitle(role, clan.role_titles)}.`,
+    );
+
+  const setMute = (member: ClanMember, hours: MuteHours | null) =>
+    void runClanAction(
+      () => mute.mutateAsync({ username: member.username, hours }),
+      hours ? `${displayName(member)} is muted.` : `${displayName(member)} can write again.`,
     );
 
   const ask = (member: ClanMember, action: MemberRemoval) => {
@@ -88,6 +98,7 @@ export function ClanMembersContainer({ clan }: { clan: ClanDetails }) {
               titles={clan.role_titles}
               isBusy={changeRole.isPending}
               onChangeRole={(role) => setRole(member, role)}
+              onMute={hasChat ? (hours) => setMute(member, hours) : undefined}
               onAsk={(action) => ask(member, action)}
             />
           ) : null;

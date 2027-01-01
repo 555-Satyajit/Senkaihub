@@ -22,6 +22,15 @@ export type ClanUpdatePayload = Schemas["ClanUpdateIn"];
 export type ClanVault = Schemas["ClanVaultOut"];
 export type LockedPosts = Schemas["LockedPostsOut"];
 
+export type ChatRoom = Schemas["ChatRoomOut"];
+export type ChatRooms = Schemas["ChatRoomsOut"];
+export type ChatRoomInput = Schemas["ChatRoomIn"];
+export type ChatMessage = Schemas["ChatMessageOut"];
+export type ChatQuote = Schemas["ChatQuoteOut"];
+export type ChatMessagePage = Schemas["ChatMessagePageOut"];
+export type ChatReportReason = Schemas["ChatReportIn"]["reason"];
+export type MuteHours = Schemas["ChatMuteIn"]["hours"];
+
 export type ClanFocus = ClanCardData["focus"];
 export type JoinPolicy = ClanCardData["join_policy"];
 export type ClanRole = ClanMember["role"];

@@ -17,26 +17,26 @@ const viewer = (role: ClanRole | null, permissions = role ? PERMISSIONS[role] : 
   permissions,
   has_pending_application: false,
 });
-const NONE = { roles: [], canKick: false, canBan: false, canTransfer: false };
+const NONE = { roles: [], canKick: false, canBan: false, canMute: false, canTransfer: false };
 const act = (own: ClanRole | null, target: ClanRole) => memberActions(viewer(own), { role: target });
 
 describe("memberActions", () => {
   it("lets a leader do everything to everybody else", () => {
-    const all = { canKick: true, canBan: true, canTransfer: true };
+    const all = { canKick: true, canBan: true, canMute: true, canTransfer: true };
     expect(act("leader", "co_leader")).toEqual({ roles: ["officer", "member"], ...all });
     expect(act("leader", "officer")).toEqual({ roles: ["co_leader", "member"], ...all });
     expect(act("leader", "member")).toEqual({ roles: ["co_leader", "officer"], ...all });
   });
 
   it("lets a co-leader manage officers and members, but not appoint co-leaders", () => {
-    const some = { canKick: true, canBan: true, canTransfer: false };
+    const some = { canKick: true, canBan: true, canMute: true, canTransfer: false };
     expect(act("co_leader", "officer")).toEqual({ roles: ["member"], ...some });
     expect(act("co_leader", "member")).toEqual({ roles: ["officer"], ...some });
     expect(act("co_leader", "leader")).toEqual(NONE);
   });
 
   it("lets an officer remove members, and nothing else", () => {
-    expect(act("officer", "member")).toEqual({ ...NONE, canKick: true, canBan: true });
+    expect(act("officer", "member")).toEqual({ ...NONE, canKick: true, canBan: true, canMute: true });
     expect(act("officer", "co_leader")).toEqual(NONE);
     expect(act("officer", "leader")).toEqual(NONE);
   });

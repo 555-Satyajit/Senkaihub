@@ -34,6 +34,15 @@ const MESSAGES: Record<string, string> = {
   vault_not_found: "This vault was archived, or you can't open it.",
   vault_exists: "Your clan already has a vault for this series.",
   series_not_found: "That series isn't in the catalogue any more.",
+  room_not_found: "This room was closed, or your role doesn't open it any more.",
+  message_not_found: "That message is no longer there.",
+  room_exists: "The clan already has a room with this name.",
+  main_room: "The main room stays open to everyone in the clan.",
+  muted: "You're muted in this clan's chat right now.",
+  slow_down: "You're sending messages too quickly. Wait a few seconds.",
+  client_id_used: "This message couldn't be sent. Write it again.",
+  already_reported: "You've already reported this message.",
+  too_many_reports: "You've reported a lot today. Try again tomorrow.",
   cannot_target_self: "You can't do that to yourself.",
 };
 

@@ -61,6 +61,8 @@ class ClanMemberOut(ClanPersonOut):
     role: Role
     title: str
     joined_at: datetime
+    # Only for the member themselves and for those who may mute; null for everyone else.
+    muted_until: datetime | None = None
 
 
 class ClanPageOut(Schema):

@@ -11,6 +11,7 @@ from django.db.models.lookups import Exact
 from django.utils import timezone
 from django.utils.text import slugify
 
+from apps.chat.room_services import create_main_room
 from apps.clans import access, text
 from apps.clans.applications import close_applications
 from apps.clans.events import record_event
@@ -18,6 +19,7 @@ from apps.clans.membership_services import check_has_no_clan
 from apps.clans.models import Clan, ClanApplication, ClanEvent, ClanMembership, ClanRole
 from apps.media.models import MediaUpload
 from apps.media.services import claim_clan_upload, discard_clan_uploads, result_url
+from apps.realtime.publisher import publish_access_changed
 from common.errors import RuleViolation
 
 # Slugs that are, or will be, pages and API paths of their own.
@@ -153,10 +155,12 @@ def _insert_clan(user, fields: dict, uploads: dict[str, UUID | None]) -> Clan:
             set_image(clan, image, upload_id, uploader=user)
         clan.save()
         ClanMembership.objects.create(clan=clan, user=user, role=ClanRole.LEADER)
+        create_main_room(clan, by=user)
         close_applications(
             ClanApplication.objects.filter(user=user), ClanApplication.Status.CANCELLED
         )
         record_event(clan, ClanEvent.Kind.CREATED, actor=user)
+        publish_access_changed([user.pk])
     return clan
 
 

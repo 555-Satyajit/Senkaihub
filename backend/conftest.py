@@ -1,3 +1,5 @@
+import json
+
 import pytest
 from django.core.cache import cache
 
@@ -59,6 +61,25 @@ def fake_valkey(monkeypatch):
     fake = FakeValkey()
     monkeypatch.setattr(shard_store, "get_client", lambda: fake)
     return fake
+
+
+class Published:
+    """The events that reached Valkey, as (channel, type, data)."""
+
+    def __init__(self, valkey):
+        self.valkey = valkey
+
+    def __call__(self) -> list[tuple[str, str, dict]]:
+        events = [(channel, json.loads(message)) for channel, message in self.valkey.published]
+        return [(channel, event["type"], event["data"]) for channel, event in events]
+
+    def clear(self) -> None:
+        self.valkey.published.clear()
+
+
+@pytest.fixture
+def published(fake_valkey):
+    return Published(fake_valkey)
 
 
 @pytest.fixture(autouse=True)

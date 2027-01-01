@@ -14,7 +14,7 @@ from apps.clans.models import (
     ClanMembership,
     ClanRole,
 )
-from apps.clans.permissions import ROLE_ORDER, permissions_for
+from apps.clans.permissions import ROLE_ORDER, has_permission, permissions_for
 from common.cursors import decode_count_cursor, decode_time_cursor, encode_cursor
 from common.errors import RuleViolation
 
@@ -141,13 +141,22 @@ def member_out(membership: ClanMembership, clan: Clan) -> dict:
 
 def clan_members(slug: str, viewer) -> list[dict]:
     """Everyone in the clan: the leader first, then by role, then by who joined first."""
-    clan, _ = access.visible_clan(slug, viewer)
+    clan, mine = access.visible_clan(slug, viewer)
+    may_mute = mine is not None and has_permission(mine.role, "kick_members")
     members = (
         ClanMembership.objects.filter(clan=clan)
         .select_related("user")
         .order_by(by_rank(), "joined_at", "id")
     )
-    return [member_out(membership, clan) for membership in members]
+    return [
+        {
+            **member_out(membership, clan),
+            "muted_until": access.active_mute(membership)
+            if may_mute or membership == mine
+            else None,
+        }
+        for membership in members
+    ]
 
 
 def list_clans(

@@ -33,10 +33,12 @@ describe("clan tabs in the URL", () => {
     expect(parseClanTab("manage", officer)).toBe("manage");
     expect(parseClanTab("vaults", outsider)).toBe("feed");
     expect(parseClanTab("vaults", member)).toBe("vaults");
+    expect(parseClanTab("chat", outsider)).toBe("feed");
+    expect(parseClanTab("chat", member)).toBe("chat");
   });
 
-  it("shows the vaults to members only", () => {
-    expect(clanTabs(outsider)).toEqual(["feed", "chat", "wars", "members"]);
+  it("shows the vaults and the chat to members only", () => {
+    expect(clanTabs(outsider)).toEqual(["feed", "wars", "members"]);
     expect(clanTabs(member)).toEqual(["feed", "vaults", "chat", "wars", "members"]);
     expect(clanTabs(officer)).toContain("manage");
   });

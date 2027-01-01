@@ -20,7 +20,7 @@ SESSION_COOKIE_DOMAIN = env("DJANGO_COOKIE_DOMAIN", default=None)  # noqa: F405
 CSRF_COOKIE_DOMAIN = SESSION_COOKIE_DOMAIN
 
 # WhiteNoise serves collected static files (the admin's CSS/JS) from the app process.
-# Production only: locally, runserver serves static files and staticfiles/ does not exist.
+# Production only: locally, config/urls.py serves static files and staticfiles/ does not exist.
 MIDDLEWARE = [
     MIDDLEWARE[0],  # noqa: F405  SecurityMiddleware must stay first
     "whitenoise.middleware.WhiteNoiseMiddleware",
