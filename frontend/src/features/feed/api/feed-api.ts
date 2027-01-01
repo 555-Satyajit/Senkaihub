@@ -152,6 +152,20 @@ export async function togglePostShard(publicId: string): Promise<{ sharded: bool
   return res.json();
 }
 
+async function readFeedError(res: Response, fallback: string): Promise<Error> {
+  const body: unknown = await res.json().catch(() => null);
+  if (body && typeof body === "object") {
+    const record = body as { message?: unknown; detail?: unknown };
+    if (typeof record.message === "string" && record.message.trim()) {
+      return new Error(record.message);
+    }
+    if (typeof record.detail === "string" && record.detail.trim()) {
+      return new Error(record.detail);
+    }
+  }
+  return new Error(fallback);
+}
+
 export async function votePostPoll(
   publicId: string,
   optionId: number
@@ -165,7 +179,7 @@ export async function votePostPoll(
     },
     body: JSON.stringify({ option_id: optionId }),
   });
-  if (!res.ok) throw new Error("Failed to vote");
+  if (!res.ok) throw await readFeedError(res, "Failed to vote");
   return res.json();
 }
 
