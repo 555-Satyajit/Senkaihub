@@ -5,8 +5,10 @@ import {
   FOCUS_LABELS,
   JOIN_POLICIES,
   JOIN_POLICY_LABELS,
+  awardLabel,
   memberCountLabel,
   roleTitle,
+  seasonLabel,
 } from "./clan-labels";
 
 describe("roleTitle", () => {
@@ -51,4 +53,10 @@ describe("labels", () => {
   it("shows how full a clan is", () => {
     expect(memberCountLabel({ member_count: 12, max_members: 50 })).toBe("12 / 50 members");
   });
+});
+
+it("names the clan's place in the war season and its awards", () => {
+  expect(seasonLabel({ season_rank: 2, season_vp: 7 })).toBe("#2 · 7 VP");
+  expect(seasonLabel({ season_rank: null, season_vp: null })).toBeNull();
+  expect(awardLabel({ season: 1, rank: 1 })).toBe("Champion, season 1");
 });

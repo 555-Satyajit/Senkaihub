@@ -27,6 +27,11 @@ def _lock_post(clan: Clan, public_id: UUID, actor) -> Post:
     )
     if post is None:
         raise RuleViolation("post_not_found", "That post isn't in this clan.", status=404)
+    if post.audience == Post.Audience.SEALED:
+        # Pinning would show it, and taking it out of the clan would decide the war.
+        raise RuleViolation(
+            "post_in_war", "That drawing is in a clan war until the results are out.", status=409
+        )
     return post
 
 

@@ -11,6 +11,7 @@ from ninja.errors import HttpError
 
 from apps.clans import access
 from apps.clans.models import Clan, ClanMembership
+from apps.clans.permissions import roles_with
 from apps.clans.selectors import clan_mini
 from apps.flags.services import is_feature_enabled
 from apps.tracker.models import UserProgress
@@ -64,6 +65,7 @@ def _visibility_q(viewer) -> Q:
     - One in a spoiler vault opens only once the member's progress reaches its `unlock_unit`, and
       only while the vault is open. Nobody can get past a confirmed total, so reaching that is
       enough too; `unlock_unit_now` names the unit that results.
+    - A sealed war entry is for those who choose the clan's lineup, until the war is published.
     """
     public = Q(audience=Post.Audience.PUBLIC)
     if not viewer or not viewer.is_authenticated:
@@ -72,7 +74,9 @@ def _visibility_q(viewer) -> Q:
     visible = Q(author=viewer) | (
         public & (Q(author__is_private=False) | Q(author_id__in=following_ids))
     )
-    clan_id = ClanMembership.objects.filter(user=viewer).values_list("clan_id", flat=True).first()
+    clan_id, role = ClanMembership.objects.filter(user=viewer).values_list(
+        "clan_id", "role"
+    ).first() or (None, None)
     # Never compare with None: that becomes IS NULL, which matches every members-only post that
     # was taken out of its clan.
     if clan_id is not None:
@@ -86,6 +90,8 @@ def _visibility_q(viewer) -> Q:
         visible |= Q(audience=Post.Audience.CLAN, clan_id=clan_id) & (
             Q(vault__isnull=True) | (open_vault & Q(Exists(reached)))
         )
+        if role in roles_with("manage_war"):
+            visible |= Q(audience=Post.Audience.SEALED, clan_id=clan_id)
     return visible
 
 
@@ -322,6 +328,12 @@ def _select_boosted_post(viewer, page_ids: set[int], visible: Q) -> Post | None:
     return qs.order_by(rank_order).first()
 
 
+def unsealed() -> Q:
+    """Leaves out war entries that are still secret. No list of posts shows them, not even to
+    their author: they are in the war's own list of entries."""
+    return ~Q(audience=Post.Audience.SEALED)
+
+
 def feed_query(visible: Q) -> QuerySet[Post]:
     """Posts matching `visible` with everything serialize_feed needs, in two queries."""
     return (
@@ -362,10 +374,10 @@ def list_feed_posts(
 ) -> dict:
     """Return cursor-paginated feed posts with zero N+1 queries.
 
-    Vault posts appear only in their vault, for their author too.
+    Vault posts appear only in their vault, for their author too. Sealed ones appear nowhere.
     """
     limit = max(1, min(limit, 30))
-    visible = _visibility_q(viewer) & Q(vault__isnull=True)
+    visible = _visibility_q(viewer) & Q(vault__isnull=True) & unsealed()
     qs = feed_query(visible)
 
     if category_slug:

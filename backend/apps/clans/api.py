@@ -43,6 +43,8 @@ from apps.clans.schemas import (
 )
 from apps.flags.decorators import require_feature
 from apps.posts.schemas import FeedPostOut, VaultPostsOut
+from apps.wars import result_selectors
+from apps.wars.schemas import ClanWarPageOut
 from common.auth import onboarded_auth
 from common.errors import ErrorOut
 
@@ -129,6 +131,14 @@ def get_clan(request: HttpRequest, slug: str):
 @require_feature("clans")
 def list_members(request: HttpRequest, slug: str):
     return selectors.clan_members(slug, request.user)
+
+
+@router.get("/{slug}/wars", response={200: ClanWarPageOut, **_errors(404)}, auth=None)
+@require_feature("clans")
+@require_feature("clans.wars")
+def list_wars(request: HttpRequest, slug: str, cursor: str | None = None):
+    """The clan's record and its published wars, newest first."""
+    return result_selectors.get_clan_history(slug, request.user, cursor)
 
 
 @router.patch(
@@ -350,7 +360,7 @@ def pin_post(request: HttpRequest, slug: str, public_id: UUID):
 
 @router.delete(
     "/{slug}/posts/{public_id}/pin",
-    response={204: None, **_errors(401, 403, 404)},
+    response={204: None, **_errors(401, 403, 404, 409)},
     auth=onboarded_auth,
 )
 @require_feature("clans")
@@ -361,7 +371,7 @@ def unpin_post(request: HttpRequest, slug: str, public_id: UUID):
 
 @router.delete(
     "/{slug}/posts/{public_id}",
-    response={204: None, **_errors(401, 403, 404)},
+    response={204: None, **_errors(401, 403, 404, 409)},
     auth=onboarded_auth,
 )
 @require_feature("clans")

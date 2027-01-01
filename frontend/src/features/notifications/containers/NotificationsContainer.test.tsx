@@ -33,6 +33,8 @@ const follow: AppNotification = {
   role: null,
   invite_code: null,
   is_new_leader: false,
+  has_bye: false,
+  war_outcome: null,
   is_read: false,
   created_at: "2027-01-01T00:00:00Z",
 };

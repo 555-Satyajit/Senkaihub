@@ -70,9 +70,23 @@ def _author_sum(model, author_field: str, value_field: str):
 
 @admin.register(PostCategory)
 class PostCategoryAdmin(ModelAdmin):
-    list_display = ("name", "slug", "is_active", "is_gallery_eligible", "is_ai_category", "order")
-    list_editable = ("is_active", "is_gallery_eligible", "is_ai_category", "order")
-    list_filter = ("is_active", "is_gallery_eligible", "is_ai_category")
+    list_display = (
+        "name",
+        "slug",
+        "is_active",
+        "is_gallery_eligible",
+        "is_ai_category",
+        "is_war_eligible",
+        "order",
+    )
+    list_editable = (
+        "is_active",
+        "is_gallery_eligible",
+        "is_ai_category",
+        "is_war_eligible",
+        "order",
+    )
+    list_filter = ("is_active", "is_gallery_eligible", "is_ai_category", "is_war_eligible")
     prepopulated_fields = {"slug": ("name",)}
     search_fields = ("name",)
 
@@ -474,6 +488,7 @@ class HallOfFameEntryAdmin(ModelAdmin):
         "rank",
         "post",
         "author",
+        "clan",
         "score",
         "shards",
         "comments",
@@ -487,6 +502,7 @@ class HallOfFameEntryAdmin(ModelAdmin):
     )
     readonly_fields = (
         "author",
+        "clan",
         "score",
         "shards",
         "comments",

@@ -16,7 +16,7 @@ from apps.clans.services import (
     same_name,
     set_image,
 )
-from apps.posts.apex_services import invalidate_spotlight_cache
+from apps.posts.apex_services import invalidate_spotlight_cache, rename_credited_clan
 from apps.posts.services import bump_gallery_cache_version
 from common.errors import RuleViolation
 
@@ -89,6 +89,7 @@ def reset_name(clan_id: int, *, by) -> str:
         clan.save(update_fields=["name", "updated_at"])
         # Without the old name: members can read this.
         record_event(clan, ClanEvent.Kind.NAME_RESET, actor=by)
+        rename_credited_clan(clan)
         _refresh_posts()
     return clan.name
 

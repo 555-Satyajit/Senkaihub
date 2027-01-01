@@ -11,6 +11,8 @@ const base: AppNotification = {
   role: null,
   invite_code: null,
   is_new_leader: false,
+  has_bye: false,
+  war_outcome: null,
   is_read: false,
   created_at: "2027-01-01T00:00:00Z",
 };
@@ -31,6 +33,9 @@ describe("notificationView", () => {
     ["clan_kicked", "Alpha removed you from the clan", "/clan/alpha"],
     ["clan_leader_changed", "Alpha has a new leader", "/clan/alpha"],
     ["clan_disbanded", "Alpha was disbanded", null],
+    ["war_matched", "Alpha has an opponent in this clan war. Time to draw!", "/clan/alpha?tab=wars"],
+    ["war_cancelled", "Alpha has no war this week: it was cancelled", "/clan/alpha?tab=wars"],
+    ["war_result", "Alpha finished its clan war", "/clan/alpha?tab=wars"],
   ])("%s", (kind, text, link) => {
     expect(sentence({ kind })).toBe(text);
     expect(href({ kind })).toBe(link);
@@ -40,6 +45,15 @@ describe("notificationView", () => {
     const invited = { kind: "clan_invited", invite_code: "abc" } as const;
     expect(sentence(invited)).toBe("Aki invited you to join Alpha");
     expect(href(invited)).toBe("/invite/abc");
+  });
+
+  it("says how a war went", () => {
+    expect(sentence({ kind: "war_matched", has_bye: true })).toBe(
+      "Alpha has no opponent in this clan war and gets a point for it",
+    );
+    expect(sentence({ kind: "war_result", war_outcome: "win" })).toBe("Alpha won its clan war!");
+    expect(sentence({ kind: "war_result", war_outcome: "loss" })).toBe("Alpha lost its clan war");
+    expect(href({ kind: "war_result", clan: null })).toBeNull();
   });
 
   it("names the new role", () => {

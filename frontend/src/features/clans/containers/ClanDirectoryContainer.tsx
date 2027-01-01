@@ -1,7 +1,11 @@
 "use client";
 
 import { useState } from "react";
+import Link from "next/link";
+import { Swords } from "lucide-react";
+import { Button } from "@/components/ui/button";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { FeatureGate } from "@/features/flags/components/FeatureGate";
 import { ClanCard } from "../components/ClanCard";
 import { ClanDirectoryFilters } from "../components/ClanDirectoryFilters";
 import { ClanDirectoryRail } from "../components/ClanDirectoryRail";
@@ -28,7 +32,7 @@ export function ClanDirectoryContainer() {
         <h1 className="font-heading text-2xl font-black tracking-tight text-foreground sm:text-3xl">
           Clans
         </h1>
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           {activeMobileTab === "all" && (
             <ClanDirectoryFilters
               filters={filters}
@@ -38,6 +42,12 @@ export function ClanDirectoryContainer() {
               onClear={clear}
             />
           )}
+          <FeatureGate flag="clans.wars">
+            <Button variant="outline" nativeButton={false} render={<Link href="/wars" />}>
+              <Swords aria-hidden="true" />
+              Clan wars
+            </Button>
+          </FeatureGate>
           <CreateClanButtonContainer />
         </div>
       </div>

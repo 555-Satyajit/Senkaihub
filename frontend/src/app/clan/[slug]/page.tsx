@@ -7,6 +7,7 @@ import { MobileBottomNav } from "@/components/layout/mobile-bottom-nav";
 import { ClanMessage, ClanPageContainer } from "@/features/clans";
 import { fetchClanForPage } from "@/features/clans/api/clan-page-api";
 import { FeatureGate } from "@/features/flags/components/FeatureGate";
+import { WarFrontContainer } from "@/features/wars";
 
 interface ClanPageProps {
   params: Promise<{ slug: string }>;
@@ -48,6 +49,7 @@ export default async function ClanPage({ params }: ClanPageProps) {
               key={slug}
               slug={slug}
               initialClan={result.status === "found" ? result.clan : undefined}
+              wars={<WarFrontContainer slug={slug} />}
             />
           </FeatureGate>
         </main>

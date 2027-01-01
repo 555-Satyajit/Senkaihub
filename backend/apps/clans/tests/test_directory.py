@@ -40,6 +40,8 @@ def test_card_shape():
                 "banner_url": "",
                 "member_count": 3,
                 "max_members": 50,
+                "season_vp": None,
+                "season_rank": None,
             }
         ],
         "next_cursor": None,
@@ -99,7 +101,7 @@ def test_constant_queries(size, django_assert_num_queries):
     ClanFactory.create_batch(size)
     api = Api()
     api.get()  # warms the feature flag cache
-    with django_assert_num_queries(1):
+    with django_assert_num_queries(2):  # clans, their places in the season
         assert len(api.get().json()["items"]) == size
 
 

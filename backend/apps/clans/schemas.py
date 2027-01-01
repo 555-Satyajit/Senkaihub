@@ -31,6 +31,14 @@ class ClanCardOut(ClanMiniOut):
     banner_url: str
     member_count: int
     max_members: int
+    # In the running season of clan wars; null for a clan without a result in it.
+    season_vp: int | None
+    season_rank: int | None
+
+
+class ClanAwardOut(Schema):
+    season: int
+    rank: int  # 1 to 3
 
 
 class ClanPersonOut(Schema):
@@ -54,6 +62,7 @@ class ClanDetailOut(ClanCardOut):
     is_suspended: bool  # hidden from outsiders and read-only for members
     # Null only after the leader's account was deleted.
     leader: ClanPersonOut | None
+    awards: list[ClanAwardOut]  # from finished seasons of clan wars, newest first
     viewer: ClanViewerOut
 
 

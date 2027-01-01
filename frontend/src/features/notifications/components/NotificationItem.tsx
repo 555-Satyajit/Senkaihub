@@ -8,6 +8,8 @@ import {
   MessageSquare,
   Reply,
   Shield,
+  Swords,
+  Trophy,
   UserPlus,
   Users,
   type LucideIcon,
@@ -31,6 +33,9 @@ const ICONS: Record<NotificationKind, LucideIcon> = {
   clan_kicked: DoorOpen,
   clan_leader_changed: Crown,
   clan_disbanded: Users,
+  war_matched: Swords,
+  war_cancelled: Swords,
+  war_result: Trophy,
 };
 
 interface NotificationItemProps {
