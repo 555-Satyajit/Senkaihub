@@ -9,7 +9,6 @@ from django.core.cache import cache
 from django.core.exceptions import ValidationError
 from django.db import IntegrityError, transaction
 from django.test import Client
-from django.utils import timezone
 
 from apps.media.models import MediaUpload
 from apps.media.tests.images import image_bytes
@@ -38,12 +37,7 @@ def category(db):
 
 
 def _signed_in(username: str):
-    user = User.objects.create_user(
-        username=username,
-        email=f"{username}@example.com",
-        password="pw",
-        onboarded_at=timezone.now(),
-    )
+    user = UserFactory(username=username)
     client = Client()
     client.force_login(user)
     return client, user

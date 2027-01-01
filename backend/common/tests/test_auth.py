@@ -1,8 +1,12 @@
+import re
 import uuid
 
 import pytest
+from django.contrib.auth.models import AnonymousUser
 
 from apps.users.tests.factories import UserFactory
+from common.auth import viewer_of
+from config.api import api
 
 POST_ID = uuid.uuid4()
 UPLOAD_ID = uuid.uuid4()
@@ -49,11 +53,46 @@ def test_write_endpoints_still_require_login(client, method, path):
     assert _call(client, method, path).status_code == 401
 
 
+# For signing up or leaving. Everything else that needs an account needs a finished one.
+OPEN_WHILE_SIGNING_UP = {
+    ("get", "/api/users/me"),
+    ("get", "/api/users/username-availability"),
+    ("post", "/api/users/me/onboarding"),
+    ("post", "/api/users/me/date-of-birth"),
+    ("post", "/api/users/logout"),
+}
+
+
+def _endpoints_with_login() -> set[tuple[str, str]]:
+    paths = api.get_openapi_schema()["paths"]
+    return {(m, path) for path, ms in paths.items() for m, op in ms.items() if "security" in op}
+
+
 @pytest.mark.django_db
-def test_get_endpoints_do_not_require_onboarding(client):
-    client.force_login(UserFactory(onboarded_at=None))
-    assert client.get(f"/api/media/banner-uploads/{UPLOAD_ID}").status_code == 404  # not 403
-    assert client.get("/api/users/me").status_code == 200
+def test_every_endpoint_with_login_requires_onboarding(client):
+    """Reads included, and endpoints that don't exist yet."""
+    endpoints = _endpoints_with_login()
+    assert endpoints > OPEN_WHILE_SIGNING_UP
+    client.force_login(UserFactory(date_of_birth=None))
+    wrong = {}
+    for method, path in sorted(endpoints - OPEN_WHILE_SIGNING_UP):
+        res = _call(client, method, re.sub(r"\{.*?\}", "1", path))
+        if res.status_code != 403 or res.json()["code"] != "onboarding_required":
+            wrong[method, path] = res.status_code
+    assert wrong == {}
+
+
+@pytest.mark.django_db
+def test_an_unfinished_account_sees_what_a_visitor_sees(rf):
+    request = rf.get("/")
+    for user, is_known in [
+        (UserFactory(), True),
+        (UserFactory(date_of_birth=None), False),
+        (UserFactory(onboarded_at=None), False),
+        (AnonymousUser(), False),
+    ]:
+        request.user = user
+        assert viewer_of(request).is_authenticated is is_known
 
 
 @pytest.mark.django_db
@@ -61,7 +100,12 @@ def test_user_who_needs_onboarding_can_onboard(client):
     client.force_login(UserFactory(onboarded_at=None))
     res = client.post(
         "/api/users/me/onboarding",
-        {"username": "ShadowRonin_42", "avatar_url": "/avatars/3.svg", "accept_terms": True},
+        {
+            "username": "ShadowRonin_42",
+            "avatar_url": "/avatars/3.svg",
+            "accept_terms": True,
+            "date_of_birth": "2000-01-01",
+        },
         content_type="application/json",
     )
     assert res.status_code == 200

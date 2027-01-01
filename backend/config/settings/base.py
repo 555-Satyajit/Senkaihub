@@ -163,6 +163,9 @@ SOCIALACCOUNT_PROVIDERS = {
     }
 }
 
+# Who may join, by the date of birth they give (apps.users.age).
+MINIMUM_AGE = 16
+
 LANGUAGE_CODE = "en-us"
 TIME_ZONE = "UTC"
 USE_I18N = True

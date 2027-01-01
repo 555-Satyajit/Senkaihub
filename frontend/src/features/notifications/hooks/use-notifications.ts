@@ -32,11 +32,11 @@ const notificationKeys = {
   unread: (username: string) => ["notifications", username, "unread"] as const,
 };
 
-/** Whether the feature is on, and who is asking: nothing is fetched for a signed-out visitor. */
+/** Whether the feature is on, and who is asking: nothing is fetched before they have signed up. */
 export function useReader() {
   const isOn = useFeatureFlag("notifications");
   const { user } = useCurrentUser();
-  return { isOn, username: user?.username ?? "", isAsked: isOn && Boolean(user) };
+  return { isOn, username: user?.username ?? "", isAsked: isOn && Boolean(user && !user.needs_onboarding) };
 }
 
 /** Asks again every minute while the tab is visible. A new count means the lists are outdated. */

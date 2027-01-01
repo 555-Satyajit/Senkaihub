@@ -46,8 +46,10 @@
 * **How it works & Security (Interview-Grade):**
   * **Server-side session lookup:** Every protected page calls `GET /api/v1/users/me` with `credentials: "include"` so the browser sends `sessionid`. Django's `django_auth` middleware hashes/looks up `sessionid` in PostgreSQL (`django_session`), loads the `User`, and attaches it to `request.auth`.
   * **Why `401 Unauthorized` vs `403 Forbidden`:** `401` means *"we don't know who you are (not logged in / expired session)"* $\rightarrow$ redirect to `/login`. `403` means *"we know who you are, but you aren't allowed"*.
-  * **Onboarding Gate:** If `200 OK` returns `onboarding_completed: false`, `OnboardingGuard` redirects to `/onboarding` so no user can bypass username/terms setup by typing `/feed` in the URL bar.
-  * **Server-Side Onboarding Gate (write endpoints):** The redirect is only a convenience; the API enforces it too. Every state-changing endpoint uses `auth=onboarded_auth` (`backend/common/auth.py`, an `OnboardedAuth` subclass of Ninja's `SessionAuth`). Signed out still returns `401`. Signed in but `onboarded_at` is `null` returns `403` with `{ "code": "onboarding_required", "message": "Finish setting up your account first." }`. This covers: create/edit/delete post, post shard, poll vote, bookmark, comment create/edit/delete, comment shard (Steps 11–12); banner, post and proof upload start and confirm (Steps 10, 16 and 19); and `PATCH /api/users/me/profile`, follow and unfollow (Steps 8–9). Only `POST /api/users/logout` and `POST /api/users/me/onboarding` keep plain `django_auth`, so an un-onboarded user can still finish onboarding or sign out. Read-only `GET` endpoints, including banner upload status, are unchanged. The frontend needs no extra handling: `OnboardingGuard` already sends such users to `/onboarding` before they reach a write action.
+  * **Onboarding Gate:** If `200 OK` returns `needs_onboarding: true`, `OnboardingGuard` redirects to `/onboarding` so no user can bypass it by typing `/feed` in the URL bar. It is `true` until the account has both finished signing up (`onboarded_at`) and given a date of birth. `needs_only_date_of_birth: true` marks an account that signed up before the date was asked for: the page then asks only for that (Step 5). `/terms`, `/privacy`, `/guidelines` and `/support` stay open to everybody, also in the middle of signing up.
+  * **The date of birth is private:** `date_of_birth` is only in the caller's own `MeOut`. It is never in a profile, a log or another member's response.
+  * **Server-Side Onboarding Gate:** The redirect is only a convenience; the API enforces it too. Every endpoint that needs an account, reads included, uses `auth=onboarded_auth` (`backend/common/auth.py`, an `OnboardedAuth` subclass of Ninja's `SessionAuth`). Signed out still returns `401`. Signed in with `needs_onboarding: true` (no `onboarded_at`, or no date of birth) returns `403` with `{ "code": "onboarding_required", "message": "Finish setting up your account first." }`. Only `POST /api/users/logout`, `GET /api/users/me`, `GET /api/users/username-availability`, `POST /api/users/me/onboarding` and `POST /api/users/me/date-of-birth` keep plain `django_auth`, so that somebody can still finish signing up or leave. A test goes through the OpenAPI schema, so a new endpoint can't be forgotten.
+  * **Public endpoints:** They answer an unfinished account as they answer a signed-out visitor: `viewer_of(request)` in `backend/common/auth.py` leaves out what their clan, follows or own posts would add.
 
 ---
 
@@ -67,19 +69,26 @@
 ---
 
 ## Step 5: Complete Onboarding
-* **Endpoint:** `POST /api/v1/users/me/onboarding`
-* **Payload (`OnboardingIn`):** `{ "username": "...", "avatar_url": "...", "accept_terms": true }`
+* **Endpoints** (session + CSRF):
+  * `POST /api/users/me/onboarding` with `{ "username", "avatar_url", "accept_terms": true, "date_of_birth": "YYYY-MM-DD" }` (`OnboardingIn`): a new account
+  * `POST /api/users/me/date-of-birth` with `{ "date_of_birth": "YYYY-MM-DD" }` (`DateOfBirthIn`): once, for an account from before the date was asked for
 * **Status Codes:**
   * `200 OK` (saved, returns updated `MeOut`)
-  * `400 Bad Request` (invalid input / terms not accepted / blocked term)
-  * `401 Unauthorized` (missing/expired `sessionid` or invalid `X-CSRFToken`)
-  * `409 Conflict` (username already taken)
+  * `400 Bad Request`: `invalid_date_of_birth` (in the future, or more than 120 years ago; `field` is `date_of_birth`), and for onboarding an invalid or blocked username or avatar, or `terms_not_accepted`
+  * `401 Unauthorized` (missing/expired `sessionid`)
+  * `403 Forbidden`: missing/bad `X-CSRFToken`; `under_minimum_age` (onboarding: the account was erased and the session ended); `account_locked` (older account: it was locked and the session ended); `onboarding_required` (`date-of-birth` before onboarding)
+  * `409 Conflict`: `username_taken`, `already_onboarded`, `date_of_birth_already_set`
+  * `422`: a date that doesn't exist, such as 31 February
+* **Setting:** `MINIMUM_AGE` (`16`, `backend/config/settings/base.py`)
 * **Where it lives:**
-  * **Backend:** `backend/apps/users/api.py` (`complete_onboarding`), `backend/apps/users/services.py` (`complete_onboarding`), `backend/apps/users/migrations/0002_onboarding_fields.py`
-  * **Frontend:** `frontend/src/app/onboarding/page.tsx`, `frontend/src/features/auth/containers/OnboardingContainer.tsx`, `frontend/src/features/auth/components/OnboardingForm.tsx`, `frontend/src/features/auth/model/onboarding-schema.ts` (Zod validation), `frontend/src/features/auth/hooks/use-complete-onboarding.ts`
+  * **Backend:** `backend/apps/users/api.py` and `services.py` (`complete_onboarding`, `add_date_of_birth`), `backend/apps/users/age.py`, `backend/apps/users/migrations/0002_onboarding_fields.py`, `0011_date_of_birth.py`
+  * **Frontend:** `frontend/src/app/onboarding/page.tsx`, and in `frontend/src/features/auth/`: `containers/OnboardingContainer.tsx`, `components/OnboardingForm.tsx`, `DateOfBirthForm.tsx` (older accounts), `AccountRefusedCard.tsx`, `model/onboarding-schema.ts` and `date-of-birth.ts` (Zod validation), `hooks/use-complete-onboarding.ts`, `use-add-date-of-birth.ts`
 * **How it works & Security (Interview-Grade):**
   * **Never trust client validation:** Frontend validates with Zod (`onboarding-schema.ts`) for instant UX, **and** Django re-validates everything in `services.complete_onboarding` (because an attacker can bypass the UI and send raw `curl` requests).
   * **Race condition & `409 Conflict`:** Even if `username-availability` returned `available: true` 1 second ago, two users might submit the same username at the exact same millisecond. PostgreSQL's `UNIQUE` constraint catches this, and Django returns **`409 Conflict`** (resource already exists) instead of `400 Bad Request` (malformed input).
+  * **Minimum age:** The server decides, with today's date in UTC. Somebody who turns 16 today may sign up. The form doesn't say which age passes before it is sent, and the refusal comes only from the API.
+  * **Too young, new account:** The user row is deleted in the same transaction, with the email address and the Google link, together with the person's sessions (Google's id for them is in the session data). The page then explains it. Nothing is kept, so they can sign in with Google again.
+  * **Too young, older account:** The account is locked (`is_active = false`) and signed out, but nothing is erased, because it may have posts or clans. The date is kept, so that support can see the reason and correct it in the Django admin. Signing in again leads to `/login?error=account_locked`.
   * **Both `sessionid` + `X-CSRFToken` required:** Missing `sessionid` $\rightarrow$ `401`; missing/bad `X-CSRFToken` $\rightarrow$ `403`.
 
 ---
@@ -181,7 +190,7 @@ cd frontend; pnpm test -- --run
   * Status: `GET /api/media/banner-uploads/{upload_id}`
   * Use it: `PATCH /api/users/me/profile` with `{ "banner_url": "<banner_url from status>" }`
 * **Status Codes:**
-  * Start and confirm: `403` (`onboarding_required`, see Step 3). Status does not require onboarding.
+  * Start and confirm: `403` (`onboarding_required`, see Step 3). So does status.
   * Start: `201 Created` (returns `{ id, upload_url, headers, expires_in }`), `400` (`unsupported_type`, `file_too_large`), `401`, `429` (`too_many_uploads`, 20 banners per hour)
   * Confirm: `202 Accepted` (returns `UploadStatusOut`), `401`, `404` (not your upload). Only the request that moves the upload out of `pending` queues the task.
   * Status: `200 OK` with `status` = `pending` | `processing` | `ready` | `failed` | `discarded`, plus `banner_url` when ready and `error_code` / `error_message` when failed
@@ -482,7 +491,7 @@ cd frontend; pnpm test -- --run
   * Confirm: `POST /api/media/post-uploads/{upload_id}/confirm`
   * Status: `GET /api/media/post-uploads/{upload_id}`
 * **Status Codes:**
-  * Start and confirm: `403` (`onboarding_required`, see Step 3). Status does not require onboarding.
+  * Start and confirm: `403` (`onboarding_required`, see Step 3). So does status.
   * Start: `201 Created` (returns `{ id, upload_url, headers, expires_in }`), `400` (`unsupported_type`, `file_too_large`), `401`, `429` (`too_many_uploads`)
   * Confirm: `202 Accepted` (returns `PostUploadStatusOut`), `401`, `404` (not your upload, or a banner upload)
   * Status: `200 OK` with `PostUploadStatusOut`, `401`, `404`:
@@ -731,7 +740,7 @@ cd frontend; pnpm test -- --run
 ---
 
 ## Step 25: Notifications
-* **Endpoints** (session; the `notifications` flag; the caller's own only):
+* **Endpoints** (session + onboarding; the `notifications` flag; the caller's own only):
   * `GET /api/notifications/?cursor=&unread=&clans=`: `{ "items": [{ id, kind, actor: { username, display_name, avatar_url } | null, clan: { slug | null, name, tag, crest_url } | null, post: { public_id, title } | null, role, invite_code, is_new_leader, has_bye, war_outcome | null, is_read, created_at }], "next_cursor" }`, newest first, 20 per page. `clans=true` keeps those about clans.
   * `GET /api/notifications/unread-count`: `{ "count" }`
   * `POST /api/notifications/read` with `{ "ids": [..] }` (up to 100) or `{ "all": true }`: `200` with what is left as `{ "count" }`. Ids that aren't the caller's are ignored.
@@ -741,7 +750,7 @@ cd frontend; pnpm test -- --run
   * `GET /api/notifications/push`: `{ "is_available", "public_key" }`, the VAPID public key a browser subscribes with. `false` and `""` while `notifications.push` is off or a key is missing.
   * `POST /api/notifications/push/devices` with `{ "endpoint", "p256dh", "auth" }` from the browser's `PushSubscription`: `204`. Saves this browser, or updates it and moves it to the caller. Needs `notifications.push`; 30 a minute.
   * `POST /api/notifications/push/devices/remove` with `{ "endpoint" }`: `204`, also when it isn't the caller's, which changes nothing. Works while the flags are off. Not a `DELETE`, so that the address, which is a secret, stays out of URLs.
-* **Status Codes:** `200`, `204`, `400` (`invalid_cursor`, `FEATURE_DISABLED`, `choice_not_allowed`, `invalid_quiet_hours`, `invalid_time_zone`, `push_unavailable`, `invalid_push_address`, `invalid_push_keys`), `401`, `404`, `422`, `429`
+* **Status Codes:** `200`, `204`, `400` (`invalid_cursor`, `FEATURE_DISABLED`, `choice_not_allowed`, `invalid_quiet_hours`, `invalid_time_zone`, `push_unavailable`, `invalid_push_address`, `invalid_push_keys`), `401`, `403` (`onboarding_required`), `404`, `422`, `429`
 * **Kinds:**
 
   | Kind | Who gets it |
@@ -770,13 +779,13 @@ cd frontend; pnpm test -- --run
   `popup` is the bell and a popup, `bell` only the bell, `off` neither. Only choices that were made are stored (`notifications_notificationchoice`); without one the default holds. `notify` reads the choices of all recipients in one query and leaves out those who turned the group off: nothing is created or announced, and an existing notification isn't updated or made unread again. What is already in the bell stays.
 * **Where it lives:** `backend/apps/notifications/` (`services.notify`, `selectors.py`, `tasks.py`; for settings `groups.py`, `preferences.py`, `popup_settings.py`; for push `push_devices.py`, `push_text.py`, `push_delivery.py`, `signals.py`).
 * **Frontend:** `frontend/src/features/notifications/`: `model/notification-view.ts` (sentence and link for each kind), `hooks/use-notifications.ts` (the unread count: asked again when a `notification.created` event arrives (Step 31), and every 60 seconds while the tab is visible in case none does; never when signed out. A changed count reloads the lists, and opening the bell always does), `containers/NotificationListener.tsx` (in the root layout, listens for the event), `containers/NotificationsContainer.tsx` (the page and the popover), used by `components/layout/top-header.tsx`.
-* **Settings page:** `/settings`, from the sidebar or, on phones, the button in the `/notifications` header. `frontend/src/features/settings/` holds only the menu and its sections (`containers/SettingsContainer.tsx`; a new section is one entry there): a list that opens a section below 1024 px, side by side from there. The sections come from `features/notifications/`: `NotificationGroupsContainer` ("What you get") `PopupSettingsContainer` ("Popups": this device, hidden details) and `PopupTimesContainer` ("Pause and quiet hours"). The rows and cards are in `components/settings/`.
+* **Settings page:** `/settings`, from the sidebar or, on phones, the button in the `/notifications` header. `frontend/src/features/settings/` holds the menu (`containers/settings-sections.ts`; a new row is one entry there): a list that opens a section below 1024 px, side by side from there. A row opens a section, leads to a page or an email, or does something, like "Log out". The groups are Account, Notifications, Popups, Support and about, and Log out. Account details (`AccountDetailsContainer`) shows the email and username. "Edit profile" opens `/profile?edit=1`, where `ProfileContainer` shows its dialog. The notification sections come from `features/notifications/`: `NotificationGroupsContainer` ("What you get"), `PopupSettingsContainer` ("Popups": this device, hidden details) and `PopupTimesContainer` ("Pause and quiet hours"). The rows and cards are in `components/settings/`.
   * **Saving:** Each change is saved at once, one after the other (`hooks/use-notification-settings.ts`). Until the answer arrives the page shows the saved settings with the change on top, so when saving fails the old value comes back by itself, with a message.
-  * **Times:** A time field is saved when it is left, or a second after the last change. Every change to the quiet hours also saves the browser's time zone. A timed pause shows as ended the moment it is, by a timer.
-  * The "Popups" part of the menu is hidden while the server can't send pushes.
+  * **Times:** A time field is saved when it is left, or a second after the last change. Every change to the quiet hours also saves the browser's time zone. When a timed pause should be over, a timer asks for the settings once more, and the server's clock decides whether it is.
+  * The "Notifications" and "Popups" groups are hidden while `notifications` is off, and "Popups" also until the server has said that it can send pushes. The other groups never wait for that.
 * **Push (popups, also with every tab closed):**
   * **Running push:** In `backend/`, run `.venv/bin/python scripts/generate_vapid_keys.py` once. Set `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY` and `VAPID_SUBJECT` (a `mailto:` or `https:` contact for the push services) on the API and the Celery worker. In production, run a second Celery worker with `-Q push` and give the first `-Q celery`; one without `-Q` takes both queues. Run `seed_flags`, then turn on `notifications.push`. Any of the three empty keeps push off. Keep the keys: with new ones everybody has to turn push on again.
-  * **Sending:** After the commit, `_announce` queues `send_pushes_task`, which queues one `send_push_task` per device of each recipient, on the `push` queue. Right before sending, that task checks again: push is on, the device still belongs to the recipient, the session it was saved in hasn't expired, they are active, the notification is unread, less than a day old and still visible to them, and their settings allow a popup now (next point). It sends `{ id, title, body, url, tag }`, with the same sentences and links as `notification-view.ts` (`push_text.py`; change both together).
+  * **Sending:** After the commit, `_announce` queues `send_pushes_task`, which queues one `send_push_task` per device of each recipient whose group is set to `popup`, on the `push` queue. Right before sending, that task checks again: push is on, the device still belongs to the recipient, the session it was saved in hasn't expired, they are active, the notification is unread, less than a day old and still visible to them, and their settings allow a popup now (next point). It sends `{ id, title, body, url, tag }`, with the same sentences and links as `notification-view.ts` (`push_text.py`; change both together).
   * **Settings:** Checked on every try, so a change counts even between two tries. A popup is sent only if the group is set to `popup`, no pause is active and it isn't quiet hours. One that is held back is dropped, never sent later; it stays in the bell.
     * **Pause:** One hour, eight hours (each ends by itself) or until it is turned off.
     * **Quiet hours:** Compared with the clock in the saved time zone, so daylight saving changes need nothing extra. From the start up to, but not including, the end; an end before the start is on the next day. A popup that was sent before and is still waiting at the push service for an offline device can arrive during them.
@@ -923,8 +932,8 @@ cd frontend; pnpm test -- --run
 
 ## Step 31: Realtime Stream
 * **What it is:** One open connection per browser tab on which the server sends events as they happen. The browser never sends anything over it: writing goes through the ordinary endpoints.
-* **Endpoint:** `GET /api/realtime/stream` (session; Server-Sent Events, `text/event-stream`). Not part of the OpenAPI schema. It starts with the comment `: connected`.
-* **Status Codes:** `200`; `401` `not_authenticated`; `503` `service_unavailable` (Valkey can't be reached)
+* **Endpoint:** `GET /api/realtime/stream` (session + onboarding; Server-Sent Events, `text/event-stream`). Not part of the OpenAPI schema. It starts with the comment `: connected`.
+* **Status Codes:** `200`; `401` `not_authenticated`; `403` `onboarding_required`; `503` `service_unavailable` (Valkey can't be reached)
 * **Events:**
 
   | Event | Data | Sent to |
@@ -1034,7 +1043,7 @@ cd frontend; pnpm test -- --run
 
 ## Step 34: Clan Wars — Entries and Lineup
 * **Flow:** While `submission` runs, each member of a clan with an opponent can send one drawing. The leader or a co-leader picks up to three and puts them in order. Duel 1 is the first drawing of one clan against the first of the other, and so on.
-* **Endpoints** (writes need session + CSRF + onboarding; reading needs a session):
+* **Endpoints** (session + onboarding; writes also need CSRF):
   * `POST /api/wars/current/entries` with `{ "title", "caption"?, "category_slug", "image_upload_id" }` (the image first goes through Step 16): `204`. The category must be `is_war_eligible` (Step 11).
   * `DELETE /api/wars/current/entries/mine`: `204`, also without an entry. The artist may enter again.
   * `GET /api/wars/current/entries`: `[{ id, artist, is_mine, post_id, title, caption, image_url, thumbnail_url, blur_data_url, slot | null, created_at }]`. The caller's own entry; for those with `manage_war`, all of their clan's. Only they are told the `slot`.

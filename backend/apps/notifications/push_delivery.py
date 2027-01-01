@@ -2,6 +2,7 @@
 
 import json
 import logging
+from collections import defaultdict
 from datetime import timedelta
 
 import requests
@@ -11,7 +12,7 @@ from pywebpush import WebPushException, webpush
 
 from apps.notifications.models import Notification, PushSubscription
 from apps.notifications.popup_settings import are_popups_held_back, get_popup_settings
-from apps.notifications.preferences import wants_popup
+from apps.notifications.preferences import wanting_popup, wants_popup
 from apps.notifications.push_devices import is_push_on
 from apps.notifications.push_text import hidden_push_text, push_text
 from apps.notifications.selectors import unread_notification
@@ -35,11 +36,18 @@ class _NoRedirects(requests.Session):
 
 
 def devices_to_notify(notification_ids: list[int]) -> list[tuple[int, int]]:
-    """(notification, device) for every device of the recipients. send_push checks the rest."""
+    """(notification, device) for every device of the recipients who want these to pop up.
+
+    send_push checks that again, because settings can change in between, and the rest.
+    """
     found = Notification.objects.filter(
         pk__in=notification_ids, recipient__push_subscriptions__isnull=False
-    )
-    return list(found.values_list("pk", "recipient__push_subscriptions"))
+    ).values_list("pk", "kind", "recipient_id", "recipient__push_subscriptions")
+    recipients = defaultdict(set)
+    for _, kind, user_id, _ in found:
+        recipients[kind].add(user_id)
+    wanting = {kind: wanting_popup(user_ids, kind) for kind, user_ids in recipients.items()}
+    return [(pk, device_id) for pk, kind, user_id, device_id in found if user_id in wanting[kind]]
 
 
 def send_push(notification_id: int, device_id: int) -> None:

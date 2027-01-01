@@ -14,6 +14,7 @@ from apps.posts import shard_store
 from apps.posts.apex_keys import APEX_GALLERY_CACHE_VER_KEY
 from apps.posts.apex_services import gallery_built_key, gallery_zset_key, rebuild_gallery_sets
 from apps.posts.models import PollOption, PollVote, Post, PostBookmark, PostCategory, SoulShard
+from apps.users.tests.factories import UserFactory
 
 User = get_user_model()
 
@@ -39,10 +40,9 @@ def _make_user(
     is_active: bool = True,
 ):
     now = timezone.now()
-    return User.objects.create_user(
+    return UserFactory(
         username=username,
         email=f"{username}@example.com",
-        password="pw",
         date_joined=now - timedelta(days=age_days),
         shards_earned=shards_earned,
         is_private=is_private,

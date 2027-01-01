@@ -1,4 +1,4 @@
-from datetime import datetime
+from datetime import date, datetime
 from typing import Literal
 
 from ninja import Field, Schema
@@ -7,18 +7,27 @@ from apps.posts.schemas import ApexChampionOut
 
 
 class MeOut(Schema):
+    """The caller themselves. The date of birth must not be in any other response."""
+
     id: int
     username: str
     email: str
     avatar_url: str
     date_joined: datetime
+    date_of_birth: date | None
     needs_onboarding: bool
+    needs_only_date_of_birth: bool
 
 
 class OnboardingIn(Schema):
     username: str
     avatar_url: str
     accept_terms: bool
+    date_of_birth: date
+
+
+class DateOfBirthIn(Schema):
+    date_of_birth: date
 
 
 class UsernameAvailabilityOut(Schema):

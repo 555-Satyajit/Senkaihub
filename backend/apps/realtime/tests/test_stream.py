@@ -81,6 +81,13 @@ class StreamTests(TestCase):
         assert response.status_code == 401
         assert response.json()["code"] == "not_authenticated"
 
+    async def test_an_unfinished_account_is_403(self):
+        user = await sync_to_async(UserFactory)(date_of_birth=None)
+        await self.async_client.aforce_login(user)
+        response = await self.async_client.get(URL)
+        assert response.status_code == 403
+        assert response.json()["code"] == "onboarding_required"
+
     async def test_headers(self):
         tab = await self.open(self.member)
         assert tab.response["Content-Type"] == "text/event-stream"
@@ -155,7 +162,7 @@ class StreamTests(TestCase):
 
     async def test_signed_out_or_deactivated_while_the_stream_opens(self):
         """After the request was let in, before the stream listens: the event would be missed."""
-        real = views._signed_in_user_id
+        real = views._signed_in_user
 
         def deactivate(request):
             User.objects.filter(pk=self.member.pk).update(is_active=False)
@@ -164,11 +171,11 @@ class StreamTests(TestCase):
             await self.async_client.aforce_login(self.member)
 
             def let_in_then(request, act=act):
-                user_id = real(request)
+                user = real(request)
                 act(request)
-                return user_id
+                return user
 
-            with mock.patch.object(views, "_signed_in_user_id", let_in_then):
+            with mock.patch.object(views, "_signed_in_user", let_in_then):
                 response = await self.async_client.get(URL)
             assert response.status_code == 401
             assert not get_hub()._streams

@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { dateOfBirthSchema } from "./date-of-birth";
 
 // Mirrors backend apps/users/services.py. The server re-checks everything, plus uniqueness
 // and the blocklist; these rules only give early feedback.
@@ -17,6 +18,7 @@ export const usernameSchema = z
 export const onboardingSchema = z.object({
   username: usernameSchema,
   avatarUrl: z.string().min(1, "Pick an avatar."),
+  dateOfBirth: dateOfBirthSchema,
   acceptTerms: z
     .boolean()
     .refine((accepted) => accepted, "Accept the Terms of Service and Privacy Policy to continue."),

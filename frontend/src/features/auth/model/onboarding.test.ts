@@ -1,12 +1,13 @@
 import { describe, expect, it } from "vitest";
 import { avatarLabel, avatarPage, nextAvatarOffset, AVATAR_COUNT } from "./avatars";
-import { onboardingSubmitError } from "./onboarding-errors";
+import { accountRefusal, onboardingSubmitError } from "./onboarding-errors";
 import { isUsernameWellFormed, onboardingSchema } from "./onboarding-schema";
 import { describeAvailability } from "./username-availability";
 import { suggestUsername } from "./username-suggestions";
 
 describe("onboardingSchema", () => {
-  const valid = { username: "KuroSage_7", avatarUrl: "/avatars/3.svg", acceptTerms: true };
+  const valid = { username: "KuroSage_7", avatarUrl: "/avatars/3.svg", acceptTerms: true,
+    dateOfBirth: { month: "1", day: "2", year: "2000" } };
 
   it("accepts a complete profile", () => {
     expect(onboardingSchema.safeParse(valid).success).toBe(true);
@@ -38,6 +39,16 @@ describe("onboardingSubmitError", () => {
     );
     expect(onboardingSubmitError({ code: "terms_not_accepted", message: "No." }).field).toBe(
       "acceptTerms",
+    );
+  });
+
+  it("tells a refused account from an ordinary error", () => {
+    const refused = (code: string) => accountRefusal({ code, message: "Too young." });
+    expect(refused("under_minimum_age")).toEqual({ message: "Too young.", isLocked: false });
+    expect(refused("account_locked")).toEqual({ message: "Too young.", isLocked: true });
+    expect(refused("invalid_date_of_birth")).toBeNull();
+    expect(onboardingSubmitError({ code: "invalid_date_of_birth", message: "No." }).field).toBe(
+      "dateOfBirth",
     );
   });
 

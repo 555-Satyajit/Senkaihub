@@ -9,8 +9,8 @@ import { NotificationMessage } from "../components/NotificationMessage";
 import { QuietHoursFields } from "../components/QuietHoursFields";
 import { showSaveError } from "../components/save-error";
 import {
-  useHasEnded,
   useNotificationSettings,
+  usePauseEndCheck,
   useSaveNotificationSettings,
 } from "../hooks/use-notification-settings";
 import { PAUSE_LABELS, pauseView, type PauseChoice, type QuietHours } from "../model/notification-settings";
@@ -22,7 +22,7 @@ export function PopupTimesContainer() {
   const id = useId();
   const [failures, setFailures] = useState(0);
   const { settings, isError, retry } = useNotificationSettings();
-  const hasEnded = useHasEnded(settings?.pause.until ?? null);
+  usePauseEndCheck(settings?.pause.until ?? null);
   const save = useSaveNotificationSettings(() => {
     setFailures((count) => count + 1);
     showSaveError();
@@ -33,7 +33,7 @@ export function PopupTimesContainer() {
   }
   if (!settings) return <SettingsSkeleton />;
 
-  const pause = pauseView(settings, hasEnded);
+  const pause = pauseView(settings);
   const quietHours = settings.quiet_hours;
   // The times are meant on the clock of whoever sets them.
   const saveQuietHours = (change: Partial<QuietHours>) =>

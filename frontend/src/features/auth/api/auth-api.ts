@@ -19,6 +19,15 @@ export async function completeOnboarding(payload: OnboardingPayload): Promise<Cu
   return data;
 }
 
+/** For an account that finished signing up before we asked. */
+export async function addDateOfBirth(dateOfBirth: string): Promise<CurrentUser> {
+  const { data, error } = await apiClient.POST("/api/users/me/date-of-birth", {
+    body: { date_of_birth: dateOfBirth },
+  });
+  if (error) throw error;
+  return data;
+}
+
 export async function checkUsernameAvailability(
   username: string,
   signal?: AbortSignal,

@@ -5,11 +5,20 @@ import { Toaster } from "@/components/ui/toast";
 import { QueryProvider } from "@/providers/query-provider";
 import { SettingsContainer } from "./SettingsContainer";
 
+const router = vi.hoisted(() => ({ replace: vi.fn() }));
+vi.mock("next/navigation", async (original) => ({
+  ...(await original<typeof import("next/navigation")>()),
+  useRouter: () => router,
+}));
+
 const server = vi.hoisted(() => {
   const state = {
     user: null as object | null,
     flags: {} as Record<string, boolean>,
     hasPushKeys: true,
+    /** The answer about popups never comes. */
+    isPushStuck: false,
+    isLogoutFailing: false,
     isFailing: false,
     groups: {} as Record<string, string>,
   };
@@ -31,7 +40,13 @@ const server = vi.hoisted(() => {
       return Response.json(state.user ?? {}, { status: state.user ? 200 : 401 });
     }
     if (pathname === "/api/notifications/push") {
+      if (state.isPushStuck) return new Promise<Response>(() => undefined);
       return Response.json({ is_available: state.hasPushKeys, public_key: "key" });
+    }
+    if (pathname === "/api/users/logout") {
+      if (state.isLogoutFailing) return Response.json({ code: "x", message: "x" }, { status: 500 });
+      state.user = null;
+      return new Response(null, { status: 204 });
     }
     if (state.isFailing) return Response.json({ code: "x", message: "x" }, { status: 500 });
     if (request.method === "PATCH") Object.assign(state.groups, (await request.json()).groups);
@@ -60,11 +75,14 @@ async function pick(name: string, option: string) {
 }
 
 beforeEach(() => {
+  router.replace.mockClear();
   document.cookie = "csrftoken=token";
   Object.assign(server, {
-    user: { id: 1, username: "rin" },
+    user: { id: 1, username: "rin", email: "rin@example.com" },
     flags: {},
     hasPushKeys: true,
+    isPushStuck: false,
+    isLogoutFailing: false,
     isFailing: false,
     groups: {
       comments: "popup",
@@ -143,10 +161,73 @@ it("asks a signed-out visitor to log in", async () => {
   expect((await screen.findByText("Log in")).getAttribute("href")).toBe("/login?next=%2Fsettings");
 });
 
-it("says so when notifications are switched off", async () => {
+const menuGroups = () =>
+  within(screen.getByRole("navigation", { name: "Settings" }))
+    .getAllByRole("heading", { level: 2 })
+    .map((heading) => heading.textContent);
+
+it("lists the groups in order, with what you get open first", async () => {
+  open();
+  await screen.findByRole("button", { name: /^Popups/ });
+  expect(menuGroups()).toEqual([
+    "Account",
+    "Notifications",
+    "Popups",
+    "Support and about",
+    "Log out",
+  ]);
+  const first = screen.getByRole("button", { name: /^What you get/ });
+  expect(first.getAttribute("aria-current")).toBe("true");
+});
+
+it("keeps account, support and log out while notifications are switched off", async () => {
   server.flags = { notifications: false };
   open();
-  expect(await screen.findByText("Notifications are switched off right now.")).toBeTruthy();
+  await waitFor(() => expect(menuGroups()).toEqual(["Account", "Support and about", "Log out"]));
+  const first = screen.getByRole("button", { name: /^Account details/ });
+  expect(first.getAttribute("aria-current")).toBe("true");
+});
+
+it("doesn't wait for the answer about popups", async () => {
+  server.isPushStuck = true;
+  open();
+  expect(await choice("Followers")).toBeTruthy();
+  expect(menuGroups()).toEqual(["Account", "Notifications", "Support and about", "Log out"]);
+});
+
+it("shows the email and the username", async () => {
+  open();
+  fireEvent.click(await screen.findByRole("button", { name: /^Account details/ }));
+  expect(screen.getByText("rin@example.com")).toBeTruthy();
+  expect(screen.getByText("@rin")).toBeTruthy();
+});
+
+it.each([
+  [/^Edit profile/, "/profile?edit=1"],
+  [/^Help and contact/, "/support"],
+  [/^Report a problem/, "mailto:support@senkaihub.com?subject=Problem%20report"],
+  [/^Community guidelines/, "/guidelines"],
+  [/^Terms/, "/terms"],
+  [/^Privacy Policy/, "/privacy"],
+])("links %s to %s", async (name, href) => {
+  open();
+  expect((await screen.findByRole("link", { name })).getAttribute("href")).toBe(href);
+});
+
+it("logs out and goes to the login page", async () => {
+  open();
+  fireEvent.click(await screen.findByRole("button", { name: /^Log out/ }));
+  await waitFor(() => expect(router.replace).toHaveBeenCalledWith("/login"));
+  expect(screen.queryByText("Log in to see your settings.")).toBeNull();
+});
+
+it("stays with a message when logging out fails", async () => {
+  server.isLogoutFailing = true;
+  open();
+  fireEvent.click(await screen.findByRole("button", { name: /^Log out/ }));
+  expect((await screen.findAllByText("We couldn't log you out. Try again.")).length).toBeTruthy();
+  expect(router.replace).not.toHaveBeenCalled();
+  expect(await choice("Followers")).toBeTruthy();
 });
 
 it.each([

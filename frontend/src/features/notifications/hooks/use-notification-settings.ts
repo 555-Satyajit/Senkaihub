@@ -1,10 +1,13 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect } from "react";
 import { useMutation, useMutationState, useQuery, useQueryClient } from "@tanstack/react-query";
 import { fetchNotificationSettings, saveNotificationSettings } from "../api/settings-api";
 import { withChange, type SettingsChange, type ShownSettings } from "../model/notification-settings";
 import { useReader } from "./use-notifications";
+
+/** Clocks that are set automatically still differ by a little. */
+const PAUSE_END_MARGIN_MS = 1000;
 
 /** Apart from the lists, which are asked for again with every new notification. */
 const settingsKey = (username: string) => ["notification-settings", username] as const;
@@ -29,17 +32,24 @@ export function useNotificationSettings() {
   };
 }
 
-/** Whether the time of a pause is over, as soon as it is. */
-export function useHasEnded(until: string | null): boolean {
-  const [ended, setEnded] = useState<string | null>(null);
+/**
+ * Asks for the settings again when a pause should be over. Only the server knows whether it is:
+ * this device's clock may be wrong. Asks once for each end, so a clock that is ahead can't make it
+ * ask over and over; coming back to the page asks again.
+ */
+export function usePauseEndCheck(until: string | null) {
+  const queryClient = useQueryClient();
+  const { username } = useReader();
 
   useEffect(() => {
     if (!until) return;
-    const timer = setTimeout(() => setEnded(until), Math.max(0, Date.parse(until) - Date.now()));
+    const remaining = Math.max(0, Date.parse(until) - Date.now());
+    const timer = setTimeout(
+      () => void queryClient.invalidateQueries({ queryKey: settingsKey(username) }),
+      remaining + PAUSE_END_MARGIN_MS,
+    );
     return () => clearTimeout(timer);
-  }, [until]);
-
-  return until !== null && ended === until;
+  }, [until, username, queryClient]);
 }
 
 export function useSaveNotificationSettings(onError: () => void) {

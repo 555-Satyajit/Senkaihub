@@ -24,7 +24,12 @@ def test_onboarding_completes_profile(client):
     client.force_login(UserFactory(onboarded_at=None))
     res = client.post(
         "/api/users/me/onboarding",
-        {"username": "ShadowRonin_42", "avatar_url": "/avatars/3.svg", "accept_terms": True},
+        {
+            "username": "ShadowRonin_42",
+            "avatar_url": "/avatars/3.svg",
+            "accept_terms": True,
+            "date_of_birth": "2000-01-01",
+        },
         content_type="application/json",
     )
     assert res.status_code == 200
@@ -38,7 +43,12 @@ def test_onboarding_rejects_taken_username(client):
     client.force_login(UserFactory(onboarded_at=None))
     res = client.post(
         "/api/users/me/onboarding",
-        {"username": "kurosage", "avatar_url": "/avatars/3.svg", "accept_terms": True},
+        {
+            "username": "kurosage",
+            "avatar_url": "/avatars/3.svg",
+            "accept_terms": True,
+            "date_of_birth": "2000-01-01",
+        },
         content_type="application/json",
     )
     assert res.status_code == 409
@@ -51,7 +61,12 @@ def test_onboarding_enforces_csrf():
     csrf_client.force_login(UserFactory(onboarded_at=None))
     res = csrf_client.post(
         "/api/users/me/onboarding",
-        {"username": "ShadowRonin_42", "avatar_url": "/avatars/3.svg", "accept_terms": True},
+        {
+            "username": "ShadowRonin_42",
+            "avatar_url": "/avatars/3.svg",
+            "accept_terms": True,
+            "date_of_birth": "2000-01-01",
+        },
         content_type="application/json",
     )
     assert res.status_code == 403

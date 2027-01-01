@@ -91,7 +91,7 @@ def test_who_may_call_it():
     assert TrackerApi().save(series.pk, 1).status_code == 401
     assert TrackerApi().delete(series.pk).status_code == 401
     newcomer = TrackerApi(UserFactory(onboarded_at=None))
-    assert newcomer.progress().status_code == 200
+    assert _error(newcomer.progress()) == (403, "onboarding_required")
     assert _error(newcomer.save(series.pk, 1)) == (403, "onboarding_required")
     assert TrackerApi().search().status_code == 200
 
@@ -100,5 +100,6 @@ def test_a_long_list_takes_no_more_queries(user, django_assert_num_queries):
     for _ in range(10):
         watched(user, SeriesFactory(), 1)
     api = TrackerApi(user)
+    api.progress()  # notes that the user is here, which happens once an hour
     with django_assert_num_queries(3):  # the session, the user and the list
         assert len(api.progress().json()) == 10

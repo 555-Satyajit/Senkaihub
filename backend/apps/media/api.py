@@ -1,7 +1,6 @@
 from uuid import UUID
 
 from ninja import Router, Status
-from ninja.security import django_auth
 
 from apps.media import services
 from apps.media.models import CLAN_KINDS, MediaUpload
@@ -79,11 +78,9 @@ def confirm_banner_upload(request, upload_id: UUID):
     return Status(202, _status_out(upload))
 
 
-# Read-only, so it keeps plain session auth; every write route needs onboarding.
 @router.get(
     "/banner-uploads/{upload_id}",
     response={200: UploadStatusOut, 401: ErrorOut, 404: ErrorOut},
-    auth=django_auth,
 )
 def banner_upload_status(request, upload_id: UUID):
     return _status_out(services.upload_status(request.auth, upload_id, MediaUpload.Kind.BANNER))
@@ -114,7 +111,6 @@ def confirm_post_upload(request, upload_id: UUID):
 @router.get(
     "/post-uploads/{upload_id}",
     response={200: PostUploadStatusOut, 401: ErrorOut, 404: ErrorOut},
-    auth=django_auth,
 )
 def post_upload_status(request, upload_id: UUID):
     return _status_out(services.upload_status(request.auth, upload_id, MediaUpload.Kind.POST))
@@ -145,7 +141,6 @@ def confirm_proof_upload(request, upload_id: UUID):
 @router.get(
     "/proof-uploads/{upload_id}",
     response={200: ProofUploadStatusOut, 401: ErrorOut, 404: ErrorOut},
-    auth=django_auth,
 )
 def proof_upload_status(request, upload_id: UUID):
     return _status_out(services.upload_status(request.auth, upload_id, MediaUpload.Kind.PROOF))
@@ -180,7 +175,6 @@ def confirm_clan_upload(request, upload_id: UUID):
 @router.get(
     "/clan-uploads/{upload_id}",
     response={200: ClanUploadStatusOut, 401: ErrorOut, 404: ErrorOut},
-    auth=django_auth,
 )
 def clan_upload_status(request, upload_id: UUID):
     return _status_out(services.upload_status(request.auth, upload_id, *CLAN_KINDS))

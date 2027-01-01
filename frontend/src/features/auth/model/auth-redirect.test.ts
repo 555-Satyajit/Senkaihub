@@ -58,7 +58,9 @@ describe("shouldRedirectToOnboarding", () => {
     expect(shouldRedirectToOnboarding(pending, "/feed")).toBe(true);
     expect(shouldRedirectToOnboarding(pending, "/onboarding")).toBe(false);
     expect(shouldRedirectToOnboarding(pending, "/login")).toBe(false);
-    expect(shouldRedirectToOnboarding(pending, "/terms")).toBe(false);
+    for (const path of ["/terms", "/privacy", "/guidelines", "/support"]) {
+      expect(shouldRedirectToOnboarding(pending, path)).toBe(false);
+    }
     expect(shouldRedirectToOnboarding(pending, "/onboarding-tips")).toBe(true);
   });
 });
@@ -67,6 +69,7 @@ describe("signInErrorMessage", () => {
   it("explains cancellation separately from other failures", () => {
     expect(signInErrorMessage(null)).toBeNull();
     expect(signInErrorMessage("cancelled")).toMatch(/cancelled/);
+    expect(signInErrorMessage("account_locked")).toMatch(/locked.*support@/);
     expect(signInErrorMessage("social")).toMatch(/didn't complete/);
   });
 });

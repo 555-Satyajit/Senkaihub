@@ -3,7 +3,6 @@ from uuid import UUID
 
 from django.http import HttpRequest, HttpResponse
 from ninja import Query, Router, Status
-from ninja.security import django_auth
 from ninja.throttling import BaseThrottle, UserRateThrottle
 
 from apps.flags.decorators import require_feature
@@ -26,7 +25,7 @@ from apps.wars.schemas import (
     WarResultsOut,
     WarScheduleOut,
 )
-from common.auth import onboarded_auth
+from common.auth import onboarded_auth, viewer_of
 from common.errors import ErrorOut
 from common.ip_hash import hash_ip
 
@@ -52,7 +51,7 @@ def get_schedule(request: HttpRequest):
 @router.get("/current", response={200: WarOut, **_errors(404)}, auth=None)
 @require_feature("clans.wars")
 def get_current_war(request: HttpRequest):
-    return selectors.get_current_war(request.user)
+    return selectors.get_current_war(viewer_of(request))
 
 
 @router.post(
@@ -79,7 +78,7 @@ def withdraw(request: HttpRequest):
 
 
 @router.get(
-    "/current/entries", response={200: list[WarEntryOut], **_errors(401, 404)}, auth=django_auth
+    "/current/entries", response={200: list[WarEntryOut], **_errors(401, 404)}, auth=onboarded_auth
 )
 @require_feature("clans.wars")
 def list_entries(request: HttpRequest, response: HttpResponse):
@@ -158,7 +157,7 @@ def vote(request: HttpRequest, duel_id: UUID, payload: VoteIn):
 @require_feature("clans.wars")
 def get_leaderboard(request: HttpRequest, season: int | None = None):
     """The table of a season, by default the newest one."""
-    return result_selectors.get_leaderboard(season, request.user)
+    return result_selectors.get_leaderboard(season, viewer_of(request))
 
 
 @router.get("/{war_id}/results", response={200: WarResultsOut, **_errors(404)}, auth=None)
@@ -172,4 +171,4 @@ def get_results(request: HttpRequest, war_id: int):
 @router.get("/{war_id}", response={200: WarOut, **_errors(404)}, auth=None)
 @require_feature("clans.wars")
 def get_war(request: HttpRequest, war_id: int):
-    return selectors.get_war(war_id, request.user)
+    return selectors.get_war(war_id, viewer_of(request))

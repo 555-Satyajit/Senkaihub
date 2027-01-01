@@ -3,7 +3,6 @@ from uuid import UUID
 
 from django.http import HttpRequest
 from ninja import Query, Router, Status
-from ninja.security import django_auth
 
 from apps.clans import (
     application_services,
@@ -45,7 +44,7 @@ from apps.flags.decorators import require_feature
 from apps.posts.schemas import FeedPostOut, VaultPostsOut
 from apps.wars import result_selectors
 from apps.wars.schemas import ClanWarPageOut
-from common.auth import onboarded_auth
+from common.auth import onboarded_auth, viewer_of
 from common.errors import ErrorOut
 
 router = Router(tags=["clans"])
@@ -84,7 +83,7 @@ def list_clans(
 
 
 # Fixed paths come before /{slug}; services.RESERVED_SLUGS keeps clans from taking them.
-@router.get("/me", response={200: MyClanOut, **_errors(401)}, auth=django_auth)
+@router.get("/me", response={200: MyClanOut, **_errors(401)}, auth=onboarded_auth)
 @require_feature("clans")
 def my_clan(request: HttpRequest):
     """The caller's clan, if any, and their pending applications."""
@@ -95,7 +94,7 @@ def my_clan(request: HttpRequest):
 @require_feature("clans")
 def get_invite(request: HttpRequest, code: str):
     """What an invite is for and whether it still works."""
-    return selectors.invite_preview(code, request.user)
+    return selectors.invite_preview(code, viewer_of(request))
 
 
 @router.post(
@@ -124,13 +123,13 @@ def decline_invite(request: HttpRequest, code: str):
 @router.get("/{slug}", response={200: ClanDetailOut, **_errors(404)}, auth=None)
 @require_feature("clans")
 def get_clan(request: HttpRequest, slug: str):
-    return selectors.clan_detail(slug, request.user)
+    return selectors.clan_detail(slug, viewer_of(request))
 
 
 @router.get("/{slug}/members", response={200: list[ClanMemberOut], **_errors(404)}, auth=None)
 @require_feature("clans")
 def list_members(request: HttpRequest, slug: str):
-    return selectors.clan_members(slug, request.user)
+    return selectors.clan_members(slug, viewer_of(request))
 
 
 @router.get("/{slug}/wars", response={200: ClanWarPageOut, **_errors(404)}, auth=None)
@@ -138,7 +137,7 @@ def list_members(request: HttpRequest, slug: str):
 @require_feature("clans.wars")
 def list_wars(request: HttpRequest, slug: str, cursor: str | None = None):
     """The clan's record and its published wars, newest first."""
-    return result_selectors.get_clan_history(slug, request.user, cursor)
+    return result_selectors.get_clan_history(slug, viewer_of(request), cursor)
 
 
 @router.patch(
@@ -187,7 +186,7 @@ def leave_clan(request: HttpRequest, slug: str):
 @router.get(
     "/{slug}/applications",
     response={200: ClanApplicationPageOut, **_errors(401, 403, 404)},
-    auth=django_auth,
+    auth=onboarded_auth,
 )
 @require_feature("clans")
 def list_applications(request: HttpRequest, slug: str, cursor: str | None = None):
@@ -242,7 +241,7 @@ def kick_member(request: HttpRequest, slug: str, username: str):
 @router.get(
     "/{slug}/bans",
     response={200: list[ClanBanOut], **_errors(401, 403, 404)},
-    auth=django_auth,
+    auth=onboarded_auth,
 )
 @require_feature("clans")
 def list_bans(request: HttpRequest, slug: str):
@@ -294,7 +293,7 @@ def disband_clan(request: HttpRequest, slug: str, payload: ClanDisbandIn):
 @router.get(
     "/{slug}/events",
     response={200: ClanEventPageOut, **_errors(401, 403, 404)},
-    auth=django_auth,
+    auth=onboarded_auth,
 )
 @require_feature("clans")
 def list_events(request: HttpRequest, slug: str, cursor: str | None = None):
@@ -305,7 +304,7 @@ def list_events(request: HttpRequest, slug: str, cursor: str | None = None):
 @router.get(
     "/{slug}/invites",
     response={200: list[ClanInviteOut], **_errors(401, 403, 404)},
-    auth=django_auth,
+    auth=onboarded_auth,
 )
 @require_feature("clans")
 def list_invites(request: HttpRequest, slug: str):
@@ -344,7 +343,7 @@ def revoke_invite(request: HttpRequest, slug: str, invite_id: int):
 @require_feature("clans")
 def list_pinned_posts(request: HttpRequest, slug: str):
     """Up to three pinned posts the caller may see, newest pin first."""
-    return post_selectors.pinned_posts(slug, request.user)
+    return post_selectors.pinned_posts(slug, viewer_of(request))
 
 
 @router.put(
@@ -384,7 +383,7 @@ def remove_post(request: HttpRequest, slug: str, public_id: UUID):
 @router.get(
     "/{slug}/vaults",
     response={200: list[ClanVaultOut], **_errors(401, 404)},
-    auth=django_auth,
+    auth=onboarded_auth,
 )
 @require_feature("clans.vaults")
 def list_vaults(request: HttpRequest, slug: str):
@@ -418,7 +417,7 @@ def archive_vault(request: HttpRequest, slug: str, vault_id: int):
 @router.get(
     "/{slug}/vaults/{vault_id}/posts",
     response={200: VaultPostsOut, **_errors(401, 404)},
-    auth=django_auth,
+    auth=onboarded_auth,
 )
 @require_feature("clans.vaults")
 def list_vault_posts(request: HttpRequest, slug: str, vault_id: int, cursor: str | None = None):

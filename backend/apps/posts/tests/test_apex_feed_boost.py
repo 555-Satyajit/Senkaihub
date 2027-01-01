@@ -4,7 +4,6 @@ from datetime import timedelta
 from unittest.mock import MagicMock
 
 import pytest
-from django.contrib.auth import get_user_model
 from django.db import connection
 from django.test import Client
 from django.test.utils import CaptureQueriesContext
@@ -15,8 +14,7 @@ from apps.clans.tests.factories import make_clan
 from apps.posts import shard_store
 from apps.posts.apex_keys import gallery_zset_key
 from apps.posts.models import Post, PostCategory, SoulShard
-
-User = get_user_model()
+from apps.users.tests.factories import UserFactory
 
 FEED_URL = "/api/posts/"
 IMAGE_URL = "https://media.example.com/posts/1/art.webp"
@@ -33,10 +31,9 @@ def _apex_default_settings(settings):
 
 
 def _make_user(username: str, *, is_private: bool = False):
-    return User.objects.create_user(
+    return UserFactory(
         username=username,
         email=f"{username}@example.com",
-        password="pw",
         is_private=is_private,
     )
 
