@@ -13,6 +13,7 @@ from django.utils import timezone
 from apps.clans import access
 from apps.clans.models import Clan, ClanMembership
 from apps.clans.selectors import membership_of
+from apps.posts.models import Post
 from apps.wars import calendar
 from apps.wars.models import War, WarMatch
 from common.errors import RuleViolation
@@ -44,6 +45,13 @@ def lock_current_war() -> War:
     if war is None:
         raise no_current_war()
     return war
+
+
+def lock_posts(war: War) -> None:
+    """Lock the war's drawings before changing any entry, like somebody who deletes a post. The
+    caller locked the war and its clans."""
+    posts = Post.objects.select_for_update(of=("self",)).filter(war_entry__war=war)
+    list(posts.order_by("pk").values_list("pk", flat=True))
 
 
 def is_open(war: War, status: str, closes_at: datetime) -> bool:

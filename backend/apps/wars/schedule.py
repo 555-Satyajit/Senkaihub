@@ -15,6 +15,7 @@ from django.utils import timezone
 from apps.clans.models import Clan
 from apps.flags.services import is_feature_enabled
 from apps.wars import (
+    access,
     blind_copies,
     calendar,
     entry_services,
@@ -142,6 +143,7 @@ def publish(war_id: int, now: datetime) -> bool:
         return False
     season = standings.lock_season(war.season_id)
     _lock_clans(war)
+    access.lock_posts(war)
     results.settle_matches(war)
     entry_services.unseal(war, publish=True)
     _set_status(war, War.Status.PUBLISHED)

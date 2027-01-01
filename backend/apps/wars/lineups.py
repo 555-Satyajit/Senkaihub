@@ -4,6 +4,7 @@ from collections.abc import Iterable
 
 from apps.posts.apex_status import is_apex_banned
 from apps.posts.models import Post
+from apps.wars import access
 from apps.wars.models import War, WarDuel, WarEntry
 
 SLOTS = (1, 2, 3)
@@ -41,13 +42,7 @@ def save(entries: Iterable[WarEntry], lineup: dict[int, WarEntry]) -> None:
 
 def close(war: War) -> None:
     """Make the lineups final and create the duels. The caller locked the war and its clans."""
-    # Posts before entries, like somebody who deletes a post.
-    list(
-        Post.objects.select_for_update(of=("self",))
-        .filter(war_entry__war=war)
-        .order_by("pk")
-        .values_list("pk", flat=True)
-    )
+    access.lock_posts(war)
     by_clan: dict[int, list[WarEntry]] = {}
     entries = WarEntry.objects.filter(war=war).select_related("post", "artist")
     for entry in entries.order_by("created_at", "pk"):

@@ -21,6 +21,7 @@ from apps.clans.tests.api_client import Api
 from apps.clans.tests.factories import add_user, leader_of, make_clan
 from apps.notifications.models import Notification
 from apps.posts.models import Post
+from apps.posts.services import delete_post
 from apps.posts.tests.factories import PostFactory
 from apps.tracker.models import UserProgress
 from apps.tracker.tests.api_client import TrackerApi
@@ -625,3 +626,31 @@ def test_two_workers_publishing_while_an_admin_recalculates(fake_r2):
         assert told.count() == sum(clan.memberships.count() for clan in clans)
         assert set(Post.objects.values_list("audience", flat=True)) == {"public"}
         Post.objects.all().delete()
+
+
+def test_deleting_a_fighting_drawing_while_its_war_publishes(fake_r2):
+    """Not a race: the artist holds the post's lock when publishing starts, every time."""
+    alpha, beta = big_clan(), big_clan()
+    war = _war_between(alpha, beta)
+    entry, _ = (add_entry(war, clan, r2=fake_r2) for clan in (alpha, beta))
+    schedule.advance_wars(war.voting_closes_at)
+
+    def publish():
+        try:
+            schedule.advance_wars(war.results_at)
+        finally:
+            connection.close()
+
+    with ThreadPoolExecutor(1) as pool:
+        with transaction.atomic():
+            Post.objects.select_for_update().get(pk=entry.post_id)
+            job = pool.submit(publish)
+            _wait_until_blocked_by_us()
+            delete_post(entry.artist, entry.post.public_id)
+        job.result(timeout=10)
+    war.refresh_from_db()
+    assert war.status == "published"
+    assert not Post.objects.filter(pk=entry.post_id).exists()
+    # It was gone before the results were counted, so the other drawing won.
+    points = dict(ClanSeasonStanding.objects.values_list("clan", "vp"))
+    assert points == {alpha.pk: 0, beta.pk: 3}
