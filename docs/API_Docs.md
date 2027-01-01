@@ -279,6 +279,9 @@ cd frontend; pnpm test -- --run
   ```
 - **Caching:** Stored in Valkey under key `flags:all` (TTL `300` seconds). Automatically invalidated on `FeatureFlag` save/delete or Django Admin bulk actions.
 - **Hierarchy:** If a parent flag (e.g. `clans`) is disabled, all child flags (`clans.*`) evaluate to `false`.
+- **Defaults:** `python manage.py seed_flags` creates every missing flag and leaves existing ones alone. All start **on**, except the clan features that aren't built yet: `clans.chat`, `clans.wars` and `clans.vaults` start **off**. The `flags.0002` migration also turns those three off where an earlier seed created them.
+- **Missing flags count as on:** `is_feature_enabled` returns `true` for a key with no row, so run `seed_flags` on **every** environment after deploying.
+- **On the server:** a route behind `@require_feature(key)` answers `400` with code `FEATURE_DISABLED` while the flag is off.
 
 
 ## Step 14: The Apex — Hall of Fame & Art Gallery
@@ -491,7 +494,7 @@ cd frontend; pnpm test -- --run
   * **The Original Goes to R2:** The browser PUTs the untouched file straight to `uploads/posts/<user_id>/<hex>` with a 5-minute presigned URL signed for that exact type and size. Scanners need the original because AI-generator metadata is lost once an image is re-encoded.
   * **Limits:** `MEDIA_POST_MAX_BYTES` (10 MB) and `POST_UPLOADS_PER_HOUR` (30). The quota is counted under a lock on the user's row, so parallel requests can't overrun it, and separately from banners.
   * **Scanner Hook:** `POST_UPLOAD_SCANNERS` in `apps/media/scanners/__init__.py` is a list of `(upload, data, image) -> None` callables, filled at startup by `MediaConfig.ready()`. The task runs each one on the original bytes before encoding. Raising `UploadRejected(code, message)` marks the upload `failed` with that code and message, and no WebP is written. Raising `ScannerUnavailable` retries the task like an R2 error, then fails the upload with `scan_unavailable`; a scanner that must not be skipped uses it. Any other exception is logged and only that scanner is skipped. A retried task runs the scanners again, so what they record must be idempotent.
-  * **NSFW Scan (fails closed):** `apps/media/scanners/nsfw.py` sends the image as it will be published, at most 512 px and as a JPEG data URL, to OpenAI's `POST /v1/moderations` (`omni-moderation-latest`, 10 s timeout). An image more than twice as long as it is wide (and over 1024 px) is sent as overlapping tiles, one request each (about 14 for an 800×16000 strip), because shrinking it whole would hide its content; one flagged tile rejects it. If a category in `MEDIA_NSFW_REJECT_CATEGORIES` (`sexual`, `sexual/minors`) is flagged, it records one `nsfw` signal (HIGH, with all category scores, on the upload and its owner) and rejects the upload with `nsfw_rejected`, even if saving the signal fails. Timeouts, any non-2xx answer (including a bad key) and answers it can't read all raise `ScannerUnavailable`, so an image is never published unscanned. OpenAI scores images for `sexual` but not for `sexual/minors` (text only, always 0), so `sexual` is what catches explicit images of anyone. The scan runs only when `MEDIA_NSFW_SCAN_ENABLED` is true: on by default in production, off locally and in tests. Banners, avatars and Verified OC proofs (Step 19) aren't scanned.
+  * **NSFW Scan (fails closed):** `apps/media/scanners/nsfw.py` sends the image as it will be published, at most 512 px and as a JPEG data URL, to OpenAI's `POST /v1/moderations` (`omni-moderation-latest`, 10 s timeout). An image more than twice as long as it is wide (and over 1024 px) is sent as overlapping tiles, one request each (about 14 for an 800×16000 strip), because shrinking it whole would hide its content; one flagged tile rejects it. If a category in `MEDIA_NSFW_REJECT_CATEGORIES` (`sexual`, `sexual/minors`) is flagged, it records one `nsfw` signal (HIGH, with all category scores, on the upload and its owner) and rejects the upload with `nsfw_rejected`, even if saving the signal fails. Timeouts, any non-2xx answer (including a bad key) and answers it can't read all raise `ScannerUnavailable`, so an image is never published unscanned. OpenAI scores images for `sexual` but not for `sexual/minors` (text only, always 0), so `sexual` is what catches explicit images of anyone. The scan runs only when `MEDIA_NSFW_SCAN_ENABLED` is true: on by default in production, off locally and in tests. Clan crests and banners go through the same scan (Step 23). Profile banners, avatars and Verified OC proofs (Step 19) aren't scanned.
   * **AI-Metadata Scan (never rejects):** `apps/media/scanners/ai_metadata.py` always runs, after the NSFW scan. It looks for Stable Diffusion WebUI `parameters`, ComfyUI `prompt`/`workflow`, NovelAI `Software` or `Comment`, EXIF `UserComment`/`ImageDescription` with both `Steps:` and `Sampler:`, and the IPTC source types `trainedAlgorithmicMedia` and `compositeWithTrainedAlgorithmicMedia` (`assisted: true`). A C2PA manifest alone is not a sign of AI: cameras and Photoshop write them too. What it finds goes into `MediaUpload.ai_metadata` as `{ generator, evidence, assisted }` and one `ai_metadata` signal (MEDIUM). `evidence` names the tags but never copies the prompt. Files whose metadata was stripped are not caught. Step 11 says what happens to the post.
   * **Copy Detection (never rejects):** `scanners/phash.py` stores a 64-bit difference hash of the image and of its mirror in `MediaUpload.phash` / `phash_mirror`. Empty paper around a drawing is cropped off first, or every small sketch on a white page would look alike. Near-blank images and plain gradients get none, because they would match each other. Once a post uses the upload, `check_duplicate_image_task` (queued after the post commits) compares the hash with every other person's posts. A distance of at most `INTEGRITY_PHASH_MAX_DISTANCE` (`8` of 64 bits) finds copies that were resized, recompressed, mirrored or cropped by about 3%. The closest 5 matches each record a HIGH `duplicate_image` signal on **both** posts (`dedupe_key="dup:<the other upload's id>"`), because the first uploader isn't always the artist. Nothing is held, and a pair an admin dismissed is not reopened. Postgres counts the bits in SQL (`selectors.find_similar_post_uploads`); SQLite in tests falls back to Python. A finished check sets `MediaUpload.duplicates_checked_at`; the task retries database errors, and the hourly `check_missed_duplicates_task` checks posts older than 10 minutes that don't have it, for example after a broker outage. `python manage.py backfill_post_phashes [--batch-size 100]` hashes existing posts, can be run again safely, and records no signals. Run it once after deploying.
   * **Env vars:** `OPENAI_API_KEY` (required in production: without it every post upload fails with `scan_unavailable`), `MEDIA_NSFW_SCAN_ENABLED`.
@@ -581,3 +584,122 @@ cd frontend; pnpm test -- --run
   * **Deleting Files:** Rejecting a proof, or deleting its post or its author, deletes the files after the transaction commits. Failed deletes, including those of originals, are retried by the hourly purge while the upload's row exists. Deleting an account also deletes its unsubmitted proofs, but removes the rows, so there the delete is tried once. Uploads never confirmed are deleted after 1 hour, and ready ones never submitted after 24 hours. As a backstop, add an R2 lifecycle rule to the private bucket that deletes `uploads/` after a day. Approved proofs are kept as evidence for disputes.
   * **Frontend:** `frontend/src/features/verified-oc/` (dialog, form, rules in `model/proof.ts`) and `features/media/hooks/use-proof-uploads.ts` (up to 3 uploads side by side, each with its own retry and remove). Authors open **Verify as OC** from the menu on a feed card or the post page. The dialog reads the proof first, so it shows the form, "being reviewed", or that the last one was rejected. Previews are local object URLs.
 * **Env vars:** `R2_PRIVATE_BUCKET`.
+
+
+---
+
+## Step 20: Clans — Create, Browse and Edit
+* **What it is:** A clan is a crew of up to `CLAN_MAX_MEMBERS` (50) people. Everyone belongs to at most one. Its page, member list and directory card are public.
+* **Endpoints** (writes need session + CSRF + onboarding):
+  * `POST /api/clans/` with `{ "name", "tag", "motto"?, "description"?, "focus"?, "join_policy"?, "role_titles"?, "crest_upload_id"?, "banner_upload_id"? }` (images: Step 23). The caller becomes the leader. Also behind the `clans.create` flag.
+  * `GET /api/clans/?q=&focus=&sort=newest|members&cursor=&limit=20` (public, `limit` 1 to 50): the directory. `q` matches part of the name or the whole tag, ignoring case.
+  * `GET /api/clans/me` (signed in): `{ "clan": ClanDetail | null, "pending_applications": [{ "clan": { slug, name, tag, crest_url }, "created_at" }] }`
+  * `GET /api/clans/{slug}` (public)
+  * `GET /api/clans/{slug}/members` (public): `[{ username, display_name, avatar_url, role, title, joined_at }]`, leader first, then by role, then by who joined first. `title` is the clan's own title for the role, or the default one.
+  * `PATCH /api/clans/{slug}` (permission `edit_clan`): the create fields except `tag`, all optional. `null` for `crest_upload_id` or `banner_upload_id` removes that image. `role_titles` is replaced as a whole. The slug and tag never change.
+* **Shapes:**
+  * Card (directory): `{ slug, name, tag, crest_url, motto, focus, join_policy, banner_url, member_count, max_members }`
+  * Detail: the card plus `{ description, role_titles, created_at, leader: { username, display_name, avatar_url } | null, viewer: { role | null, permissions: string[], has_pending_application } }`. `leader` is `null` only after the leader's account was deleted.
+  * `focus`: `art`, `cosplay`, `theory`, `watch_along`, `general`. `join_policy`: `open`, `approval` (default), `invite`. `role_titles`: up to 30 characters for each of `leader`, `co_leader`, `officer`, `member`.
+* **Status Codes:**
+  * `201` create; `200` everything else
+  * `400`: `invalid_name` (3 to 40 characters, at least one letter or number; zero-width and other invisible characters are removed first, so they can't make a copy of a taken name), `invalid_tag` (2 to 5 letters or digits), `not_allowed` (blocked term), `invalid_image_upload` (Step 23), `invalid_cursor`, `FEATURE_DISABLED`
+  * `401`; `403`: `onboarding_required`, `cannot_create_clan` (the account is too new; the message never mentions trust levels), `not_a_member`, `insufficient_role`, `clan_suspended`
+  * `404` `clan_not_found`: missing, disbanded, or suspended and the caller isn't a member
+  * `409`: `already_in_clan`, `name_taken`, `tag_taken`; `429` `create_cooldown` (created another clan within `CLAN_CREATE_COOLDOWN_DAYS`)
+  * `422` `validation_error`: wrong type, unknown choice, or text over its limit (motto 160, description 1000, titles 30)
+  * Errors about one input also carry `fields`, for example `{ "code": "not_allowed", "message": "…", "fields": { "motto": ["…"] } }`; titles use `role_titles.<role>`.
+* **Where it lives:** `backend/apps/clans/`: `api.py`, `services.py` (`create_clan`, `update_clan`), `selectors.py`, `access.py` (who can open a clan, locks), `text.py` (cleaning and limits), `permissions.py`, `events.py`, `cursors.py`.
+* **Frontend:** `frontend/src/features/clans/`: `api/clans-api.ts` (every endpoint in Steps 20 to 22), `model/clan.ts` (types from the schema), `model/clan-labels.ts`, `model/clan-errors.ts`, `hooks/clan-keys.ts`, `hooks/use-clans.ts` (`useClans`, `useClan`, `useMyClan`, `useClanMembers`). The directory is `/clans` (`containers/ClanDirectoryContainer.tsx`), behind the `clans` flag. Search, focus and sort live in its URL (`model/directory-filters.ts`). The old address `/clan-wars` redirects there. Creating is a three-step dialog (`containers/CreateClanButtonContainer.tsx`, `CreateClanContainer.tsx`, `model/create-clan-form.ts`: limits, payload, which input and step an error belongs to), hidden while `clans.create` is off. The page is `/clan/{slug}` (`app/clan/[slug]/page.tsx`): `api/clan-page-api.ts` reads the clan on the server with the visitor's cookies, once for the metadata and the page, and only a `404` shows the not-found page. After that `containers/ClanPageContainer.tsx` uses `useClan`. Editing is the Profile tool (`containers/ClanProfileContainer.tsx`, `model/edit-clan-form.ts`), which sends only the fields that changed. The Chat and Wars tabs are behind `clans.chat` and `clans.wars` and say "coming soon".
+* **How it works & Security (Interview-Grade):**
+  * **Permissions come from `viewer`:** The server lists what the caller may do (`permissions.py` is the only table). Clients show controls from that list and never compare usernames. Every write checks again.
+  * **Names:** Name and tag are unique ignoring case, enforced by the database. A disbanded clan keeps its name, slug and tag for `CLAN_NAME_RESERVE_DAYS` (90). There is no job for this: creating or renaming a clan first releases matching names whose time is up. Two people taking a name at once get one `201` and one `409` with the right code.
+  * **Slug:** The name in Latin letters and digits. When that is empty (a Japanese name), taken or reserved (`me`, `invites`, `new`, `create`, `wars`), the tag is added, then a number.
+  * **Text:** Tags are stripped and the result is stored as plain text, so `Tom & Jerry` comes back as typed; clients must render it as text. Name and tag are checked against the blocklist as a whole, the longer texts one word at a time, because the check ignores spaces and would refuse ordinary sentences.
+  * **Directory:** Active clans only. Keyset pagination with the id as tie-break, one query per page. A cursor only works with the `sort` it came from.
+  * **Suspended clans:** Hidden from outsiders. Members can still read, but `viewer.permissions` is empty and every write answers `403 clan_suspended`.
+* **Env vars (all optional):** `CLAN_MAX_MEMBERS`, `CLAN_MAX_CO_LEADERS`, `CLAN_MAX_OFFICERS`, `CLAN_MIN_CREATE_TRUST_LEVEL`, `CLAN_CREATE_COOLDOWN_DAYS`, `CLAN_NAME_RESERVE_DAYS`, `CLAN_MAX_PENDING_APPLICATIONS`, `CLAN_APPLICATION_TTL_DAYS`, `CLAN_REAPPLY_COOLDOWN_HOURS`.
+
+
+---
+
+## Step 21: Clans — Join, Apply and Leave
+* **Endpoints** (writes need session + CSRF + onboarding):
+  * `POST /api/clans/{slug}/join` with `{ "message"? }` (up to 300 characters, only used by clans that review applicants)
+  * `DELETE /api/clans/{slug}/application`: withdraw your own pending application
+  * `POST /api/clans/{slug}/leave`
+  * `GET /api/clans/{slug}/applications?cursor=` (permission `review_applications`): `{ "items": [{ id, user: { username, display_name, avatar_url }, message, created_at }], "next_cursor" }`, oldest first, 20 per page
+  * `POST /api/clans/{slug}/applications/{id}/accept` and `/reject` (permission `review_applications`)
+* **Status Codes:**
+  * Join: `200` `{ "status": "joined" }` for an open clan, `201` `{ "status": "pending" }` for one that reviews applicants
+  * Accept: `200` with the new member (as in Step 20). Cancel, leave and reject: `204`
+  * `403`: `invite_only`, `banned_from_clan`, `not_a_member`, `insufficient_role`, `clan_suspended`
+  * `404`: `clan_not_found`, `application_not_found`. People outside the clan get the second one for everything under `/applications`.
+  * `409`: `already_in_clan`, `already_applied`, `clan_full`, `too_many_applications`, `leader_must_transfer`, `application_closed` (answered, withdrawn or expired)
+  * `429` `reapply_too_soon`; `400` `invalid_cursor`; `422` `validation_error`
+* **Where it lives:** `backend/apps/clans/application_services.py` (join, apply, cancel, accept, reject, expire), `membership_services.py` (`add_member`, `leave_clan`, `remove_deleted_user`, `disband_clan`), `applications.py`, `tasks.py`.
+* **Frontend:** `frontend/src/features/clans/`: `model/join-state.ts` (which button a visitor gets), `containers/ClanMembershipContainer.tsx` (join, apply, cancel, leave; when `GET /api/clans/me` fails, it and `CreateClanButtonContainer` show `components/ClanMembershipError.tsx` with a retry instead of a button), `containers/ClanApplicationsContainer.tsx` (accept, reject), `hooks/use-clan-actions.ts`. Every change, and every refusal, fetches all clan data again (`clanKeys.all`), so a `409` or `404` caused by somebody else is explained and the page catches up.
+* **How it works & Security (Interview-Grade):**
+  * **One Way In:** `add_member` is the only code that adds someone to an existing clan. It locks the clan row, then checks status, ban, the one-clan rule and the member cap again, inserts the membership, updates `member_count` with `F()` and cancels the person's other applications. Two people taking the last place get one `200` and one `clan_full`.
+  * **Lock Order:** Always the clan, then the user, then application rows by id, so requests about the same person in different clans wait for each other and can't deadlock. The user lock also keeps two applications to different clans from both passing the limit.
+  * **Applications:** At most `CLAN_MAX_PENDING_APPLICATIONS` (3) open at once. After a rejection you wait `CLAN_REAPPLY_COOLDOWN_HOURS` (24) before applying to that clan again. After `CLAN_APPLICATION_TTL_DAYS` (14) one counts as expired everywhere; the Celery Beat job `clans-expire-applications` (daily, 03:30 UTC) updates its row. Applications to a suspended clan are hidden from the applicant and don't count towards the limit.
+  * **Joined Elsewhere:** Accepting someone who meanwhile joined another clan answers `409 already_in_clan` and marks the application cancelled.
+  * **Leaving:** A leader with other members has to transfer the clan first. Whoever is the last one there disbands it, leader or not.
+  * **Deleted Accounts:** Before a user is deleted, `remove_deleted_user` (connected to `pre_delete` in `backend/apps/clans/apps.py`) locks their clan, takes them out and corrects `member_count`, in the same transaction. If nobody is left, the clan is disbanded; a clan that only lost its leader stays open without one. In the admin, whoever may delete users may also delete what goes with them, but memberships, applications and bans can't be deleted there on their own.
+
+
+---
+
+## Step 22: Clans — Roles, Bans and Leadership
+* **Roles are fixed.** A clan can rename them (`role_titles`), but not change what they allow:
+
+  | Permission | Leader (1) | Co-leader (max 3) | Officer (max 8) | Member |
+  |---|:-:|:-:|:-:|:-:|
+  | `review_applications`, `invite`, `moderate_content`, `kick_members`, `view_events` | ✓ | ✓ | ✓ | |
+  | `edit_clan`, `manage_roles`, `manage_vaults`, `manage_rooms`, `manage_war` | ✓ | ✓ | | |
+  | `transfer_leadership`, `disband` | ✓ | | | |
+
+* **Endpoints** (writes need session + CSRF + onboarding):
+  * `PATCH /api/clans/{slug}/members/{username}` with `{ "role": "co_leader" | "officer" | "member" }` (`manage_roles`): `200` with the member
+  * `DELETE /api/clans/{slug}/members/{username}` (`kick_members`): `204`
+  * `GET /api/clans/{slug}/bans` (`kick_members`): `[{ user: { username, display_name, avatar_url }, reason, banned_by, created_at }]`, newest first
+  * `POST /api/clans/{slug}/bans` with `{ "username", "reason"? }` (`kick_members`, reason up to 200 characters): `201` with the ban. Works for non-members too; removes a current member and cancels a pending application.
+  * `DELETE /api/clans/{slug}/bans/{username}` (`kick_members`): `204`
+  * `POST /api/clans/{slug}/transfer` with `{ "username" }` (`transfer_leadership`): `200` with the clan detail
+  * `DELETE /api/clans/{slug}` with `{ "confirm_name" }` (`disband`): `204`
+* **Errors:**
+  * `400`: `invalid_role` (unknown, or `leader`), `cannot_target_self`, `name_mismatch`
+  * `403`: `insufficient_role`, `not_a_member`, `clan_suspended`
+  * `404`: `clan_not_found`, `member_not_found` (also for an unknown username, or when unbanning someone who isn't banned)
+  * `409`: `role_full`, `already_banned`; `422` `validation_error`
+* **Where it lives:** `backend/apps/clans/role_services.py`, `permissions.py`.
+* **Frontend:** `frontend/src/features/clans/`: `model/member-actions.ts` (what the viewer may do to a member, from `viewer` only), `containers/ClanMembersContainer.tsx` (role, kick, ban, hand over), `containers/ClanToolsContainer.tsx` (one tab per tool the permissions allow, from `model/clan-tabs.ts`), `ClanBansContainer.tsx`, `ClanDangerContainer.tsx` (hand over, disband by typing the name).
+* **How it works & Security (Interview-Grade):**
+  * **Rank:** You can only act on someone whose role is strictly below yours, and only give a role below your own. A co-leader can appoint officers but not co-leaders.
+  * **Role Limits:** `CLAN_MAX_CO_LEADERS` and `CLAN_MAX_OFFICERS` are counted while the clan row is locked, so two promotions can't share the last seat.
+  * **Transfer:** The old leader is demoted before the new one is promoted, because the database allows one leader per clan. They become a co-leader, or a member when those seats are full.
+  * **Kick or Ban:** A kicked member can come back. A banned one can neither join nor apply until unbanned.
+  * **Disbanding:** Memberships are deleted, so everyone can join another clan at once. The page answers `404`, the crest and banner files are deleted after the commit (Step 23), and the names stay reserved (Step 20).
+  * **History:** Every change writes a `ClanEvent` (`role_changed` with `from` and `to`, `kicked`, `banned`, `unbanned`, `leader_changed`, `disbanded`).
+
+
+---
+
+## Step 23: Upload a Clan Crest or Banner
+* **Endpoints** (session + CSRF; start and confirm need onboarding), used like the post image ones in Step 16:
+  * Start: `POST /api/media/clan-uploads` with `{ "kind": "crest" | "banner", "content_type", "size" }`, then PUT the file to `upload_url`
+  * Confirm: `POST /api/media/clan-uploads/{upload_id}/confirm`
+  * Status: `GET /api/media/clan-uploads/{upload_id}`
+  * Use it: send the id as `crest_upload_id` or `banner_upload_id` when creating or editing a clan (Step 20)
+* **Status Codes:**
+  * Start: `201` with `{ id, upload_url, headers, expires_in }`, `400` (`unsupported_type`, `file_too_large` over 10 MB), `401`, `403` (`onboarding_required`), `422`, `429` (`too_many_uploads`, over 20 per hour for each kind)
+  * Confirm: `202`; status: `200`; both return `{ id, status, image_url, error_code, error_message }`, or `401` / `404` (not your upload, or not a clan image). `image_url` is `null` until `ready`. Failure codes are the ones in Step 16, plus `image_too_small`: under 256×256 for a crest, 800×200 for a banner.
+  * Using it: `400` `invalid_image_upload` when the upload isn't yours, isn't ready, is the wrong kind or was already used
+* **Where it lives:** `backend/apps/media/` (`Kind.CLAN_CREST`, `Kind.CLAN_BANNER`, `start_clan_upload`, `process_clan_upload`, `claim_clan_upload`, `discard_clan_uploads`, `images.encode_clan_crest`), `backend/apps/clans/services.py` (`_set_image`), `Clan.crest_upload` / `banner_upload`.
+* **Frontend:** `frontend/src/features/media/hooks/use-clan-image-upload.ts` (`useClanImageUpload(kind)`), on the hook post images use (`hooks/use-image-upload.ts`), and `frontend/src/features/clans/containers/ClanImagesContainer.tsx`. The file goes up as it is; saving waits until it is `ready`.
+* **How it works & Security (Interview-Grade):**
+  * **Processing:** Same decoder guards as post images. A crest is cropped to its middle square and written as a 512×512 WebP. A banner gets the profile banner's 4:1 crop, at most 1600 px wide. Both go to `clans/<uploader_id>/<hex>.webp`; EXIF and XMP are stripped and the original is deleted.
+  * **NSFW Scan (fails closed):** Both are scanned as in Step 16 while `MEDIA_NSFW_SCAN_ENABLED` is on. The AI-tag and copy checks are for posts and don't run.
+  * **Single Use:** The upload is claimed in the transaction that saves the clan. If creating the clan fails (a taken name), it stays usable, so the form can retry without uploading again.
+  * **Cleanup:** Replacing or removing an image, or disbanding the clan, deletes the old file after the commit. The hourly purge retries failed deletes and discards images no clan used within 24 hours.
+  * **Showing them:** `frontend/next.config.ts` allows `clans/**` on the media host.

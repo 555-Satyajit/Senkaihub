@@ -1,0 +1,113 @@
+"use client";
+
+import Link from "next/link";
+import { useSearchParams } from "next/navigation";
+import { ArrowLeft } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { TabsContent } from "@/components/ui/tabs";
+import { FeatureGate } from "@/features/flags/components/FeatureGate";
+import { ApiRequestError } from "@/lib/api/errors";
+import { ClanHeader } from "../components/ClanHeader";
+import { ClanListSkeleton } from "../components/ClanListSkeleton";
+import { ClanMessage } from "../components/ClanMessage";
+import { ClanTabs } from "../components/ClanTabs";
+import { useClan } from "../hooks/use-clans";
+import type { ClanDetails } from "../model/clan";
+import { clanErrorMessage } from "../model/clan-errors";
+import { clanTabHref, clanTools, parseClanTab } from "../model/clan-tabs";
+import { ClanMembershipContainer } from "./ClanMembershipContainer";
+import { ClanMembersContainer } from "./ClanMembersContainer";
+import { ClanToolsContainer } from "./ClanToolsContainer";
+
+interface ClanPageContainerProps {
+  slug: string;
+  /** From the server; missing when the API didn't answer it. */
+  initialClan?: ClanDetails;
+}
+
+export function ClanPageContainer({ slug, initialClan }: ClanPageContainerProps) {
+  const tabParam = useSearchParams().get("tab");
+  const { data: clan, error, isPending, refetch } = useClan(slug, initialClan);
+  // It was there when the page opened, and has been disbanded or suspended since.
+  const isGone = error instanceof ApiRequestError && error.status === 404;
+
+  if (isPending) return <ClanListSkeleton label="Loading clan" />;
+  if (isGone) {
+    return (
+      <ClanMessage
+        title="This clan is gone"
+        text="It no longer exists, or you can't open it any more."
+        action={
+          <Button variant="outline" nativeButton={false} render={<Link href="/clans" />}>
+            Browse clans
+          </Button>
+        }
+      />
+    );
+  }
+  if (!clan) {
+    return (
+      <ClanMessage
+        title="We couldn't load this clan"
+        text={clanErrorMessage(error)}
+        onRetry={() => void refetch()}
+      />
+    );
+  }
+
+  const canManage = clanTools(clan.viewer.permissions).length > 0;
+  return (
+    <div className="flex min-w-0 flex-col gap-5">
+      <Button
+        variant="ghost"
+        size="sm"
+        nativeButton={false}
+        render={<Link href="/clans" />}
+        className="-mb-2 self-start"
+      >
+        <ArrowLeft aria-hidden="true" />
+        All clans
+      </Button>
+
+      <ClanHeader clan={clan} action={<ClanMembershipContainer clan={clan} />} />
+
+      <ClanTabs
+        tab={parseClanTab(tabParam, canManage)}
+        onTabChange={(tab) => window.history.replaceState(null, "", clanTabHref(slug, tab))}
+        canManage={canManage}
+      >
+        <TabsContent value="feed" className="flex flex-col gap-5">
+          {clan.description && (
+            <section aria-labelledby="clan-about" className="flex flex-col gap-1.5">
+              <h2 id="clan-about" className="font-heading text-sm font-bold text-foreground">
+                About
+              </h2>
+              <p className="max-w-prose text-sm break-words whitespace-pre-line text-muted-foreground">
+                {clan.description}
+              </p>
+            </section>
+          )}
+          <ClanMessage title="No clan posts yet" text="Posts from this clan will show up here." />
+        </TabsContent>
+        <TabsContent value="chat">
+          <FeatureGate flag="clans.chat" fallback={<ClanMessage title="Clan chat isn't available" />}>
+            <ClanMessage title="Clan chat is coming soon" />
+          </FeatureGate>
+        </TabsContent>
+        <TabsContent value="wars">
+          <FeatureGate flag="clans.wars" fallback={<ClanMessage title="Clan wars aren't available" />}>
+            <ClanMessage title="Clan wars are coming soon" />
+          </FeatureGate>
+        </TabsContent>
+        <TabsContent value="members">
+          <ClanMembersContainer clan={clan} />
+        </TabsContent>
+        {canManage && (
+          <TabsContent value="manage">
+            <ClanToolsContainer clan={clan} />
+          </TabsContent>
+        )}
+      </ClanTabs>
+    </div>
+  );
+}

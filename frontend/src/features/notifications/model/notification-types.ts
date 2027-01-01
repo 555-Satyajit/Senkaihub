@@ -75,7 +75,7 @@ export const mockNotifications: NotificationItemData[] = [
     content: "Declared War on Demon Slayer Corps!",
     time: "8 Hours ago",
     isUnread: false,
-    linkHref: "/clan-wars",
+    linkHref: "/clans",
   },
   {
     id: "notif-6",

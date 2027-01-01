@@ -101,6 +101,20 @@ def to_webp_banner(data: bytes) -> tuple[bytes, int, int]:
     return out.getvalue(), width, height
 
 
+CREST_SIZE = 512
+MIN_CREST_SIZE = 256
+
+
+def encode_clan_crest(image: Image.Image) -> "PostImages":
+    """Center-crop to a square and encode as a 512×512 WebP without EXIF/XMP."""
+    if min(image.size) < MIN_CREST_SIZE:
+        raise InvalidImage("image_too_small")
+    image, icc_profile = _rgb_profile(image)
+    size = (CREST_SIZE, CREST_SIZE)
+    crest = ImageOps.fit(flatten(image), size, method=Image.Resampling.LANCZOS)
+    return PostImages(_webp(crest, WEBP_QUALITY, icc_profile), CREST_SIZE, CREST_SIZE)
+
+
 POST_IMAGE_WIDTH = 1600
 POST_THUMB_WIDTH = 480
 BLUR_SIZE = 16
@@ -112,11 +126,13 @@ WEBP_MAX_SIDE = 16383
 
 @dataclass(frozen=True)
 class PostImages:
+    """What an upload becomes. Clan images have only the full one."""
+
     full: bytes
     width: int
     height: int
-    thumb: bytes
-    blur_data_url: str
+    thumb: bytes | None = None
+    blur_data_url: str = ""
 
 
 def _shrink(image: Image.Image, max_width: int) -> Image.Image:

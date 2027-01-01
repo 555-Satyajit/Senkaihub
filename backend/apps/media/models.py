@@ -10,6 +10,8 @@ class MediaUpload(models.Model):
     class Kind(models.TextChoices):
         BANNER = "banner"
         POST = "post"
+        CLAN_CREST = "clan_crest"
+        CLAN_BANNER = "clan_banner"
         PROOF = "proof"  # private: its files live in R2_PRIVATE_BUCKET and have no public URL
 
     class Status(models.TextChoices):
@@ -46,8 +48,8 @@ class MediaUpload(models.Model):
     phash_mirror = models.BigIntegerField(null=True, blank=True)
     # When the post using this image was compared with everyone else's (media.duplicates).
     duplicates_checked_at = models.DateTimeField(null=True, blank=True)
-    # When a post or a proof took this upload, which makes it single-use. It stays set if the post
-    # is deleted, so a post image outlives its post (Hall of Fame snapshots show it).
+    # When a post, a clan or a proof took this upload, which makes it single-use. It stays set if
+    # the post is deleted, so a post image outlives its post (Hall of Fame snapshots show it).
     claimed_at = models.DateTimeField(null=True, blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
@@ -61,3 +63,7 @@ class MediaUpload(models.Model):
     @property
     def is_private(self) -> bool:
         return self.kind == self.Kind.PROOF
+
+
+# The uploads a clan can use: a square crest and a wide banner.
+CLAN_KINDS = (MediaUpload.Kind.CLAN_CREST, MediaUpload.Kind.CLAN_BANNER)

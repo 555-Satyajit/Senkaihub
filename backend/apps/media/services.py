@@ -1,6 +1,6 @@
 import logging
 import uuid
-from collections.abc import Collection
+from collections.abc import Callable, Collection
 from datetime import timedelta
 from uuid import UUID
 
@@ -12,7 +12,7 @@ from django.utils import timezone
 from PIL import Image
 
 from apps.media import images, selectors, storage
-from apps.media.models import MediaUpload
+from apps.media.models import CLAN_KINDS, MediaUpload
 from apps.media.scanners import Scanner, UploadRejected, scan_post_upload
 from apps.media.scanners.ai_metadata import detect_ai_metadata
 from common.errors import RuleViolation
@@ -25,7 +25,7 @@ UPLOADS_PER_HOUR = 20
 # An upload that sits in a state longer than this is treated as lost (e.g. no worker running).
 PENDING_TIMEOUT = timedelta(minutes=10)
 PROCESSING_TIMEOUT = timedelta(minutes=2)
-# How long a processed post image or proof waits to be used before it is deleted.
+# How long a processed post image, clan image or proof waits to be used before it is deleted.
 UNUSED_POST_UPLOAD_TTL = timedelta(hours=24)
 # When the hourly job gives up on an unfinished upload nobody asks about any more. Longer than the
 # timeouts above, so it never ends one that a slow queue would still finish.
@@ -45,7 +45,12 @@ ERROR_MESSAGES = {
 }
 
 
-def error_message(code: str) -> str:
+CREST_TOO_SMALL = f"Use an image at least {images.MIN_CREST_SIZE}×{images.MIN_CREST_SIZE} pixels."
+
+
+def error_message(code: str, kind: str = "") -> str:
+    if code == "image_too_small" and kind == MediaUpload.Kind.CLAN_CREST:
+        return CREST_TOO_SMALL
     return ERROR_MESSAGES.get(code, ERROR_MESSAGES["processing_error"])
 
 
@@ -62,7 +67,8 @@ def _start_upload(
     owner, *, kind: str, content_type: str, size: int, max_bytes: int, per_hour: int
 ) -> tuple[MediaUpload, str]:
     """Record a pending upload and return it with a presigned URL the browser PUTs the file to."""
-    noun = "banners" if kind == MediaUpload.Kind.BANNER else "images"
+    banner_kinds = (MediaUpload.Kind.BANNER, MediaUpload.Kind.CLAN_BANNER)
+    noun = "banners" if kind in banner_kinds else "images"
     if content_type not in ALLOWED_CONTENT_TYPES:
         raise RuleViolation("unsupported_type", "Upload a JPEG, PNG, or WebP image.")
     if not 0 < size <= max_bytes:
@@ -138,16 +144,28 @@ def start_proof_upload(owner, *, content_type: str, size: int) -> tuple[MediaUpl
     )
 
 
-def _owned(owner, upload_id, kind: str) -> MediaUpload:
-    upload = selectors.upload_for_owner(owner, upload_id, kind)
+def start_clan_upload(owner, *, kind: str, content_type: str, size: int) -> tuple[MediaUpload, str]:
+    """For a clan's crest or banner. The clan may not exist yet, so the uploader owns the file."""
+    return _start_upload(
+        owner,
+        kind=kind,
+        content_type=content_type,
+        size=size,
+        max_bytes=settings.MEDIA_BANNER_MAX_BYTES,
+        per_hour=UPLOADS_PER_HOUR,
+    )
+
+
+def _owned(owner, upload_id, *kinds: str) -> MediaUpload:
+    upload = selectors.upload_for_owner(owner, upload_id, *kinds)
     if upload is None:
         raise RuleViolation("not_found", "Upload not found.", status=404)
     return upload
 
 
-def confirm_upload(owner, upload_id, kind: str) -> MediaUpload:
+def confirm_upload(owner, upload_id, *kinds: str) -> MediaUpload:
     """The browser finished its PUT: queue processing. Confirming twice is harmless."""
-    upload = _owned(owner, upload_id, kind)
+    upload = _owned(owner, upload_id, *kinds)
     # Only the request that moves the upload out of PENDING queues the task.
     claimed = MediaUpload.objects.filter(pk=upload.id, status=MediaUpload.Status.PENDING).update(
         status=MediaUpload.Status.PROCESSING, updated_at=timezone.now()
@@ -171,9 +189,9 @@ def _queue_processing(upload_id, kind: str) -> None:
         )
 
 
-def upload_status(owner, upload_id, kind: str) -> MediaUpload:
+def upload_status(owner, upload_id, *kinds: str) -> MediaUpload:
     """The upload's current state; marks it failed if it has been stuck too long."""
-    upload = _owned(owner, upload_id, kind)
+    upload = _owned(owner, upload_id, *kinds)
     deadline = None
     if upload.status == MediaUpload.Status.PENDING:
         # Counted from the start: confirming again after a failed dispatch doesn't extend it.
@@ -190,7 +208,7 @@ def failure_message(upload: MediaUpload) -> str | None:
     """What to tell the uploader about a failed upload; None unless it failed."""
     if upload.status != MediaUpload.Status.FAILED:
         return None
-    return upload.error_message or error_message(upload.error_code)
+    return upload.error_message or error_message(upload.error_code, upload.kind)
 
 
 def post_image_urls(upload: MediaUpload) -> dict[str, str | None]:
@@ -209,12 +227,21 @@ def claim_post_upload(owner, upload_id) -> MediaUpload:
     Call it in the transaction that creates the post: the row stays locked until that commits,
     so a second post (or the purge) can't take the same upload, and a rollback frees it.
     """
+    return _claim(owner, upload_id, MediaUpload.Kind.POST)
+
+
+def claim_clan_upload(owner, upload_id, kind: str, *, field: str) -> MediaUpload:
+    """Take the owner's ready crest or banner for a clan. Same rules as claim_post_upload."""
+    return _claim(owner, upload_id, kind, field=field)
+
+
+def _claim(owner, upload_id, kind: str, *, field: str | None = None) -> MediaUpload:
     upload = (
         MediaUpload.objects.select_for_update()
         .filter(
             pk=upload_id,
             owner=owner,
-            kind=MediaUpload.Kind.POST,
+            kind=kind,
             status=MediaUpload.Status.READY,
             claimed_at__isnull=True,
         )
@@ -222,7 +249,9 @@ def claim_post_upload(owner, upload_id) -> MediaUpload:
     )
     if upload is None:
         raise RuleViolation(
-            "invalid_image_upload", "That image can't be used. Upload it again and retry."
+            "invalid_image_upload",
+            "That image can't be used. Upload it again and retry.",
+            field=field,
         )
     upload.claimed_at = timezone.now()
     upload.save(update_fields=["claimed_at", "updated_at"])
@@ -258,7 +287,13 @@ def discard_proof_uploads(uploads: Collection[MediaUpload]) -> None:
     _discard([upload for upload in uploads if upload.kind == MediaUpload.Kind.PROOF])
 
 
-def banner_url(upload: MediaUpload) -> str | None:
+def discard_clan_uploads(uploads: Collection[MediaUpload]) -> None:
+    """A clan replaced or removed these images: delete their files once that commits."""
+    _discard([upload for upload in uploads if upload.kind in CLAN_KINDS])
+
+
+def result_url(upload: MediaUpload) -> str | None:
+    """Where a banner or a clan image is served from; None until it is ready."""
     if upload.status != MediaUpload.Status.READY:
         return None
     return storage.public_url(upload.result_key)
@@ -350,6 +385,32 @@ def process_post_upload(upload_id) -> None:
     )
 
 
+def process_clan_upload(upload_id) -> None:
+    """Scan a crest or banner for NSFW content, then convert it. Same terms as a post image."""
+    _process_image(
+        upload_id,
+        folder="clans",
+        max_bytes=settings.MEDIA_BANNER_MAX_BYTES,
+        scan=_scan_clan_image,
+        encode=_encode_clan_image,
+    )
+
+
+def _scan_clan_image(upload: MediaUpload, data: bytes, image: Image.Image) -> None:
+    # Not scan_post_upload: AI tags and copies only matter for posts.
+    if settings.MEDIA_NSFW_SCAN_ENABLED:
+        # Imported late: the scanner needs the moderation app's models.
+        from apps.media.scanners.nsfw import scan_nsfw
+
+        scan_nsfw(upload, data, image)
+
+
+def _encode_clan_image(upload: MediaUpload, data: bytes, image: Image.Image) -> images.PostImages:
+    if upload.kind == MediaUpload.Kind.CLAN_CREST:
+        return images.encode_clan_crest(image)
+    return images.PostImages(*images.to_webp_banner(data))
+
+
 def process_proof_upload(upload_id) -> None:
     """Convert a proof image inside the private bucket, on the same terms as a post image.
 
@@ -366,7 +427,21 @@ def _note_ai_metadata(upload: MediaUpload, data: bytes, image: Image.Image) -> N
         MediaUpload.objects.filter(pk=upload.pk).update(ai_metadata=found)
 
 
-def _process_image(upload_id, *, folder: str, max_bytes: int, scan: Scanner) -> None:
+Encoder = Callable[[MediaUpload, bytes, Image.Image], images.PostImages]
+
+
+def _encode_post_image(upload: MediaUpload, data: bytes, image: Image.Image) -> images.PostImages:
+    return images.encode_post(image)
+
+
+def _process_image(
+    upload_id,
+    *,
+    folder: str,
+    max_bytes: int,
+    scan: Scanner,
+    encode: Encoder = _encode_post_image,
+) -> None:
     upload = MediaUpload.objects.filter(pk=upload_id).first()
     if upload is None or upload.status != MediaUpload.Status.PROCESSING:
         return
@@ -375,7 +450,7 @@ def _process_image(upload_id, *, folder: str, max_bytes: int, scan: Scanner) -> 
         data = storage.download(upload.source_key, max_bytes=max_bytes, private=upload.is_private)
         image = images.open_image(data)
         scan(upload, data, image)
-        result = images.encode_post(image)
+        result = encode(upload, data, image)
     except storage.ObjectMissing:
         return fail_upload(upload.id, "upload_missing")
     except storage.ObjectTooLarge:
@@ -386,17 +461,18 @@ def _process_image(upload_id, *, folder: str, max_bytes: int, scan: Scanner) -> 
         return fail_upload(upload.id, exc.code, exc.message)
 
     result_key = f"{folder}/{upload.owner_id}/{upload.id.hex}.webp"
-    thumb_key = f"{folder}/{upload.owner_id}/{upload.id.hex}_thumb.webp"
+    thumb_key = f"{folder}/{upload.owner_id}/{upload.id.hex}_thumb.webp" if result.thumb else ""
     row = MediaUpload.objects.filter(pk=upload.id)
     processing = row.filter(status=MediaUpload.Status.PROCESSING)
     # Recorded before anything is written, so whatever fails from here on can be cleaned up.
     if not processing.update(result_key=result_key, thumb_key=thumb_key):
         return
-    # Every delivery of this task writes the same two files, so an R2 error here deletes nothing:
+    # Every delivery of this task writes the same files, so an R2 error here deletes nothing:
     # another delivery may be about to publish them. A retry overwrites them, and once retries run
     # out fail_upload deletes them, when the upload can no longer become ready.
     _upload_webp(result_key, result.full, private=upload.is_private)
-    _upload_webp(thumb_key, result.thumb, private=upload.is_private)
+    if result.thumb:
+        _upload_webp(thumb_key, result.thumb, private=upload.is_private)
     updated = processing.update(
         status=MediaUpload.Status.READY,
         blur_data_url=result.blur_data_url,
@@ -492,10 +568,10 @@ def delete_files_of_deleted_proof_upload(sender, instance: MediaUpload, **kwargs
 
 
 def discard_unused_post_uploads() -> None:
-    """Discard processed post images and proofs that nobody used within UNUSED_POST_UPLOAD_TTL."""
+    """Discard processed post and clan images and proofs nobody used in UNUSED_POST_UPLOAD_TTL."""
     with transaction.atomic():
         unused = MediaUpload.objects.select_for_update().filter(
-            kind__in=(MediaUpload.Kind.POST, MediaUpload.Kind.PROOF),
+            kind__in=(MediaUpload.Kind.POST, MediaUpload.Kind.PROOF, *CLAN_KINDS),
             status=MediaUpload.Status.READY,
             claimed_at__isnull=True,
             created_at__lt=timezone.now() - UNUSED_POST_UPLOAD_TTL,

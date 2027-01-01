@@ -4,10 +4,13 @@ from ninja import Router, Status
 from ninja.security import django_auth
 
 from apps.media import services
-from apps.media.models import MediaUpload
+from apps.media.models import CLAN_KINDS, MediaUpload
 from apps.media.schemas import (
     BannerUploadIn,
     BannerUploadStartOut,
+    ClanUploadIn,
+    ClanUploadStartOut,
+    ClanUploadStatusOut,
     PostUploadIn,
     PostUploadStartOut,
     PostUploadStatusOut,
@@ -39,7 +42,9 @@ def _kind_fields(upload: MediaUpload) -> dict:
                 "ai_metadata_detected": upload.ai_metadata is not None,
             }
         case MediaUpload.Kind.BANNER:
-            return {"banner_url": services.banner_url(upload)}
+            return {"banner_url": services.result_url(upload)}
+        case MediaUpload.Kind.CLAN_CREST | MediaUpload.Kind.CLAN_BANNER:
+            return {"image_url": services.result_url(upload)}
         case _:  # proofs are private: never a URL
             return {}
 
@@ -144,3 +149,38 @@ def confirm_proof_upload(request, upload_id: UUID):
 )
 def proof_upload_status(request, upload_id: UUID):
     return _status_out(services.upload_status(request.auth, upload_id, MediaUpload.Kind.PROOF))
+
+
+@router.post(
+    "/clan-uploads",
+    response={201: ClanUploadStartOut, 400: ErrorOut, 401: ErrorOut, 429: ErrorOut},
+)
+def start_clan_upload(request, payload: ClanUploadIn):
+    """Get a presigned URL to PUT a clan's crest or banner straight to R2."""
+    kinds = {"crest": MediaUpload.Kind.CLAN_CREST, "banner": MediaUpload.Kind.CLAN_BANNER}
+    upload, url = services.start_clan_upload(
+        request.auth,
+        kind=kinds[payload.kind],
+        content_type=payload.content_type,
+        size=payload.size,
+    )
+    return Status(201, _start_out(upload, url))
+
+
+@router.post(
+    "/clan-uploads/{upload_id}/confirm",
+    response={202: ClanUploadStatusOut, 401: ErrorOut, 404: ErrorOut},
+)
+def confirm_clan_upload(request, upload_id: UUID):
+    """Queue processing once the browser's PUT has finished."""
+    upload = services.confirm_upload(request.auth, upload_id, *CLAN_KINDS)
+    return Status(202, _status_out(upload))
+
+
+@router.get(
+    "/clan-uploads/{upload_id}",
+    response={200: ClanUploadStatusOut, 401: ErrorOut, 404: ErrorOut},
+    auth=django_auth,
+)
+def clan_upload_status(request, upload_id: UUID):
+    return _status_out(services.upload_status(request.auth, upload_id, *CLAN_KINDS))

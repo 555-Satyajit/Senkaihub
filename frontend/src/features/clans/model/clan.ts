@@ -1,0 +1,22 @@
+import type { components } from "@/lib/api/schema";
+
+type Schemas = components["schemas"];
+
+export type ClanCardData = Schemas["ClanCardOut"];
+export type ClanDetails = Schemas["ClanDetailOut"];
+export type ClanMini = Schemas["ClanMiniOut"];
+export type ClanViewer = Schemas["ClanViewerOut"];
+export type ClanPerson = Schemas["ClanPersonOut"];
+export type ClanMember = Schemas["ClanMemberOut"];
+export type ClanApplication = Schemas["ClanApplicationOut"];
+export type ClanBan = Schemas["ClanBanOut"];
+export type MyClan = Schemas["MyClanOut"];
+export type ClanCreatePayload = Schemas["ClanCreateIn"];
+export type ClanUpdatePayload = Schemas["ClanUpdateIn"];
+
+export type ClanFocus = ClanCardData["focus"];
+export type JoinPolicy = ClanCardData["join_policy"];
+export type ClanRole = ClanMember["role"];
+/** Every role but leader, which only changes hands through a transfer. */
+export type AssignableRole = Exclude<ClanRole, "leader">;
+export type RoleTitles = ClanDetails["role_titles"];

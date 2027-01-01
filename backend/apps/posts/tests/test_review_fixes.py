@@ -61,6 +61,7 @@ def test_celery_beat_schedules_banner_purge_and_every_flush_task_once():
             "apps.posts.tasks.refresh_apex_gallery_scores_task",
             "apps.posts.tasks.pick_apex_spotlight_task",
             "apps.users.tasks.recompute_trust_levels_task",
+            "apps.clans.tasks.expire_applications_task",
         ]
     )
 

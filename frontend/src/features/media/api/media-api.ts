@@ -10,6 +10,9 @@ export type PostUploadSlot = components["schemas"]["PostUploadStartOut"];
 export type PostUploadStatus = components["schemas"]["PostUploadStatusOut"];
 export type ProofUploadSlot = components["schemas"]["ProofUploadStartOut"];
 export type ProofUploadStatus = components["schemas"]["ProofUploadStatusOut"];
+export type ClanUploadSlot = components["schemas"]["ClanUploadStartOut"];
+export type ClanUploadStatus = components["schemas"]["ClanUploadStatusOut"];
+export type ClanImageKind = components["schemas"]["ClanUploadIn"]["kind"];
 
 /** Asks the API for a presigned R2 URL the browser can PUT the prepared banner to. */
 export async function startBannerUpload(file: Blob): Promise<BannerUploadSlot> {
@@ -27,7 +30,7 @@ export async function startBannerUpload(file: Blob): Promise<BannerUploadSlot> {
  */
 export async function uploadToR2(
   file: Blob,
-  slot: BannerUploadSlot | PostUploadSlot | ProofUploadSlot,
+  slot: BannerUploadSlot | PostUploadSlot | ProofUploadSlot | ClanUploadSlot,
   onProgress: (fraction: number) => void,
   signal?: AbortSignal,
 ): Promise<void> {
@@ -117,6 +120,32 @@ export async function confirmProofUpload(uploadId: string): Promise<ProofUploadS
 
 export async function fetchProofUploadStatus(uploadId: string): Promise<ProofUploadStatus> {
   const { data, error, response } = await apiClient.GET("/api/media/proof-uploads/{upload_id}", {
+    params: { path: { upload_id: uploadId } },
+  });
+  if (error) throw new ApiRequestError(response.status, error);
+  return data;
+}
+
+/** Asks the API for a presigned R2 URL to PUT a clan's crest or banner to. */
+export async function startClanUpload(kind: ClanImageKind, file: Blob): Promise<ClanUploadSlot> {
+  const { data, error, response } = await apiClient.POST("/api/media/clan-uploads", {
+    body: { kind, content_type: file.type, size: file.size },
+  });
+  if (error) throw new ApiRequestError(response.status, error);
+  return data;
+}
+
+export async function confirmClanUpload(uploadId: string): Promise<ClanUploadStatus> {
+  const { data, error, response } = await apiClient.POST(
+    "/api/media/clan-uploads/{upload_id}/confirm",
+    { params: { path: { upload_id: uploadId } } },
+  );
+  if (error) throw new ApiRequestError(response.status, error);
+  return data;
+}
+
+export async function fetchClanUploadStatus(uploadId: string): Promise<ClanUploadStatus> {
+  const { data, error, response } = await apiClient.GET("/api/media/clan-uploads/{upload_id}", {
     params: { path: { upload_id: uploadId } },
   });
   if (error) throw new ApiRequestError(response.status, error);

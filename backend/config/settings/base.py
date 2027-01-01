@@ -45,6 +45,7 @@ INSTALLED_APPS = [
     "apps.media",
     "apps.posts",
     "apps.moderation",
+    "apps.clans",
 ]
 
 MIDDLEWARE = [
@@ -204,6 +205,11 @@ CELERY_BEAT_SCHEDULE = {
         "task": "apps.users.tasks.recompute_trust_levels_task",
         "schedule": crontab(minute=0, hour=3),
     },
+    # Clan applications nobody answered within CLAN_APPLICATION_TTL_DAYS.
+    "clans-expire-applications": {
+        "task": "apps.clans.tasks.expire_applications_task",
+        "schedule": crontab(minute=30, hour=3),
+    },
     # The Apex: Hall of Fame periodic snapshots (UTC).
     "apex-hof-weekly": {
         "task": "apps.posts.tasks.compute_hall_of_fame_task",
@@ -325,6 +331,18 @@ STRIKE_DURATION_DAYS = env.int("STRIKE_DURATION_DAYS", default=90)
 STRIKE_REVIEW_THRESHOLD = env.int("STRIKE_REVIEW_THRESHOLD", default=3)
 APEX_BAN_DAYS = env.int("APEX_BAN_DAYS", default=30)
 
+# Clans (apps.clans)
+CLAN_MAX_MEMBERS = env.int("CLAN_MAX_MEMBERS", default=50)
+CLAN_MAX_CO_LEADERS = env.int("CLAN_MAX_CO_LEADERS", default=3)
+CLAN_MAX_OFFICERS = env.int("CLAN_MAX_OFFICERS", default=8)
+CLAN_MIN_CREATE_TRUST_LEVEL = env.int("CLAN_MIN_CREATE_TRUST_LEVEL", default=1)
+CLAN_CREATE_COOLDOWN_DAYS = env.int("CLAN_CREATE_COOLDOWN_DAYS", default=7)
+# How long a disbanded clan's name, slug and tag stay reserved.
+CLAN_NAME_RESERVE_DAYS = env.int("CLAN_NAME_RESERVE_DAYS", default=90)
+CLAN_MAX_PENDING_APPLICATIONS = env.int("CLAN_MAX_PENDING_APPLICATIONS", default=3)
+CLAN_APPLICATION_TTL_DAYS = env.int("CLAN_APPLICATION_TTL_DAYS", default=14)
+CLAN_REAPPLY_COOLDOWN_HOURS = env.int("CLAN_REAPPLY_COOLDOWN_HOURS", default=24)
+
 LOGGING = {
     "version": 1,
     "disable_existing_loggers": False,
@@ -403,6 +421,21 @@ UNFOLD = {
                         "icon": "gavel",
                         "link": "/admin/moderation/strike/",
                     },
+                ],
+            },
+            {
+                "title": "Clans",
+                "separator": True,
+                "items": [
+                    {"title": "Clans", "icon": "groups", "link": "/admin/clans/clan/"},
+                    {"title": "Members", "icon": "badge", "link": "/admin/clans/clanmembership/"},
+                    {
+                        "title": "Applications",
+                        "icon": "inbox",
+                        "link": "/admin/clans/clanapplication/",
+                    },
+                    {"title": "Bans", "icon": "block", "link": "/admin/clans/clanban/"},
+                    {"title": "Activity", "icon": "history", "link": "/admin/clans/clanevent/"},
                 ],
             },
             {

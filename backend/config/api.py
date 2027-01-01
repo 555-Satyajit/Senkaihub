@@ -2,6 +2,7 @@
 
 from ninja import NinjaAPI
 
+from apps.clans.api import router as clans_router
 from apps.flags.api import router as flags_router
 from apps.media.api import router as media_router
 from apps.moderation.api import router as moderation_router
@@ -24,3 +25,4 @@ api.add_router("/users", users_router)
 api.add_router("/media", media_router)
 api.add_router("/posts", posts_router)
 api.add_router("/moderation", moderation_router)
+api.add_router("/clans", clans_router)

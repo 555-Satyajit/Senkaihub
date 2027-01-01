@@ -20,10 +20,19 @@ function mediaPattern(): RemotePattern[] {
       hostname: url.hostname,
       pathname: `${basePath}/posts/**`,
     },
+    {
+      protocol: url.protocol === "http:" ? "http" : "https",
+      hostname: url.hostname,
+      pathname: `${basePath}/clans/**`,
+    },
   ];
 }
 
 const nextConfig: NextConfig = {
+  redirects: async () => [
+    // The clan directory's address before clans were real.
+    { source: "/clan-wars", destination: "/clans", permanent: true },
+  ],
   images: {
     remotePatterns: [
       {

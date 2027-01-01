@@ -17,13 +17,17 @@ class ErrorOut(Schema):
 
 
 class RuleViolation(Exception):
-    """Raised by services when a business rule rejects an action."""
+    """Raised by services when a business rule rejects an action.
 
-    def __init__(self, code: str, message: str, status: int = 400):
+    `field` names the input at fault, so a form can show the message beside it.
+    """
+
+    def __init__(self, code: str, message: str, status: int = 400, *, field: str | None = None):
         super().__init__(message)
         self.code = code
         self.message = message
         self.status = status
+        self.fields = {field: [message]} if field else None
 
 
 HTTP_ERROR_CODES = {
@@ -48,7 +52,7 @@ def register_exception_handlers(api: NinjaAPI) -> None:
 
     @api.exception_handler(RuleViolation)
     def rule_violation(request, exc: RuleViolation):
-        return respond(request, exc.status, exc.code, exc.message)
+        return respond(request, exc.status, exc.code, exc.message, exc.fields)
 
     @api.exception_handler(ValidationError)
     def validation_error(request, exc: ValidationError):

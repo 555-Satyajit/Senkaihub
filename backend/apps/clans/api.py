@@ -1,0 +1,238 @@
+from typing import Annotated
+
+from django.http import HttpRequest
+from ninja import Query, Router, Status
+from ninja.security import django_auth
+
+from apps.clans import (
+    application_services,
+    membership_services,
+    role_services,
+    selectors,
+    services,
+)
+from apps.clans.schemas import (
+    ClanApplicationPageOut,
+    ClanBanIn,
+    ClanBanOut,
+    ClanCreateIn,
+    ClanDetailOut,
+    ClanDisbandIn,
+    ClanJoinIn,
+    ClanJoinOut,
+    ClanMemberOut,
+    ClanPageOut,
+    ClanRoleIn,
+    ClanTransferIn,
+    ClanUpdateIn,
+    DirectorySort,
+    Focus,
+    MyClanOut,
+)
+from apps.flags.decorators import require_feature
+from common.auth import onboarded_auth
+from common.errors import ErrorOut
+
+router = Router(tags=["clans"])
+
+
+def _errors(*statuses: int) -> dict[int, type[ErrorOut]]:
+    # 400 also covers FEATURE_DISABLED, which every clan endpoint can answer.
+    return dict.fromkeys((400, *statuses), ErrorOut)
+
+
+@router.post(
+    "/",
+    response={201: ClanDetailOut, **_errors(401, 403, 409, 422, 429)},
+    auth=onboarded_auth,
+)
+@require_feature("clans")
+@require_feature("clans.create")
+def create_clan(request: HttpRequest, payload: ClanCreateIn):
+    """Create a clan with the caller as its leader."""
+    clan = services.create_clan(request.auth, **payload.model_dump())
+    return Status(201, selectors.clan_detail(clan.slug, request.auth))
+
+
+@router.get("/", response={200: ClanPageOut, **_errors(422)}, auth=None)
+@require_feature("clans")
+def list_clans(
+    request: HttpRequest,
+    q: Annotated[str, Query(max_length=100)] = "",
+    focus: Focus | None = None,
+    sort: DirectorySort = "newest",
+    cursor: str | None = None,
+    limit: Annotated[int, Query(ge=1, le=50)] = 20,
+):
+    """The directory of active clans."""
+    return selectors.list_clans(q=q, focus=focus, sort=sort, cursor=cursor, limit=limit)
+
+
+# Fixed paths come before /{slug}; services.RESERVED_SLUGS keeps clans from taking them.
+@router.get("/me", response={200: MyClanOut, **_errors(401)}, auth=django_auth)
+@require_feature("clans")
+def my_clan(request: HttpRequest):
+    """The caller's clan, if any, and their pending applications."""
+    return selectors.my_clan(request.auth)
+
+
+@router.get("/{slug}", response={200: ClanDetailOut, **_errors(404)}, auth=None)
+@require_feature("clans")
+def get_clan(request: HttpRequest, slug: str):
+    return selectors.clan_detail(slug, request.user)
+
+
+@router.get("/{slug}/members", response={200: list[ClanMemberOut], **_errors(404)}, auth=None)
+@require_feature("clans")
+def list_members(request: HttpRequest, slug: str):
+    return selectors.clan_members(slug, request.user)
+
+
+@router.patch(
+    "/{slug}",
+    response={200: ClanDetailOut, **_errors(401, 403, 404, 409, 422)},
+    auth=onboarded_auth,
+)
+@require_feature("clans")
+def update_clan(request: HttpRequest, slug: str, payload: ClanUpdateIn):
+    services.update_clan(request.auth, slug, **payload.model_dump(exclude_unset=True))
+    return selectors.clan_detail(slug, request.auth)
+
+
+@router.post(
+    "/{slug}/join",
+    response={200: ClanJoinOut, 201: ClanJoinOut, **_errors(401, 403, 404, 409, 422, 429)},
+    auth=onboarded_auth,
+)
+@require_feature("clans")
+def join_clan(request: HttpRequest, slug: str, payload: ClanJoinIn):
+    """Join an open clan (200), or apply to one that reviews applicants (201)."""
+    status = application_services.join_clan(request.auth, slug, message=payload.message)
+    return Status(200 if status == "joined" else 201, {"status": status})
+
+
+@router.delete(
+    "/{slug}/application", response={204: None, **_errors(401, 403, 404)}, auth=onboarded_auth
+)
+@require_feature("clans")
+def cancel_application(request: HttpRequest, slug: str):
+    """Withdraw the caller's own pending application."""
+    application_services.cancel_application(request.auth, slug)
+    return Status(204, None)
+
+
+@router.post(
+    "/{slug}/leave", response={204: None, **_errors(401, 403, 404, 409)}, auth=onboarded_auth
+)
+@require_feature("clans")
+def leave_clan(request: HttpRequest, slug: str):
+    """Leave the clan. A leader who is alone in it disbands it."""
+    membership_services.leave_clan(request.auth, slug)
+    return Status(204, None)
+
+
+@router.get(
+    "/{slug}/applications",
+    response={200: ClanApplicationPageOut, **_errors(401, 403, 404)},
+    auth=django_auth,
+)
+@require_feature("clans")
+def list_applications(request: HttpRequest, slug: str, cursor: str | None = None):
+    """Open applications, oldest first, for members who may review them."""
+    return selectors.list_applications(slug, request.auth, cursor)
+
+
+@router.post(
+    "/{slug}/applications/{application_id}/accept",
+    response={200: ClanMemberOut, **_errors(401, 403, 404, 409)},
+    auth=onboarded_auth,
+)
+@require_feature("clans")
+def accept_application(request: HttpRequest, slug: str, application_id: int):
+    membership = application_services.accept_application(request.auth, slug, application_id)
+    return selectors.member_out(membership, membership.clan)
+
+
+@router.post(
+    "/{slug}/applications/{application_id}/reject",
+    response={204: None, **_errors(401, 403, 404, 409)},
+    auth=onboarded_auth,
+)
+@require_feature("clans")
+def reject_application(request: HttpRequest, slug: str, application_id: int):
+    application_services.reject_application(request.auth, slug, application_id)
+    return Status(204, None)
+
+
+@router.patch(
+    "/{slug}/members/{username}",
+    response={200: ClanMemberOut, **_errors(401, 403, 404, 409, 422)},
+    auth=onboarded_auth,
+)
+@require_feature("clans")
+def change_role(request: HttpRequest, slug: str, username: str, payload: ClanRoleIn):
+    membership = role_services.change_role(request.auth, slug, username, payload.role)
+    return selectors.member_out(membership, membership.clan)
+
+
+@router.delete(
+    "/{slug}/members/{username}",
+    response={204: None, **_errors(401, 403, 404)},
+    auth=onboarded_auth,
+)
+@require_feature("clans")
+def kick_member(request: HttpRequest, slug: str, username: str):
+    role_services.kick_member(request.auth, slug, username)
+    return Status(204, None)
+
+
+@router.get(
+    "/{slug}/bans",
+    response={200: list[ClanBanOut], **_errors(401, 403, 404)},
+    auth=django_auth,
+)
+@require_feature("clans")
+def list_bans(request: HttpRequest, slug: str):
+    return selectors.list_bans(slug, request.auth)
+
+
+@router.post(
+    "/{slug}/bans",
+    response={201: ClanBanOut, **_errors(401, 403, 404, 409, 422)},
+    auth=onboarded_auth,
+)
+@require_feature("clans")
+def ban_user(request: HttpRequest, slug: str, payload: ClanBanIn):
+    """Ban someone, member or not. A current member is removed."""
+    ban = role_services.ban_user(request.auth, slug, payload.username, reason=payload.reason)
+    return Status(201, selectors.ban_out(ban))
+
+
+@router.delete(
+    "/{slug}/bans/{username}",
+    response={204: None, **_errors(401, 403, 404)},
+    auth=onboarded_auth,
+)
+@require_feature("clans")
+def unban_user(request: HttpRequest, slug: str, username: str):
+    role_services.unban_user(request.auth, slug, username)
+    return Status(204, None)
+
+
+@router.post(
+    "/{slug}/transfer",
+    response={200: ClanDetailOut, **_errors(401, 403, 404, 422)},
+    auth=onboarded_auth,
+)
+@require_feature("clans")
+def transfer_leadership(request: HttpRequest, slug: str, payload: ClanTransferIn):
+    role_services.transfer_leadership(request.auth, slug, payload.username)
+    return selectors.clan_detail(slug, request.auth)
+
+
+@router.delete("/{slug}", response={204: None, **_errors(401, 403, 404, 422)}, auth=onboarded_auth)
+@require_feature("clans")
+def disband_clan(request: HttpRequest, slug: str, payload: ClanDisbandIn):
+    """Close the clan for good. `confirm_name` has to match its name."""
+    role_services.disband(request.auth, slug, confirm_name=payload.confirm_name)
+    return Status(204, None)
