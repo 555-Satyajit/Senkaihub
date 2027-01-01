@@ -1,4 +1,5 @@
 from django.contrib import admin
+from django.contrib.staticfiles.urls import staticfiles_urlpatterns
 from django.urls import include, path
 
 from apps.moderation.queue_admin import integrity_queue_view
@@ -19,3 +20,6 @@ urlpatterns = [
     path("_allauth/", include("allauth.headless.urls")),
     path("accounts/", include("allauth.urls")),
 ]
+
+# Only with DEBUG: uvicorn doesn't serve the admin's CSS by itself. In production WhiteNoise does.
+urlpatterns += staticfiles_urlpatterns()
