@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState, type ComponentType } from "react";
 import Link from "next/link";
-import { ArrowLeft, Bell, BellRing } from "lucide-react";
+import { ArrowLeft, Bell, BellRing, Moon } from "lucide-react";
 import { SettingsSkeleton } from "@/components/settings/settings-skeleton";
 import { Button } from "@/components/ui/button";
 import { loginPath, useCurrentUser } from "@/features/auth";
@@ -11,11 +11,12 @@ import {
   NotificationGroupsContainer,
   NotificationMessage,
   PopupSettingsContainer,
+  PopupTimesContainer,
   usePushAvailability,
 } from "@/features/notifications";
 import { SettingsMenu } from "../components/SettingsMenu";
 
-type Section = "groups" | "popups";
+type Section = "groups" | "popups" | "times";
 
 interface SectionMeta {
   label: string;
@@ -37,12 +38,18 @@ const SECTIONS: Record<Section, SectionMeta> = {
     icon: BellRing,
     Panel: PopupSettingsContainer,
   },
+  times: {
+    label: "Pause and quiet hours",
+    description: "When popups may appear",
+    icon: Moon,
+    Panel: PopupTimesContainer,
+  },
 };
 
 /** The menu. A new section needs an entry above and a place in here. */
 const GROUPS: { title: string; items: Section[]; needsPush?: boolean }[] = [
   { title: "Notifications", items: ["groups"] },
-  { title: "Popups", items: ["popups"], needsPush: true },
+  { title: "Popups", items: ["popups", "times"], needsPush: true },
 ];
 
 /** A list that opens a section below 1024 px, and both side by side from there. */
