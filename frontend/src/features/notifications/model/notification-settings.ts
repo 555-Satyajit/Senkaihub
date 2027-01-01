@@ -58,10 +58,9 @@ export interface PauseView {
   label: string;
 }
 
-/** `hasEnded`: its time is over, although the settings were loaded before that. */
-export function pauseView({ pause, pickedPause }: ShownSettings, hasEnded: boolean): PauseView {
+export function pauseView({ pause, pickedPause }: ShownSettings): PauseView {
   if (pickedPause) return { value: pickedPause, label: PAUSE_LABELS[pickedPause] };
-  if (!pause.is_paused || hasEnded) return { value: "off", label: PAUSE_LABELS.off };
+  if (!pause.is_paused) return { value: "off", label: PAUSE_LABELS.off };
   if (!pause.until) return { value: "until_on", label: "Paused" };
   const time = new Date(pause.until).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
   return { value: "timed", label: `Until ${time}` };

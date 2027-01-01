@@ -7,8 +7,9 @@ import { Button } from "@/components/ui/button";
 import { loginPath, useCurrentUser } from "@/features/auth";
 import { NotificationListSkeleton } from "../components/NotificationListSkeleton";
 import { NotificationMessage } from "../components/NotificationMessage";
-import { useNotification } from "../hooks/use-notifications";
+import { useNotification, useReader } from "../hooks/use-notifications";
 import { notificationView } from "../model/notification-view";
+import { OPENED_PARAM } from "../model/push-state";
 
 /**
  * Goes on to what a notification is about, or to the list when that is gone. A popup that hides
@@ -17,6 +18,7 @@ import { notificationView } from "../model/notification-view";
 export function OpenNotificationContainer({ id }: { id: number }) {
   const router = useRouter();
   const { user, isLoading, isError: isUserError, refetch } = useCurrentUser();
+  const { isOn } = useReader();
   const { notification, isError, retry } = useNotification(id);
   const href =
     notification === undefined
@@ -28,6 +30,7 @@ export function OpenNotificationContainer({ id }: { id: number }) {
     if (href) router.replace(href);
   }, [href, router]);
 
+  if (!isOn) return <NotificationMessage title="Notifications are switched off right now." />;
   if (!isLoading && !user && isUserError) {
     return <NotificationMessage title="We couldn't load your account" onRetry={() => void refetch()} />;
   }
@@ -38,7 +41,8 @@ export function OpenNotificationContainer({ id }: { id: number }) {
         action={
           <Button
             nativeButton={false}
-            render={<Link href={loginPath(`/notifications/open/${id}`)} />}
+            // With the parameter that marks it as read, as the popup's own link has.
+            render={<Link href={loginPath(`/notifications/open/${id}?${OPENED_PARAM}=${id}`)} />}
           >
             Log in
           </Button>

@@ -29,17 +29,16 @@ it("puts a change on top and keeps the rest", () => {
 });
 
 it.each([
-  [{ is_paused: false, until: null }, false, "off", /^Not paused$/],
-  [{ is_paused: true, until: null }, false, "until_on", /^Paused$/],
-  [{ is_paused: true, until }, false, "timed", /^Until \d/],
-  [{ is_paused: true, until }, true, "off", /^Not paused$/],
-])("shows the pause %o, over: %s", (pause, hasEnded, value, label) => {
-  const view = pauseView({ ...settings, pause }, hasEnded);
+  [{ is_paused: false, until: null }, "off", /^Not paused$/],
+  [{ is_paused: true, until: null }, "until_on", /^Paused$/],
+  [{ is_paused: true, until }, "timed", /^Until \d/],
+])("shows the pause %o", (pause, value, label) => {
+  const view = pauseView({ ...settings, pause });
   expect(view.value).toBe(value);
   expect(view.label).toMatch(label);
 });
 
 it("shows a pause that was just picked before the server answers", () => {
   const shown = withChange({ ...settings, pause: { is_paused: true, until } }, { pause: "1h" });
-  expect(pauseView(shown, true)).toEqual({ value: "1h", label: "For 1 hour" });
+  expect(pauseView(shown)).toEqual({ value: "1h", label: "For 1 hour" });
 });

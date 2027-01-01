@@ -7,7 +7,14 @@ import { PopupSettingsContainer } from "./PopupSettingsContainer";
 import { PopupTimesContainer } from "./PopupTimesContainer";
 
 const server = vi.hoisted(() => {
-  const state = { isFailing: false, saved: [] as object[], settings: {} as Record<string, unknown> };
+  const state = {
+    isFailing: false,
+    /** How far this device's clock is ahead of the server's. */
+    clockAheadMs: 0,
+    asked: 0,
+    saved: [] as object[],
+    settings: {} as Record<string, unknown>,
+  };
   vi.stubGlobal("fetch", async (input: RequestInfo | URL) => {
     const request = input instanceof Request ? input : new Request(input);
     const { pathname } = new URL(request.url);
@@ -26,6 +33,12 @@ const server = vi.hoisted(() => {
         state.settings.pause = { is_paused: pause !== "off", until };
       }
     }
+    const { until } = state.settings.pause as { until: string | null };
+    // The server's own clock decides when a timed pause is over.
+    if (until && Date.now() - state.clockAheadMs >= Date.parse(until)) {
+      state.settings.pause = { is_paused: false, until: null };
+    }
+    if (request.method === "GET") state.asked += 1;
     return Response.json(state.settings);
   });
   return state;
@@ -67,6 +80,8 @@ beforeEach(() => {
   document.cookie = "csrftoken=token";
   Object.assign(server, {
     isFailing: false,
+    clockAheadMs: 0,
+    asked: 0,
     saved: [],
     settings: {
       groups: [],
@@ -111,8 +126,18 @@ it("shows a timed pause until it is over, without a reload", async () => {
   expect(pause()).toMatch(/^Until /);
   await wait(3_590_000);
   expect(pause()).toMatch(/^Until /);
-  await wait(10_000);
+  await wait(12_000); // it asks the server a second after the end
   expect(pause()).toBe("Not paused");
+});
+
+it("leaves it to the server whether a pause is over, and asks only once", async () => {
+  server.clockAheadMs = 600_000;
+  server.settings.pause = { is_paused: true, until: new Date(Date.now() + 60_000).toISOString() };
+  await open(PopupTimesContainer);
+  expect(server.asked).toBe(1);
+  await wait(300_000);
+  expect(pause()).toMatch(/^Until /);
+  expect(server.asked).toBe(2);
 });
 
 it("pauses until turned back on", async () => {
