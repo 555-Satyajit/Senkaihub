@@ -240,6 +240,37 @@ class ClanBan(models.Model):
         return f"{self.user_id} banned from {self.clan_id}"
 
 
+class ClanVault(models.Model):
+    """A clan's discussion of one series. Its posts open one by one, as a member gets further
+    (posts.selectors._visibility_q)."""
+
+    clan = models.ForeignKey(Clan, on_delete=models.CASCADE, related_name="vaults")
+    # Deleting a vault deletes its posts, so a series can't take its vaults with it.
+    series = models.ForeignKey("tracker.Series", on_delete=models.PROTECT, related_name="vaults")
+    created_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="+",
+    )
+    # Closed for good: the posts stay, and only their authors see them.
+    archived_at = models.DateTimeField(null=True, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(
+                fields=["clan", "series"],
+                condition=models.Q(archived_at__isnull=True),
+                name="clans_vault_one_open_per_series",
+            ),
+        ]
+
+    def __str__(self) -> str:
+        return f"Vault {self.pk} of {self.clan_id}"
+
+
 class ClanEvent(models.Model):
     """The clan's history. Written by events.record_event, never edited."""
 

@@ -14,6 +14,8 @@ from apps.clans import (
     role_services,
     selectors,
     services,
+    vault_selectors,
+    vault_services,
 )
 from apps.clans.schemas import (
     ClanApplicationPageOut,
@@ -33,12 +35,14 @@ from apps.clans.schemas import (
     ClanRoleIn,
     ClanTransferIn,
     ClanUpdateIn,
+    ClanVaultIn,
+    ClanVaultOut,
     DirectorySort,
     Focus,
     MyClanOut,
 )
 from apps.flags.decorators import require_feature
-from apps.posts.schemas import FeedPostOut
+from apps.posts.schemas import FeedPostOut, VaultPostsOut
 from common.auth import onboarded_auth
 from common.errors import ErrorOut
 
@@ -365,3 +369,48 @@ def remove_post(request: HttpRequest, slug: str, public_id: UUID):
     """Take a post out of the clan. It isn't deleted, and never becomes public by this."""
     post_services.remove_post(request.auth, slug, public_id)
     return Status(204, None)
+
+
+@router.get(
+    "/{slug}/vaults",
+    response={200: list[ClanVaultOut], **_errors(401, 404)},
+    auth=django_auth,
+)
+@require_feature("clans.vaults")
+def list_vaults(request: HttpRequest, slug: str):
+    """The clan's open spoiler vaults, for its members. Everybody else gets a 404."""
+    return vault_selectors.list_vaults(slug, request.auth)
+
+
+@router.post(
+    "/{slug}/vaults",
+    response={201: ClanVaultOut, **_errors(401, 403, 404, 409, 422)},
+    auth=onboarded_auth,
+)
+@require_feature("clans.vaults")
+def create_vault(request: HttpRequest, slug: str, payload: ClanVaultIn):
+    vault = vault_services.create_vault(request.auth, slug, payload.series_id)
+    return Status(201, vault_selectors.vault_out(vault, request.auth))
+
+
+@router.delete(
+    "/{slug}/vaults/{vault_id}",
+    response={204: None, **_errors(401, 403, 404)},
+    auth=onboarded_auth,
+)
+@require_feature("clans.vaults")
+def archive_vault(request: HttpRequest, slug: str, vault_id: int):
+    """Close the vault for good. Its posts are kept, for their authors only."""
+    vault_services.archive_vault(request.auth, slug, vault_id)
+    return Status(204, None)
+
+
+@router.get(
+    "/{slug}/vaults/{vault_id}/posts",
+    response={200: VaultPostsOut, **_errors(401, 404)},
+    auth=django_auth,
+)
+@require_feature("clans.vaults")
+def list_vault_posts(request: HttpRequest, slug: str, vault_id: int, cursor: str | None = None):
+    """The posts the caller has unlocked, newest first. Of the others only a count per unit."""
+    return vault_selectors.vault_posts(slug, vault_id, request.auth, cursor)

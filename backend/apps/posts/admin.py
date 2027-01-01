@@ -141,6 +141,8 @@ class PostAdmin(ModelAdmin):
         # Fixed after creation. Officers can take a post out of their clan.
         "clan",
         "audience",
+        "vault",
+        "unlock_unit",
         "clan_pinned_at",
         # Fixed after creation in v1; editing here would skip the source-link validation.
         "provenance",

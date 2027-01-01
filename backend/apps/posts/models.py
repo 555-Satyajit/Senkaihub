@@ -86,6 +86,11 @@ class Post(models.Model):
         default=Audience.PUBLIC,
         db_default=Audience.PUBLIC,
     )
+    # A post in a spoiler vault opens for a member whose progress reaches `unlock_unit`.
+    vault = models.ForeignKey(
+        "clans.ClanVault", null=True, blank=True, on_delete=models.CASCADE, related_name="posts"
+    )
+    unlock_unit = models.PositiveIntegerField(null=True, blank=True)
     # When officers pinned it in its clan (clans.post_services).
     clan_pinned_at = models.DateTimeField(null=True, blank=True)
     category = models.ForeignKey(
@@ -154,6 +159,17 @@ class Post(models.Model):
             models.CheckConstraint(
                 condition=models.Q(include_in_gallery=False) | models.Q(audience="public"),
                 name="ck_post_gallery_is_public",
+            ),
+            models.CheckConstraint(
+                condition=models.Q(vault__isnull=True, unlock_unit__isnull=True)
+                # Without the null check a missing unit would pass: NULL >= 1 isn't false.
+                | models.Q(
+                    vault__isnull=False,
+                    unlock_unit__isnull=False,
+                    unlock_unit__gte=1,
+                    audience="clan",
+                ),
+                name="ck_post_vault_is_complete",
             ),
         ]
 

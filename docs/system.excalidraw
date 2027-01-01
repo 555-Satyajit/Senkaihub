@@ -18952,7 +18952,7 @@
       "x": 280,
       "y": 4860,
       "width": 1900,
-      "height": 420,
+      "height": 590,
       "angle": 0,
       "strokeColor": "#868e96",
       "backgroundColor": "transparent",
@@ -19001,8 +19001,8 @@
       "updated": 1798761600000,
       "link": null,
       "locked": false,
-      "text": "SenkaiHub Tracker (Series and Progress)",
-      "originalText": "SenkaiHub Tracker (Series and Progress)",
+      "text": "SenkaiHub Tracker & Spoiler Vaults (Series, Progress, Vaults, List Import)",
+      "originalText": "SenkaiHub Tracker & Spoiler Vaults (Series, Progress, Vaults, List Import)",
       "fontSize": 28,
       "fontFamily": 5,
       "autoResize": true,
@@ -19429,6 +19429,10 @@
         {
           "type": "arrow",
           "id": "vault_prog_to_series"
+        },
+        {
+          "type": "arrow",
+          "id": "vault_prog_to_rule"
         }
       ],
       "updated": 1798761600000,
@@ -19470,6 +19474,392 @@
       "textAlign": "center",
       "verticalAlign": "middle",
       "containerId": "vault_prog"
+    },
+    {
+      "id": "vault_vapi",
+      "type": "rectangle",
+      "x": 700,
+      "y": 5280,
+      "width": 290,
+      "height": 100,
+      "angle": 0,
+      "strokeColor": "#e8590c",
+      "backgroundColor": "transparent",
+      "fillStyle": "solid",
+      "strokeWidth": 2,
+      "strokeStyle": "solid",
+      "roughness": 1,
+      "opacity": 100,
+      "groupIds": [],
+      "frameId": null,
+      "roundness": {
+        "type": 3
+      },
+      "seed": 1300453563,
+      "version": 1,
+      "versionNonce": 611732110,
+      "isDeleted": false,
+      "boundElements": [
+        {
+          "type": "text",
+          "id": "vault_vapi_t"
+        },
+        {
+          "type": "arrow",
+          "id": "vault_vapi_to_vault"
+        }
+      ],
+      "updated": 1798761600000,
+      "link": null,
+      "locked": false
+    },
+    {
+      "id": "vault_vapi_t",
+      "type": "text",
+      "x": 710,
+      "y": 5300.0,
+      "width": 270,
+      "height": 60,
+      "angle": 0,
+      "strokeColor": "#1e1e1e",
+      "backgroundColor": "transparent",
+      "fillStyle": "solid",
+      "strokeWidth": 2,
+      "strokeStyle": "solid",
+      "roughness": 1,
+      "opacity": 100,
+      "groupIds": [],
+      "frameId": null,
+      "roundness": null,
+      "seed": 1226016119,
+      "version": 1,
+      "versionNonce": 908088520,
+      "isDeleted": false,
+      "boundElements": [],
+      "updated": 1798761600000,
+      "link": null,
+      "locked": false,
+      "text": "/api/clans/{slug}/vaults\nclans.vaults flag,\noutsiders get 404",
+      "originalText": "/api/clans/{slug}/vaults\nclans.vaults flag,\noutsiders get 404",
+      "fontSize": 16,
+      "fontFamily": 5,
+      "autoResize": true,
+      "lineHeight": 1.25,
+      "textAlign": "center",
+      "verticalAlign": "middle",
+      "containerId": "vault_vapi"
+    },
+    {
+      "id": "vault_vault",
+      "type": "rectangle",
+      "x": 1080,
+      "y": 5280,
+      "width": 290,
+      "height": 100,
+      "angle": 0,
+      "strokeColor": "#e8590c",
+      "backgroundColor": "transparent",
+      "fillStyle": "solid",
+      "strokeWidth": 2,
+      "strokeStyle": "solid",
+      "roughness": 1,
+      "opacity": 100,
+      "groupIds": [],
+      "frameId": null,
+      "roundness": {
+        "type": 3
+      },
+      "seed": 581469530,
+      "version": 1,
+      "versionNonce": 1930736573,
+      "isDeleted": false,
+      "boundElements": [
+        {
+          "type": "text",
+          "id": "vault_vault_t"
+        },
+        {
+          "type": "arrow",
+          "id": "vault_vapi_to_vault"
+        },
+        {
+          "type": "arrow",
+          "id": "vault_vault_to_rule"
+        }
+      ],
+      "updated": 1798761600000,
+      "link": null,
+      "locked": false
+    },
+    {
+      "id": "vault_vault_t",
+      "type": "text",
+      "x": 1090,
+      "y": 5310.0,
+      "width": 270,
+      "height": 40,
+      "angle": 0,
+      "strokeColor": "#1e1e1e",
+      "backgroundColor": "transparent",
+      "fillStyle": "solid",
+      "strokeWidth": 2,
+      "strokeStyle": "solid",
+      "roughness": 1,
+      "opacity": 100,
+      "groupIds": [],
+      "frameId": null,
+      "roundness": null,
+      "seed": 1981056664,
+      "version": 1,
+      "versionNonce": 103459874,
+      "isDeleted": false,
+      "boundElements": [],
+      "updated": 1798761600000,
+      "link": null,
+      "locked": false,
+      "text": "clans_clanvault\none open per clan and series",
+      "originalText": "clans_clanvault\none open per clan and series",
+      "fontSize": 16,
+      "fontFamily": 5,
+      "autoResize": true,
+      "lineHeight": 1.25,
+      "textAlign": "center",
+      "verticalAlign": "middle",
+      "containerId": "vault_vault"
+    },
+    {
+      "id": "vault_rule",
+      "type": "rectangle",
+      "x": 1460,
+      "y": 5110,
+      "width": 290,
+      "height": 100,
+      "angle": 0,
+      "strokeColor": "#e8590c",
+      "backgroundColor": "transparent",
+      "fillStyle": "solid",
+      "strokeWidth": 2,
+      "strokeStyle": "solid",
+      "roughness": 1,
+      "opacity": 100,
+      "groupIds": [],
+      "frameId": null,
+      "roundness": {
+        "type": 3
+      },
+      "seed": 907007286,
+      "version": 1,
+      "versionNonce": 923023774,
+      "isDeleted": false,
+      "boundElements": [
+        {
+          "type": "text",
+          "id": "vault_rule_t"
+        },
+        {
+          "type": "arrow",
+          "id": "vault_prog_to_rule"
+        },
+        {
+          "type": "arrow",
+          "id": "vault_rule_to_posts"
+        },
+        {
+          "type": "arrow",
+          "id": "vault_vault_to_rule"
+        }
+      ],
+      "updated": 1798761600000,
+      "link": null,
+      "locked": false
+    },
+    {
+      "id": "vault_rule_t",
+      "type": "text",
+      "x": 1470,
+      "y": 5130.0,
+      "width": 270,
+      "height": 60,
+      "angle": 0,
+      "strokeColor": "#1e1e1e",
+      "backgroundColor": "transparent",
+      "fillStyle": "solid",
+      "strokeWidth": 2,
+      "strokeStyle": "solid",
+      "roughness": 1,
+      "opacity": 100,
+      "groupIds": [],
+      "frameId": null,
+      "roundness": null,
+      "seed": 1412949856,
+      "version": 1,
+      "versionNonce": 904852845,
+      "isDeleted": false,
+      "boundElements": [],
+      "updated": 1798761600000,
+      "link": null,
+      "locked": false,
+      "text": "_visibility_q: vault check\nprogress.unit >= unlock_unit,\nvault open, same clan",
+      "originalText": "_visibility_q: vault check\nprogress.unit >= unlock_unit,\nvault open, same clan",
+      "fontSize": 16,
+      "fontFamily": 5,
+      "autoResize": true,
+      "lineHeight": 1.25,
+      "textAlign": "center",
+      "verticalAlign": "middle",
+      "containerId": "vault_rule"
+    },
+    {
+      "id": "vault_posts",
+      "type": "rectangle",
+      "x": 1840,
+      "y": 5110,
+      "width": 290,
+      "height": 100,
+      "angle": 0,
+      "strokeColor": "#e8590c",
+      "backgroundColor": "transparent",
+      "fillStyle": "solid",
+      "strokeWidth": 2,
+      "strokeStyle": "solid",
+      "roughness": 1,
+      "opacity": 100,
+      "groupIds": [],
+      "frameId": null,
+      "roundness": {
+        "type": 3
+      },
+      "seed": 1439004289,
+      "version": 1,
+      "versionNonce": 1650644242,
+      "isDeleted": false,
+      "boundElements": [
+        {
+          "type": "text",
+          "id": "vault_posts_t"
+        },
+        {
+          "type": "arrow",
+          "id": "vault_rule_to_posts"
+        },
+        {
+          "type": "arrow",
+          "id": "vault_papi_to_posts"
+        }
+      ],
+      "updated": 1798761600000,
+      "link": null,
+      "locked": false
+    },
+    {
+      "id": "vault_posts_t",
+      "type": "text",
+      "x": 1850,
+      "y": 5130.0,
+      "width": 270,
+      "height": 60,
+      "angle": 0,
+      "strokeColor": "#1e1e1e",
+      "backgroundColor": "transparent",
+      "fillStyle": "solid",
+      "strokeWidth": 2,
+      "strokeStyle": "solid",
+      "roughness": 1,
+      "opacity": 100,
+      "groupIds": [],
+      "frameId": null,
+      "roundness": null,
+      "seed": 812404359,
+      "version": 1,
+      "versionNonce": 191158559,
+      "isDeleted": false,
+      "boundElements": [],
+      "updated": 1798761600000,
+      "link": null,
+      "locked": false,
+      "text": "posts_post\nvault + unlock_unit\n(locked: count only)",
+      "originalText": "posts_post\nvault + unlock_unit\n(locked: count only)",
+      "fontSize": 16,
+      "fontFamily": 5,
+      "autoResize": true,
+      "lineHeight": 1.25,
+      "textAlign": "center",
+      "verticalAlign": "middle",
+      "containerId": "vault_posts"
+    },
+    {
+      "id": "vault_papi",
+      "type": "rectangle",
+      "x": 1840,
+      "y": 5280,
+      "width": 290,
+      "height": 100,
+      "angle": 0,
+      "strokeColor": "#e8590c",
+      "backgroundColor": "transparent",
+      "fillStyle": "solid",
+      "strokeWidth": 2,
+      "strokeStyle": "solid",
+      "roughness": 1,
+      "opacity": 100,
+      "groupIds": [],
+      "frameId": null,
+      "roundness": {
+        "type": 3
+      },
+      "seed": 1760036711,
+      "version": 1,
+      "versionNonce": 725008174,
+      "isDeleted": false,
+      "boundElements": [
+        {
+          "type": "text",
+          "id": "vault_papi_t"
+        },
+        {
+          "type": "arrow",
+          "id": "vault_papi_to_posts"
+        }
+      ],
+      "updated": 1798761600000,
+      "link": null,
+      "locked": false
+    },
+    {
+      "id": "vault_papi_t",
+      "type": "text",
+      "x": 1850,
+      "y": 5300.0,
+      "width": 270,
+      "height": 60,
+      "angle": 0,
+      "strokeColor": "#1e1e1e",
+      "backgroundColor": "transparent",
+      "fillStyle": "solid",
+      "strokeWidth": 2,
+      "strokeStyle": "solid",
+      "roughness": 1,
+      "opacity": 100,
+      "groupIds": [],
+      "frameId": null,
+      "roundness": null,
+      "seed": 524969578,
+      "version": 1,
+      "versionNonce": 1441817074,
+      "isDeleted": false,
+      "boundElements": [],
+      "updated": 1798761600000,
+      "link": null,
+      "locked": false,
+      "text": "/api/posts/{id}\n403 vault_locked for members,\n404 for everyone else",
+      "originalText": "/api/posts/{id}\n403 vault_locked for members,\n404 for everyone else",
+      "fontSize": 16,
+      "fontFamily": 5,
+      "autoResize": true,
+      "lineHeight": 1.25,
+      "textAlign": "center",
+      "verticalAlign": "middle",
+      "containerId": "vault_papi"
     },
     {
       "id": "vault_cmd_to_wd",
@@ -19729,6 +20119,271 @@
       },
       "endBinding": {
         "elementId": "vault_series",
+        "focus": 0,
+        "gap": 4
+      },
+      "startArrowhead": null,
+      "endArrowhead": "arrow",
+      "elbowed": false
+    },
+    {
+      "id": "vault_vapi_to_vault",
+      "type": "arrow",
+      "x": 994,
+      "y": 5330,
+      "width": 82,
+      "height": 0,
+      "angle": 0,
+      "strokeColor": "#1e1e1e",
+      "backgroundColor": "transparent",
+      "fillStyle": "solid",
+      "strokeWidth": 2,
+      "strokeStyle": "solid",
+      "roughness": 1,
+      "opacity": 100,
+      "groupIds": [],
+      "frameId": null,
+      "roundness": {
+        "type": 2
+      },
+      "seed": 45512263,
+      "version": 1,
+      "versionNonce": 271761815,
+      "isDeleted": false,
+      "boundElements": [],
+      "updated": 1798761600000,
+      "link": null,
+      "locked": false,
+      "points": [
+        [
+          0,
+          0
+        ],
+        [
+          82,
+          0
+        ]
+      ],
+      "lastCommittedPoint": null,
+      "startBinding": {
+        "elementId": "vault_vapi",
+        "focus": 0,
+        "gap": 4
+      },
+      "endBinding": {
+        "elementId": "vault_vault",
+        "focus": 0,
+        "gap": 4
+      },
+      "startArrowhead": null,
+      "endArrowhead": "arrow",
+      "elbowed": false
+    },
+    {
+      "id": "vault_prog_to_rule",
+      "type": "arrow",
+      "x": 1374,
+      "y": 5160,
+      "width": 82,
+      "height": 0,
+      "angle": 0,
+      "strokeColor": "#1e1e1e",
+      "backgroundColor": "transparent",
+      "fillStyle": "solid",
+      "strokeWidth": 2,
+      "strokeStyle": "solid",
+      "roughness": 1,
+      "opacity": 100,
+      "groupIds": [],
+      "frameId": null,
+      "roundness": {
+        "type": 2
+      },
+      "seed": 20413854,
+      "version": 1,
+      "versionNonce": 1874733804,
+      "isDeleted": false,
+      "boundElements": [],
+      "updated": 1798761600000,
+      "link": null,
+      "locked": false,
+      "points": [
+        [
+          0,
+          0
+        ],
+        [
+          82,
+          0
+        ]
+      ],
+      "lastCommittedPoint": null,
+      "startBinding": {
+        "elementId": "vault_prog",
+        "focus": 0,
+        "gap": 4
+      },
+      "endBinding": {
+        "elementId": "vault_rule",
+        "focus": 0,
+        "gap": 4
+      },
+      "startArrowhead": null,
+      "endArrowhead": "arrow",
+      "elbowed": false
+    },
+    {
+      "id": "vault_rule_to_posts",
+      "type": "arrow",
+      "x": 1754,
+      "y": 5160,
+      "width": 82,
+      "height": 0,
+      "angle": 0,
+      "strokeColor": "#1e1e1e",
+      "backgroundColor": "transparent",
+      "fillStyle": "solid",
+      "strokeWidth": 2,
+      "strokeStyle": "solid",
+      "roughness": 1,
+      "opacity": 100,
+      "groupIds": [],
+      "frameId": null,
+      "roundness": {
+        "type": 2
+      },
+      "seed": 78417675,
+      "version": 1,
+      "versionNonce": 1868486357,
+      "isDeleted": false,
+      "boundElements": [],
+      "updated": 1798761600000,
+      "link": null,
+      "locked": false,
+      "points": [
+        [
+          0,
+          0
+        ],
+        [
+          82,
+          0
+        ]
+      ],
+      "lastCommittedPoint": null,
+      "startBinding": {
+        "elementId": "vault_rule",
+        "focus": 0,
+        "gap": 4
+      },
+      "endBinding": {
+        "elementId": "vault_posts",
+        "focus": 0,
+        "gap": 4
+      },
+      "startArrowhead": null,
+      "endArrowhead": "arrow",
+      "elbowed": false
+    },
+    {
+      "id": "vault_vault_to_rule",
+      "type": "arrow",
+      "x": 1374,
+      "y": 5330,
+      "width": 82,
+      "height": 170,
+      "angle": 0,
+      "strokeColor": "#1e1e1e",
+      "backgroundColor": "transparent",
+      "fillStyle": "solid",
+      "strokeWidth": 2,
+      "strokeStyle": "solid",
+      "roughness": 1,
+      "opacity": 100,
+      "groupIds": [],
+      "frameId": null,
+      "roundness": {
+        "type": 2
+      },
+      "seed": 874391888,
+      "version": 1,
+      "versionNonce": 324529167,
+      "isDeleted": false,
+      "boundElements": [],
+      "updated": 1798761600000,
+      "link": null,
+      "locked": false,
+      "points": [
+        [
+          0,
+          0
+        ],
+        [
+          82,
+          -170
+        ]
+      ],
+      "lastCommittedPoint": null,
+      "startBinding": {
+        "elementId": "vault_vault",
+        "focus": 0,
+        "gap": 4
+      },
+      "endBinding": {
+        "elementId": "vault_rule",
+        "focus": 0,
+        "gap": 4
+      },
+      "startArrowhead": null,
+      "endArrowhead": "arrow",
+      "elbowed": false
+    },
+    {
+      "id": "vault_papi_to_posts",
+      "type": "arrow",
+      "x": 1985,
+      "y": 5276,
+      "width": 0,
+      "height": 62,
+      "angle": 0,
+      "strokeColor": "#1e1e1e",
+      "backgroundColor": "transparent",
+      "fillStyle": "solid",
+      "strokeWidth": 2,
+      "strokeStyle": "solid",
+      "roughness": 1,
+      "opacity": 100,
+      "groupIds": [],
+      "frameId": null,
+      "roundness": {
+        "type": 2
+      },
+      "seed": 1430149697,
+      "version": 1,
+      "versionNonce": 2038885518,
+      "isDeleted": false,
+      "boundElements": [],
+      "updated": 1798761600000,
+      "link": null,
+      "locked": false,
+      "points": [
+        [
+          0,
+          0
+        ],
+        [
+          0,
+          -62
+        ]
+      ],
+      "lastCommittedPoint": null,
+      "startBinding": {
+        "elementId": "vault_papi",
+        "focus": 0,
+        "gap": 4
+      },
+      "endBinding": {
+        "elementId": "vault_posts",
         "focus": 0,
         "gap": 4
       },

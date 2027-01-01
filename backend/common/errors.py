@@ -1,19 +1,35 @@
-"""One error shape for every endpoint: {"code", "message", "fields"}. The frontend relies on it."""
+"""One error shape for every endpoint: {"code", "message", "fields"}. The frontend relies on it.
+
+`vault_locked` adds "vault".
+"""
 
 import logging
+from typing import Literal
 
 from django.core.exceptions import ObjectDoesNotExist, PermissionDenied
 from django.http import Http404
-from ninja import NinjaAPI, Schema
+from ninja import Field, NinjaAPI, Schema
 from ninja.errors import HttpError, ValidationError
 
 logger = logging.getLogger(__name__)
+
+
+class VaultLockOut(Schema):
+    """What a locked post's page may say: where it is and when it opens. Nothing of the post."""
+
+    clan_slug: str
+    vault_id: int
+    series_title: str
+    series_kind: Literal["anime", "manga"]
+    unlock_unit: int
 
 
 class ErrorOut(Schema):
     code: str
     message: str
     fields: dict[str, list[str]] | None = None
+    # Only with `vault_locked`; every other error leaves it out.
+    vault: VaultLockOut | None = Field(None, exclude_if=lambda vault: vault is None)
 
 
 class RuleViolation(Exception):
@@ -22,12 +38,21 @@ class RuleViolation(Exception):
     `field` names the input at fault, so a form can show the message beside it.
     """
 
-    def __init__(self, code: str, message: str, status: int = 400, *, field: str | None = None):
+    def __init__(
+        self,
+        code: str,
+        message: str,
+        status: int = 400,
+        *,
+        field: str | None = None,
+        vault: VaultLockOut | None = None,
+    ):
         super().__init__(message)
         self.code = code
         self.message = message
         self.status = status
         self.fields = {field: [message]} if field else None
+        self.vault = vault
 
 
 HTTP_ERROR_CODES = {
@@ -46,13 +71,13 @@ def _field_name(loc) -> str:
 
 
 def register_exception_handlers(api: NinjaAPI) -> None:
-    def respond(request, status: int, code: str, message: str, fields=None):
-        body = ErrorOut(code=code, message=message, fields=fields)
-        return api.create_response(request, body.model_dump(), status=status)
+    def respond(request, status: int, code: str, message: str, fields=None, vault=None):
+        error = ErrorOut(code=code, message=message, fields=fields, vault=vault)
+        return api.create_response(request, error.model_dump(), status=status)
 
     @api.exception_handler(RuleViolation)
     def rule_violation(request, exc: RuleViolation):
-        return respond(request, exc.status, exc.code, exc.message, exc.fields)
+        return respond(request, exc.status, exc.code, exc.message, exc.fields, exc.vault)
 
     @api.exception_handler(ValidationError)
     def validation_error(request, exc: ValidationError):

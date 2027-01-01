@@ -100,6 +100,11 @@ def _save_progress(user, series, unit):
     return lambda: api.save(series.pk, unit)
 
 
+def _open_vault(user, clan, series):
+    api = Api(user)
+    return lambda: api.post(f"{clan.slug}/vaults", {"series_id": series.pk})
+
+
 def _run_succession() -> HttpResponse:
     replace_inactive_leaders()
     return HttpResponse()
@@ -274,6 +279,15 @@ def test_two_first_saves_of_progress():
         results = _together(_save_progress(user, series, 3), _save_progress(user, series, 5))
         assert results == ["200", "200"]
         assert UserProgress.objects.get(user=user, series=series).unit in (3, 5)
+
+
+def test_two_people_opening_the_same_vault():
+    for _ in _rounds():
+        clan, series = make_clan(), SeriesFactory()
+        openers = [leader_of(clan), add_user(clan, "co_leader")]
+        results = _together(*(_open_vault(user, clan, series) for user in openers))
+        assert results == ["201", "vault_exists"]
+        assert clan.vaults.count() == 1
 
 
 def test_replacing_an_inactive_leader_while_they_hand_over():

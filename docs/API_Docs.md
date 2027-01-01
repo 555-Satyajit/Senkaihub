@@ -201,7 +201,7 @@ cd frontend; pnpm test -- --run
 ## Step 11: Create Post, Media Upload & Categories
 * **Endpoints:**
   * Categories: `GET /api/posts/categories`
-  * Create post: `POST /api/posts/` with `{ "title", "caption", "category_slug", "clan_slug", "audience", "image_upload_id", "is_spoiler", "include_in_gallery", "provenance", "source_url", "spoiler_threshold", "poll_options", "poll_duration" }` (optional `Idempotency-Key` header). `provenance` is one of `original` (default), `repost`, `ai_assisted`, `ai_generated`; `source_url` defaults to `""`. `image_upload_id` is the id of a `ready` upload from Step 16. `clan_slug` (default `null`, the public feed) posts to the caller's own clan; `audience` is `public` (default) or `clan` (members-only, needs `clan_slug`).
+  * Create post: `POST /api/posts/` with `{ "title", "caption", "category_slug", "clan_slug", "audience", "image_upload_id", "is_spoiler", "include_in_gallery", "provenance", "source_url", "spoiler_threshold", "poll_options", "poll_duration" }` (optional `Idempotency-Key` header). `provenance` is one of `original` (default), `repost`, `ai_assisted`, `ai_generated`; `source_url` defaults to `""`. `image_upload_id` is the id of a `ready` upload from Step 16. `clan_slug` (default `null`, the public feed) posts to the caller's own clan; `audience` is `public` (default) or `clan` (members-only, needs `clan_slug`). For a post in a spoiler vault send `vault_id` and `unlock_unit` instead (Step 29).
 * **Status Codes:**
   * Categories: `200 OK` (returns `list[PostCategoryOut]`, including `is_gallery_eligible`: whether posts in this category may opt into the Apex Art Gallery)
   * Create post: `201 Created` (returns `PostOut` with `public_id` `uuid.uuid4`, `clan` (`{ slug, name, tag, crest_url } | null`), `audience`, `include_in_gallery`, `provenance`, `source_url`, `poll_options`, `created_at`; an idempotent replay returns the same fields), `400` (invalid/inactive category; `clan_required`: `audience: "clan"` without a clan; `clan_only_not_in_gallery`: members-only with `include_in_gallery=true`; `invalid_image_upload`: the `image_upload_id` is unknown, someone else's, a banner, not `ready`, or already used), `401`, `403` (missing/invalid CSRF, `onboarding_required`, or `apex_banned` "You can't enter posts into The Apex right now." for `include_in_gallery=true` while a strike bans the author, see Step 15; `not_a_member` or `clan_suspended` for `clan_slug`), `404` (`clan_not_found`), `409` (a request with the same `Idempotency-Key` is still in progress), `422` (empty title, >2000 char caption, missing `spoiler_threshold` when `is_spoiler=true`, invalid poll options, or `include_in_gallery=true` without an image or in a category with `is_gallery_eligible=false`; `gallery_repost` "Reposts can't enter the Apex Gallery." for `include_in_gallery=true` on a `repost`; `gallery_ai_category` for `include_in_gallery=true` on AI work outside an `is_ai_category` category; `validation_error` for an unknown `provenance`; `source_url_required` "Reposts need a link to the original." for a `repost` without `source_url`; `invalid_source_url` for a `source_url` that is longer than 500 characters, not a well-formed `http`/`https` URL, contains credentials (`user@host`), or points at our own `FRONTEND_URL` or `R2_PUBLIC_BASE_URL` host or a subdomain of either)
@@ -225,7 +225,7 @@ cd frontend; pnpm test -- --run
 ## Step 12: Feed, Soul Shards, Polls & Comments
 * **Endpoints:**
   * Feed: `GET /api/posts/?cursor=<ts|id>&category_slug=<slug>&clan=<slug>&author_username=<username>&limit=10` (`limit` 1–30)
-  * Post detail: `GET /api/posts/{public_id}`
+  * Post detail: `GET /api/posts/{public_id}`. A clan member who is behind in the post's spoiler vault gets `403` `vault_locked` (Step 29). Feeds never contain vault posts.
   * Toggle Soul Shard: `POST /api/posts/{public_id}/shard` -> `{ "sharded": bool, "likes_count": int }`
   * Vote on poll: `POST /api/posts/{public_id}/vote` with `{ "option_id": <int> }`
   * Toggle bookmark: `POST /api/posts/{public_id}/bookmark` -> `{ "bookmarked": bool }`
@@ -715,7 +715,7 @@ cd frontend; pnpm test -- --run
   * `GET /api/clans/{slug}/pinned` (public): up to three pinned posts the caller may see, newest pin first, in the feed's shape
   * `PUT /api/clans/{slug}/posts/{public_id}/pin` and `DELETE` on the same path: `204`, also when nothing changes
   * `DELETE /api/clans/{slug}/posts/{public_id}`: take a post out of the clan, `204`
-* **Errors:** `403` `insufficient_role`, `not_a_member`, `clan_suspended`; `404` `clan_not_found`, `post_not_found` (not in this clan, or not visible to the caller); `409` `too_many_pins`
+* **Errors:** `403` `insufficient_role`, `not_a_member`, `clan_suspended`; `404` `clan_not_found`, `post_not_found` (not in this clan, or not visible to the caller); `409` `too_many_pins`; `400` `vault_post_not_pinnable` (Step 29)
 * **Where it lives:** `backend/apps/clans/post_services.py`, `post_selectors.py`.
 * **Frontend:** `frontend/src/features/clans/containers/ClanFeedContainer.tsx` (pinned first and not repeated below, officer items in the post's menu), `api/clan-posts-api.ts`, `hooks/use-clan-posts.ts`, `model/clan-feed.ts`.
 * **How it works & Security (Interview-Grade):**
@@ -814,3 +814,31 @@ cd frontend; pnpm test -- --run
   * **Private:** Only the two `me` endpoints return progress, and only the caller's own.
   * **One change at a time:** Every change of progress locks the user's row first. Two first saves for one series give one row, and the later one wins.
   * **Whole items only:** Wikidata's service returns one row per combination of values. The queries group by item and ask for 200 items at a time, so an item with two IDs is never split across pages.
+
+---
+
+## Step 29: Spoiler Vaults
+* **What it is:** A clan's discussion of one series. Every post in it is "safe after" an episode or chapter, and opens for a member once their progress (Step 28) reaches it. All of it is behind the `clans.vaults` flag, which starts off.
+* **Endpoints** (for members; writes need session + CSRF + onboarding):
+  * `GET /api/clans/{slug}/vaults`: the open vaults by title, `[{ id, series, my_unit, unlocked_count, locked_count }]`. `series` is as in Step 28, `my_unit` is 0 without progress.
+  * `POST /api/clans/{slug}/vaults` with `{ "series_id" }` (permission `manage_vaults`): `201` with the vault. One open vault per clan and series.
+  * `DELETE /api/clans/{slug}/vaults/{id}` (permission `manage_vaults`): `204`. Archives it for good. The posts are kept, and only their authors still see them.
+  * `GET /api/clans/{slug}/vaults/{id}/posts?cursor=`: `{ "items": FeedPost[], "next_cursor", "locked": [{ "unlock_unit", "count" }] }`. Items are the posts the caller has unlocked and their own, newest first, 20 per page. Of the others there is only a count per episode or chapter.
+  * `POST /api/posts/` (Step 11) with `vault_id` and `unlock_unit`. The vault sets the clan and the audience; leave both out, or send matching ones.
+* **The locked answer:** `GET /api/posts/{public_id}` for a clan member who is behind:
+  ```json
+  { "code": "vault_locked", "message": "Locked until you reach episode 12 of Frieren.", "fields": null,
+    "vault": { "clan_slug": "alpha", "vault_id": 7, "series_title": "Frieren", "series_kind": "anime", "unlock_unit": 12 } }
+  ```
+  It contains nothing of the post. `vault` appears in no other error. Everybody else gets the same `404` as for a post that doesn't exist.
+* **Status Codes:**
+  * `400`: `invalid_unlock_unit` (below 1, above a confirmed total, above 10,000, or sent without a vault), `vault_mismatch` (the request names another clan or a public audience), `clan_only_not_in_gallery`, `vault_post_not_pinnable`, `invalid_cursor`, `FEATURE_DISABLED`
+  * `401`; `403`: `vault_locked`, `insufficient_role`, `clan_suspended` (members can still read), `onboarding_required`
+  * `404`: `vault_not_found` (also for outsiders and archived vaults), `series_not_found`, `clan_not_found`; `409` `vault_exists`
+* **Where it lives:** `backend/apps/clans/`: `vault_services.py`, `vault_selectors.py`, `vault_access.py`, `ClanVault`. `Post.vault` and `Post.unlock_unit` in `backend/apps/posts/models.py`. The rule is in `_visibility_q` (`backend/apps/posts/selectors.py`).
+* **How it works & Security (Interview-Grade):**
+  * **Locked means not sent:** The rule is one clause of `_visibility_q`, the only copy, which the detail page, comments, shards, votes, bookmarks, reports, views and notifications all filter with. Officers who are behind are locked out too. Reports still reach the admins.
+  * **Counts use the same rule:** The locked counts are the posts `_visibility_q` refuses, grouped in one query, so a count can't disagree with what opens. The number of queries doesn't grow with the vault.
+  * **Progress may go down:** Then posts lock again at once. Nothing is cached per viewer.
+  * **Officers:** Vault posts can't be pinned. Taking one out of the clan takes it out of the vault too, and the activity log doesn't name its author, because officers who are behind read the log.
+  * **Nothing is deleted by accident:** A series with vaults can't be deleted, and the admin offers no way to delete a vault, because its posts would go with it.

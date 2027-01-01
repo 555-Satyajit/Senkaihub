@@ -456,6 +456,7 @@ UNFOLD = {
                     },
                     {"title": "Bans", "icon": "block", "link": "/admin/clans/clanban/"},
                     {"title": "Activity", "icon": "history", "link": "/admin/clans/clanevent/"},
+                    {"title": "Vaults", "icon": "lock", "link": "/admin/clans/clanvault/"},
                 ],
             },
             {
