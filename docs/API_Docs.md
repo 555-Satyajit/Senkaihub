@@ -105,7 +105,8 @@ docker compose -f infra/docker-compose.yml up -d
 
 # 2. Backend (http://localhost:8000)
 backend\.venv\Scripts\python.exe backend\manage.py migrate
-backend\.venv\Scripts\python.exe backend\manage.py runserver 0.0.0.0:8000
+cd backend; .\.venv\Scripts\uvicorn.exe config.asgi:application --reload --port 8000; cd ..
+# Use uvicorn, not runserver: the event stream (Step 31) needs an async server.
 cd backend; .\.venv\Scripts\pytest.exe
 
 # 3. Celery worker (processes banner uploads; keep it running alongside the backend)
@@ -282,7 +283,7 @@ cd frontend; pnpm test -- --run
   ```
 - **Caching:** Stored in Valkey under key `flags:all` (TTL `300` seconds). Automatically invalidated on `FeatureFlag` save/delete or Django Admin bulk actions.
 - **Hierarchy:** If a parent flag (e.g. `clans`) is disabled, all child flags (`clans.*`) evaluate to `false`.
-- **Defaults:** `python manage.py seed_flags` creates every missing flag and leaves existing ones alone. All start **on**, except the clan features that aren't built yet: `clans.chat`, `clans.wars` and `clans.vaults` start **off**. The `flags.0002` migration also turns those three off where an earlier seed created them.
+- **Defaults:** `python manage.py seed_flags` creates every missing flag and leaves existing ones alone. All start **on**, except `clans.chat`, `clans.vaults` and `clans.wars`, which start **off** (wars aren't built yet). The `flags.0002` migration also turns those three off where an earlier seed created them.
 - **Missing flags count as on:** `is_feature_enabled` returns `true` for a key with no row, so run `seed_flags` on **every** environment after deploying.
 - **On the server:** a route behind `@require_feature(key)` answers `400` with code `FEATURE_DISABLED` while the flag is off.
 
@@ -613,7 +614,7 @@ cd frontend; pnpm test -- --run
   * `422` `validation_error`: wrong type, unknown choice, or text over its limit (motto 160, description 1000, titles 30)
   * Errors about one input also carry `fields`, for example `{ "code": "not_allowed", "message": "…", "fields": { "motto": ["…"] } }`; titles use `role_titles.<role>`.
 * **Where it lives:** `backend/apps/clans/`: `api.py`, `services.py` (`create_clan`, `update_clan`), `selectors.py`, `access.py` (who can open a clan, locks), `text.py` (cleaning and limits), `permissions.py`, `events.py`; cursors are in `backend/common/cursors.py`.
-* **Frontend:** `frontend/src/features/clans/`: `api/clans-api.ts` (every endpoint in Steps 20 to 22), `model/clan.ts` (types from the schema), `model/clan-labels.ts`, `model/clan-errors.ts`, `hooks/clan-keys.ts`, `hooks/use-clans.ts` (`useClans`, `useClan`, `useMyClan`, `useClanMembers`). The directory is `/clans` (`containers/ClanDirectoryContainer.tsx`), behind the `clans` flag. Search, focus and sort live in its URL (`model/directory-filters.ts`). The old address `/clan-wars` redirects there. Creating is a three-step dialog (`containers/CreateClanButtonContainer.tsx`, `CreateClanContainer.tsx`, `model/create-clan-form.ts`: limits, payload, which input and step an error belongs to), hidden while `clans.create` is off. The page is `/clan/{slug}` (`app/clan/[slug]/page.tsx`): `api/clan-page-api.ts` reads the clan on the server with the visitor's cookies, once for the metadata and the page, and only a `404` shows the not-found page. After that `containers/ClanPageContainer.tsx` uses `useClan`. Editing is the Profile tool (`containers/ClanProfileContainer.tsx`, `model/edit-clan-form.ts`), which sends only the fields that changed. The Chat and Wars tabs are behind `clans.chat` and `clans.wars` and say "coming soon".
+* **Frontend:** `frontend/src/features/clans/`: `api/clans-api.ts` (every endpoint in Steps 20 to 22), `model/clan.ts` (types from the schema), `model/clan-labels.ts`, `model/clan-errors.ts`, `hooks/clan-keys.ts`, `hooks/use-clans.ts` (`useClans`, `useClan`, `useMyClan`, `useClanMembers`). The directory is `/clans` (`containers/ClanDirectoryContainer.tsx`), behind the `clans` flag. Search, focus and sort live in its URL (`model/directory-filters.ts`). The old address `/clan-wars` redirects there. Creating is a three-step dialog (`containers/CreateClanButtonContainer.tsx`, `CreateClanContainer.tsx`, `model/create-clan-form.ts`: limits, payload, which input and step an error belongs to), hidden while `clans.create` is off. The page is `/clan/{slug}` (`app/clan/[slug]/page.tsx`): `api/clan-page-api.ts` reads the clan on the server with the visitor's cookies, once for the metadata and the page, and only a `404` shows the not-found page. After that `containers/ClanPageContainer.tsx` uses `useClan`. Editing is the Profile tool (`containers/ClanProfileContainer.tsx`, `model/edit-clan-form.ts`), which sends only the fields that changed. The Chat tab (members only) is Step 32. The Wars tab is behind `clans.wars` and says "coming soon".
 * **How it works & Security (Interview-Grade):**
   * **Permissions come from `viewer`:** The server lists what the caller may do (`permissions.py` is the only table). Clients show controls from that list and never compare usernames. Every write checks again.
   * **Names:** Name and tag are unique ignoring case, enforced by the database. A disbanded clan keeps its name, slug and tag for `CLAN_NAME_RESERVE_DAYS` (90). There is no job for this: creating or renaming a clan first releases matching names whose time is up. Two people taking a name at once get one `201` and one `409` with the right code.
@@ -664,6 +665,7 @@ cd frontend; pnpm test -- --run
 
 * **Endpoints** (writes need session + CSRF + onboarding):
   * `PATCH /api/clans/{slug}/members/{username}` with `{ "role": "co_leader" | "officer" | "member" }` (`manage_roles`): `200` with the member
+  * `GET /api/clans/{slug}/members`: each member also has `muted_until` (Step 32), which is `null` unless the caller is that member or has `kick_members`
   * `DELETE /api/clans/{slug}/members/{username}` (`kick_members`): `204`
   * `GET /api/clans/{slug}/bans` (`kick_members`): `[{ user: { username, display_name, avatar_url }, reason, banned_by, created_at }]`, newest first
   * `POST /api/clans/{slug}/bans` with `{ "username", "reason"? }` (`kick_members`, reason up to 200 characters): `201` with the ban. Works for non-members too; removes a current member and cancels a pending application.
@@ -744,10 +746,11 @@ cd frontend; pnpm test -- --run
   | `clan_leader_changed`, `clan_disbanded` | all members |
 
 * **Where it lives:** `backend/apps/notifications/` (`services.notify`, `selectors.py`, `tasks.py`).
-* **Frontend:** `frontend/src/features/notifications/`: `model/notification-view.ts` (sentence and link for each kind), `hooks/use-notifications.ts` (the unread count, asked again every 60 seconds while the tab is visible and never when signed out; a changed count reloads the lists, and opening the bell always does), `containers/NotificationsContainer.tsx` (the page and the popover), used by `components/layout/top-header.tsx`.
+* **Frontend:** `frontend/src/features/notifications/`: `model/notification-view.ts` (sentence and link for each kind), `hooks/use-notifications.ts` (the unread count: asked again when a `notification.created` event arrives (Step 31), and every 60 seconds while the tab is visible in case none does; never when signed out. A changed count reloads the lists, and opening the bell always does), `containers/NotificationListener.tsx` (in the root layout, listens for the event), `containers/NotificationsContainer.tsx` (the page and the popover), used by `components/layout/top-header.tsx`.
 * **How it works & Security (Interview-Grade):**
   * **One function:** Any app calls `notify(recipient_ids, kind, actor=, clan=, post=, data=, dedupe_key=, replace=)`. Rows are written after the commit, so a rolled-back action notifies nobody, and a failure is logged without breaking the action. Nobody is told about their own action.
   * **No duplicates:** `(recipient, dedupe_key)` is unique when the key isn't empty. That is how following, unfollowing and following again notifies once. With `replace=True` the existing one gets the new content instead, and turns unread again at most once a day.
+  * **Live:** Each new notification, and a replaced one that turns unread again, sends `notification.created` with its `id` and `kind` to the recipient's event stream. A dropped duplicate sends nothing.
   * **Nothing leaks:** Notifications about a post the reader can no longer see are left out of the list and the count (`_visibility_q`, Step 12). Comment text isn't stored. `clan` is `null` while the clan is suspended, except for its members, and its `slug` is `null` once it is disbanded. Rejections and removals don't name the officer.
   * **Clean-up:** Deleting a user, post or clan deletes its notifications. The daily job `notifications-purge` (03:45 UTC) deletes those older than 90 days.
 
@@ -874,3 +877,74 @@ cd frontend; pnpm test -- --run
   * **The dry run is the real thing:** It runs the same code in a transaction and rolls it back, so its numbers can't come from different rules.
   * **One change at a time:** It locks the user's row first, as every change of progress does, so an import and a change by hand can't overwrite each other.
   * **Files are hostile:** The format is recognised by its contents, not its name. The file is never stored, and nothing from it is logged or repeated in an error.
+
+---
+
+## Step 31: Realtime Stream
+* **What it is:** One open connection per browser tab on which the server sends events as they happen. The browser never sends anything over it: writing goes through the ordinary endpoints.
+* **Endpoint:** `GET /api/realtime/stream` (session; Server-Sent Events, `text/event-stream`). Not part of the OpenAPI schema. It starts with the comment `: connected`.
+* **Status Codes:** `200`; `401` `not_authenticated`; `503` `service_unavailable` (Valkey can't be reached)
+* **Events:**
+
+  | Event | Data | Sent to |
+  |---|---|---|
+  | `notification.created` | `{ "id", "kind" }` | the recipient |
+  | `chat.message` | the message, as in Step 32 | everyone who can open the room |
+  | `chat.deleted` | `{ "id", "room_id" }` | the same people |
+  | `access_changed` | `{}` | somebody who joined or left a clan. The server ends the stream after it, so that the next one listens to the right clan. |
+  | `replaced` | `{}` | the oldest tab, when the same person opens a fourth. Its stream ends. |
+  | `ping` | `{}` | every stream that had nothing to send for 20 seconds |
+
+* **What it doesn't promise:** An event can be lost, for example while the connection is down. Nothing may depend on one arriving: after every (re)connect the page asks the ordinary endpoints for what it missed.
+* **Running it:**
+  * uvicorn with 2 workers, `--timeout-graceful-shutdown 10` (see `backend/Dockerfile`). `runserver` doesn't work for this.
+  * **The proxy in front must speak HTTP/2 to browsers.** With HTTP/1.1 a browser opens about 6 connections per site, and every tab's stream keeps one of them.
+  * The proxy must not buffer or compress this path, and must allow a response to stay silent for more than 20 seconds. The response asks for that with `X-Accel-Buffering: no` and `Cache-Control: no-cache`.
+  * Settings (`REALTIME_*` in `backend/config/settings/base.py`): 3 streams per person, a stream ends by itself after 30 ± 5 minutes, and a browser that stops reading is disconnected.
+* **Valkey:** pub/sub channels `rt:user:{id}` and `rt:clan:{id}`; sorted set `rt:streams:{user_id}` with a person's open streams (expires by itself).
+* **Load test:** `backend/scripts/stream_load.py` opens 500 streams against a running server and reports memory per worker, database connections, delivery delay and how fast ordinary requests stay. Use it before changing the number of workers.
+* **Frontend:** `frontend/src/features/realtime/`. `RealtimeProvider` is in the root layout, so there is one stream per tab and it stays open from page to page. It opens only for somebody who is signed in and has finished onboarding, and closes on sign-out or when the account changes.
+  * `useRealtimeEvent(type, handler)` listens. `useRealtimeCatchUp(handler)` runs after every connect. `useRealtimeConnection()` is `live`, `down` (gone for a minute) or `replaced`; in the last two, a feature asks for itself every 15 seconds.
+  * `model/realtime-client.ts` closes the browser's `EventSource` on every error, because on its own it reconnects at once and can't say that the session ended. It waits 1 to 30 seconds, longer after each failure and partly random (`model/backoff.ts`), checks the session, then connects. Silence for 65 seconds counts as a dead connection.
+  * A replaced tab connects again when it next comes to the front.
+* **Where it lives:** `backend/apps/realtime/`: `views.py`, `hub.py` (a worker's streams), `link.py` (its one Valkey connection), `registry.py` (streams per person), `publisher.py`.
+* **How it works & Security (Interview-Grade):**
+  * **One function:** Other apps call `publish(channel, type, data)` and it is sent after the commit, so a rolled-back change tells nobody. If Valkey is down the change still succeeds and the event is dropped.
+  * **No database while idle:** The session and the clan are read while the stream opens, and the connection is given back before the first event. Otherwise 500 open tabs would use 500 database connections. Only 10 streams per worker open at the same time.
+  * **Losing access is immediate:** Kicking somebody sends `access_changed` before anything else, and the worker stops passing them the clan's events at that point, without waiting for the browser.
+  * **One subscription per worker:** However many tabs are open, a worker has a single Valkey connection and subscribes to a channel once.
+
+---
+
+## Step 32: Clan Chat
+* **What it is:** Rooms for a clan's members, live through Step 31. All of it is behind the `clans.chat` flag, which starts off. Every clan has a main room, `general`, that is open to all its members and can't be closed.
+* **Endpoints** (for members; writes need session + CSRF + onboarding):
+  * `GET /api/chat/clans/{slug}/rooms`: `{ "rooms": [{ id, name, description, min_role, is_main, unread_count, last_message | null }], "muted_until" | null }`, the main room first. Only rooms the caller can open. `unread_count` stops at 99.
+  * `POST /api/chat/clans/{slug}/rooms` with `{ "name", "description"?, "min_role"? }` (permission `manage_rooms`): `201` with the room. Up to 5 besides the main one.
+  * `PATCH /api/chat/rooms/{id}` with any of the same fields (`manage_rooms`): `200`. `DELETE /api/chat/rooms/{id}` (`manage_rooms`): `204`, closes it for good.
+  * `GET /api/chat/rooms/{id}/messages?before=&after=&limit=`: `{ "items", "has_more" }`, oldest first, up to 50. Without `before` or `after` it is the newest page; both together are a `422`.
+  * `POST /api/chat/rooms/{id}/messages` with `{ "body", "client_id", "reply_to"? }`: `200` with the message. `body` is up to 1,000 characters of plain text. `client_id` is a UUID the client makes once per message: sending it again returns the message that is already there.
+  * `DELETE /api/chat/messages/{id}`: `204`. Your own, or one by somebody below you with `moderate_content`.
+  * `POST /api/chat/rooms/{id}/read` with `{ "message_id" }`: `204`. Never moves backwards.
+  * `POST /api/chat/messages/{id}/report` with `{ "reason": "harassment" | "offensive" | "politics_religion" | "spam" | "other" }`: `204`
+  * `PUT /api/chat/clans/{slug}/mutes/{username}` with `{ "hours": 1 | 24 | 168 }` (`kick_members`, towards lower roles): `200` `{ "username", "muted_until" }`. `DELETE` on the same address ends it: `204`.
+* **A message:** `{ id, room_id, client_id, author: { username, display_name, avatar_url }, body | null, reply_to: { id, author, body | null, deleted } | null, created_at, deleted }`. A deleted message has no `body`, also where it is quoted.
+* **Status Codes:**
+  * `400`: `invalid_name`, `not_allowed`, `main_room`, `FEATURE_DISABLED`; `401`
+  * `403`: `muted`, `clan_suspended` (members can still read), `insufficient_role`, `onboarding_required`
+  * `404`: `room_not_found`, `message_not_found`, also for everything the caller may not open; `member_not_found`
+  * `409`: `room_exists`, `too_many_rooms`, `client_id_used` (for another room), `already_reported`
+  * `422` `validation_error`; `429`: `slow_down` (10 messages in 10 seconds), `too_many_reports` (20 a day)
+* **Frontend:** The Chat tab of `/clan/[slug]` (members only, `?tab=chat&room={id}`), behind `FeatureGate flag="clans.chat"`, in `frontend/src/features/clans/`.
+  * `model/message-list.ts` merges pages, answers and events: sorted by id, each message once, a deleted one never comes back. `model/room-sync.ts` catches up after a reconnect or when the tab comes to the front: everything after the last known message, page by page, then the loaded messages again to find deletions and lost events.
+  * A sent message shows at once and is replaced by the server's copy, whichever of answer and event comes first. Without an answer in 15 seconds it offers Retry, with the same `client_id`.
+  * No event says that a room was made, renamed, restricted or closed. The list of rooms is asked for again after a connect, when the tab comes to the front, on a message from an unknown room, on a `404`, and when the viewer's role changes.
+  * After leaving or being kicked, `containers/ClanRealtimeListener.tsx` (in the root layout) removes the clan's messages from the React Query cache. An open chat closes and says why.
+* **Where it lives:** `backend/apps/chat/`: `access.py` (who can open what), `room_services.py`, `message_services.py`, `mute_services.py`, `report_services.py`, `selectors.py`, `events.py`, `tasks.py`, `admin.py`.
+* **How it works & Security (Interview-Grade):**
+  * **Who gets an event is decided after the commit:** An open room's messages go to the clan's channel, a restricted room's to the personal channels of those who can open it. Both the audience and the text are read again at that moment, so a room restricted or a message deleted meanwhile leaks nothing.
+  * **No message is skipped:** Sending locks the room, so messages become visible in the order of their ids. Otherwise somebody asking `after=` could see number 12 before 11 exists and never ask for 11 again.
+  * **No message is stored twice:** `(author, client_id)` is unique in the database, so two attempts at the same moment give one message.
+  * **Muting** is on the membership. Somebody who leaves and joins again is free of it: ban them to keep them out. A leader can't be muted.
+  * **Reports** keep a copy of the text and go to the SenkaiHub admin, where a message can be deleted too. Clan officers don't see them.
+  * **Deleted text** is kept 30 days for reports and then erased by the daily job `chat-erase-deleted` (04:15 UTC), unless a report on it is open.

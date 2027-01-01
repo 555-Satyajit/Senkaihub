@@ -80,7 +80,7 @@ export function ChatComposer({
             event.preventDefault();
             send();
           }}
-          className="max-h-36 min-h-10"
+          className="max-h-36 min-h-10 resize-none"
         />
         <Button type="submit" size="icon-lg" disabled={!canSend} aria-label="Send">
           <Send aria-hidden="true" />
