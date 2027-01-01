@@ -1,8 +1,9 @@
 "use client";
 
+import { useEffect, useRef } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCurrentUser } from "@/features/auth";
-import { retryClanQuery } from "@/features/clans";
+import { clanKeys, retryClanQuery } from "@/features/clans";
 import { useRealtimeEvent } from "@/features/realtime";
 import { fetchWarFront } from "../api/wars-api";
 import { nextChangeAt, pollDelay, serverTime } from "../model/war-clock";
@@ -25,7 +26,25 @@ export function useWarFront() {
   useRealtimeEvent("notification.created", ({ kind }) => {
     if (kind.startsWith("war_")) void queryClient.invalidateQueries({ queryKey: warKeys.all });
   });
+  useNewResults(query.data?.schedule.last_results_war_id);
   return query;
+}
+
+/**
+ * New results also change the history, the leaderboard and the clans' rank and points. Not
+ * everybody who is looking gets a notification about them.
+ */
+function useNewResults(lastResultsWarId: number | null | undefined) {
+  const queryClient = useQueryClient();
+  const known = useRef(lastResultsWarId);
+  useEffect(() => {
+    if (lastResultsWarId === undefined) return; // not loaded
+    const before = known.current;
+    known.current = lastResultsWarId;
+    if (before !== undefined && before !== lastResultsWarId) {
+      void queryClient.invalidateQueries({ queryKey: clanKeys.all });
+    }
+  }, [lastResultsWarId, queryClient]);
 }
 
 /**

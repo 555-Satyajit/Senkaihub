@@ -13,6 +13,7 @@ export { ClanMessage } from "./components/ClanMessage";
 export { ClanConfirmDialog } from "./components/ClanConfirmDialog";
 export { ClanListSkeleton } from "./components/ClanListSkeleton";
 export { runClanAction, useClanMutation } from "./hooks/use-clan-actions";
+export { clanKeys } from "./hooks/clan-keys";
 export { retryClanQuery } from "./hooks/use-clans";
 export { clanErrorCode } from "./model/clan-errors";
 export type { ClanConfirmation } from "./model/clan-confirmation";
