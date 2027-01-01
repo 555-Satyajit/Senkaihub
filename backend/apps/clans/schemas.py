@@ -5,6 +5,8 @@ from uuid import UUID
 from ninja import Field, Schema
 from pydantic import model_validator
 
+from apps.tracker.schemas import SeriesOut
+
 Focus = Literal["art", "cosplay", "theory", "watch_along", "general"]
 JoinPolicy = Literal["open", "approval", "invite"]
 Role = Literal["leader", "co_leader", "officer", "member"]
@@ -221,3 +223,22 @@ class ClanEventOut(Schema):
 class ClanEventPageOut(Schema):
     items: list[ClanEventOut]
     next_cursor: str | None
+
+
+class ClanVaultIn(Schema):
+    series_id: int
+
+
+class ClanVaultOut(Schema):
+    id: int
+    series: SeriesOut
+    my_unit: int  # the caller's progress; 0 without any
+    unlocked_count: int  # includes the caller's own posts
+    locked_count: int
+
+
+class LockedPostsOut(Schema):
+    """All that is said about locked posts: how many open after this episode or chapter."""
+
+    unlock_unit: int
+    count: int

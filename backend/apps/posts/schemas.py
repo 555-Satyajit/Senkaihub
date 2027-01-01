@@ -4,7 +4,7 @@ from uuid import UUID
 
 from ninja import Field, Schema
 
-from apps.clans.schemas import ClanMiniOut
+from apps.clans.schemas import ClanMiniOut, LockedPostsOut
 
 Provenance = Literal["original", "repost", "ai_assisted", "ai_generated"]
 Audience = Literal["public", "clan"]
@@ -109,6 +109,9 @@ class FeedPostOut(Schema):
     # Null without a clan, and while the clan is suspended or after it disbanded.
     clan: ClanMiniOut | None = None
     audience: Audience = "public"
+    # Set together for a post in a spoiler vault.
+    vault_id: int | None = None
+    unlock_unit: int | None = None
     image_url: str
     thumbnail_url: str = ""
     blur_data_url: str = ""
@@ -139,6 +142,10 @@ class PostDetailOut(FeedPostOut):
 class PaginatedFeedOut(Schema):
     items: list[FeedPostOut]
     next_cursor: str | None = None
+
+
+class VaultPostsOut(PaginatedFeedOut):
+    locked: list[LockedPostsOut]
 
 
 class ApexSpotlightOut(Schema):
@@ -203,6 +210,10 @@ class PostCreateIn(Schema):
     # The author's own clan, or nothing for the public feed. `audience="clan"` needs it.
     clan_slug: str | None = None
     audience: Audience = "public"
+    # A spoiler vault, and the episode or chapter after which the post is safe. The vault decides
+    # the clan and the audience, so those two can be left out.
+    vault_id: int | None = None
+    unlock_unit: int | None = None
     # A ready upload from /api/media/post-uploads: the only way to give a post an image.
     image_upload_id: UUID | None = None
     is_spoiler: bool = False
@@ -239,6 +250,8 @@ class PostOut(Schema):
     category: PostCategoryOut
     clan: ClanMiniOut | None = None
     audience: Audience = "public"
+    vault_id: int | None = None
+    unlock_unit: int | None = None
     image_url: str
     thumbnail_url: str = ""
     blur_data_url: str = ""

@@ -54,7 +54,10 @@ import {
 } from "../api/create-post-api";
 import { ApexGallerySwitch } from "../components/ApexGallerySwitch";
 import { PostTargetPicker } from "../components/PostTargetPicker";
+import { VaultTargetFields } from "../components/VaultTargetFields";
+import { vaultHref } from "@/features/clans";
 import { usePostTarget } from "../hooks/use-post-target";
+import { useUnlockUnit } from "../hooks/use-unlock-unit";
 import { targetPayload } from "../model/clan-target";
 import { PostImageAttachment } from "../components/PostImageAttachment";
 import { ProvenancePicker } from "../components/ProvenancePicker";
@@ -108,16 +111,23 @@ const SPOILER_SAFE_OPTIONS = [
 interface CreatePostContainerProps {
   /** The clan named in the page's address. It is preselected if it is the visitor's own. */
   requestedClan?: string | null;
+  /** The spoiler vault of that clan named in the address. Without it, nothing is posted. */
+  requestedVault?: string | null;
 }
 
-export function CreatePostContainer({ requestedClan = null }: CreatePostContainerProps) {
+export function CreatePostContainer({
+  requestedClan = null,
+  requestedVault = null,
+}: CreatePostContainerProps) {
   const router = useRouter();
   const fileInputRef = useRef<HTMLInputElement>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
 
   const [title, setTitle] = useState("");
   const [rawText, setRawText] = useState("");
-  const destination = usePostTarget(requestedClan);
+  const destination = usePostTarget(requestedClan, requestedVault);
+  const { target, isForVault } = destination;
+  const unlockUnit = useUnlockUnit(target);
   const [categories, setCategories] = useState<ApiPostCategory[]>([]);
   const [selectedCategory, setSelectedCategory] = useState<ApiPostCategory | null>(null);
   const [openCategoryCombobox, setOpenCategoryCombobox] = useState(false);
@@ -133,7 +143,8 @@ export function CreatePostContainer({ requestedClan = null }: CreatePostContaine
   const [image, setImage] = useState<{ file: File; previewUrl: string } | null>(null);
   const [imageProblem, setImageProblem] = useState<string | null>(null);
   const imageUpload = usePostImageUpload();
-  const [isSpoiler, setIsSpoiler] = useState(false);
+  const [hasSpoilerMark, setHasSpoilerMark] = useState(false);
+  const isSpoiler = hasSpoilerMark && !isForVault; // a vault hides its posts by itself
   const [spoilerThreshold, setSpoilerThreshold] = useState(SPOILER_SAFE_OPTIONS[2]);
   const [includeInGallery, setIncludeInGallery] = useState(false);
   const [provenanceDraft, setProvenanceDraft] = useState<ProvenanceDraft>(EMPTY_PROVENANCE);
@@ -163,7 +174,8 @@ export function CreatePostContainer({ requestedClan = null }: CreatePostContaine
   const provenance = image ? provenanceOf(provenanceDraft, aiMetadataDetected) : "original";
   const sourceProblem = sourceUrlProblem(provenance, provenanceDraft.sourceUrl);
   const hasUsableImage = image !== null && upload.phase !== "failed";
-  const canEnterGallery = canEnterApexGallery(selectedCategory, hasUsableImage, provenance);
+  const canEnterGallery =
+    !isForVault && canEnterApexGallery(selectedCategory, hasUsableImage, provenance);
 
   const handleSelectCategory = (cat: ApiPostCategory) => {
     setSelectedCategory(cat);
@@ -208,13 +220,17 @@ export function CreatePostContainer({ requestedClan = null }: CreatePostContaine
     setImage({ file, previewUrl: URL.createObjectURL(file) });
   };
 
-  const hasTarget = destination.target.status === "public" || destination.target.status === "clan";
+  const hasTarget = ["public", "clan", "vault"].includes(target.status);
   const canPost =
     hasTarget && canSubmitPost({ title, text: rawText, isOverLimit, upload: upload.phase });
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!canPost || isSubmitting) return;
+    if (target.status === "vault" && unlockUnit.unit === null) {
+      unlockUnit.reportProblem();
+      return;
+    }
     if (sourceProblem) {
       setShowSourceProblem(true);
       sourceUrlRef.current?.focus();
@@ -241,9 +257,10 @@ export function CreatePostContainer({ requestedClan = null }: CreatePostContaine
       title: title.trim(),
       caption: rawText.trim(),
       ...provenancePayload(provenance, provenanceDraft.sourceUrl),
-      ...targetPayload(destination.target, {
+      ...targetPayload(target, {
         membersOnly: destination.isMembersOnly,
         gallery: canEnterGallery && includeInGallery,
+        unlockUnit: unlockUnit.unit,
       }),
     };
 
@@ -260,7 +277,12 @@ export function CreatePostContainer({ requestedClan = null }: CreatePostContaine
         },
         submission.key
       );
-      const published = { ...created, clan_slug: created.clan?.slug ?? null };
+      const published = {
+        ...created,
+        clan_slug: created.clan?.slug ?? null,
+        vault_id: created.vault_id ?? null,
+        unlock_unit: created.unlock_unit ?? null,
+      };
       if (isEarlierVersion(published, content)) {
         toast.add({
           type: "info",
@@ -272,6 +294,7 @@ export function CreatePostContainer({ requestedClan = null }: CreatePostContaine
       setIsSubmitting(false);
       // They may have left the clan meanwhile: asking again makes the picker say so.
       if (content.clan_slug) destination.retry();
+      if (isForVault) destination.retryVault(); // it may have been archived
       if (needsImageAgain(err)) {
         clearImage(); // keeps the gallery and provenance choices for the image they add next
         setSubmitError(IMAGE_AGAIN_MESSAGE);
@@ -283,7 +306,7 @@ export function CreatePostContainer({ requestedClan = null }: CreatePostContaine
 
     pendingSubmission.current = null;
     setIsSubmitting(false);
-    router.push("/feed");
+    router.push(target.status === "vault" ? vaultHref(target.clanSlug, target.vault.id) : "/feed");
   };
 
   // SVG Circular Ring Progress calculations
@@ -407,9 +430,20 @@ export function CreatePostContainer({ requestedClan = null }: CreatePostContaine
 
         {/* Writing & Metadata Column (First on mobile, Right on desktop) */}
         <div className="flex flex-col gap-5 min-w-0 order-1 lg:order-2">
-          {destination.hasClans && (
+          {isForVault && (
+            <VaultTargetFields
+              target={target}
+              error={destination.vaultError}
+              onRetry={destination.retryVault}
+              unlockUnit={unlockUnit.text}
+              onUnlockUnitChange={unlockUnit.change}
+              showProblem={unlockUnit.showProblem}
+              disabled={isSubmitting}
+            />
+          )}
+          {destination.hasClans && !isForVault && (
             <PostTargetPicker
-              target={destination.target}
+              target={target}
               clan={destination.clan}
               isKnown={destination.isKnown}
               isSuspended={destination.isSuspended}
@@ -572,19 +606,21 @@ export function CreatePostContainer({ requestedClan = null }: CreatePostContaine
               <span>{image ? "Change Image" : "Image"}</span>
             </button>
 
-            <button
-              type="button"
-              onClick={() => setIsSpoiler((prev) => !prev)}
-              aria-pressed={isSpoiler}
-              className={`inline-flex items-center gap-2 min-h-[40px] px-3.5 py-2 rounded-full text-xs font-medium transition-colors cursor-pointer ${
-                isSpoiler
-                  ? "bg-primary/15 text-primary"
-                  : "text-muted-foreground hover:text-foreground hover:bg-secondary/70"
-              }`}
-            >
-              <ShieldAlert className="w-4 h-4" />
-              <span>Spoiler</span>
-            </button>
+            {!isForVault && (
+              <button
+                type="button"
+                onClick={() => setHasSpoilerMark((prev) => !prev)}
+                aria-pressed={isSpoiler}
+                className={`inline-flex items-center gap-2 min-h-[40px] px-3.5 py-2 rounded-full text-xs font-medium transition-colors cursor-pointer ${
+                  isSpoiler
+                    ? "bg-primary/15 text-primary"
+                    : "text-muted-foreground hover:text-foreground hover:bg-secondary/70"
+                }`}
+              >
+                <ShieldAlert className="w-4 h-4" />
+                <span>Spoiler</span>
+              </button>
+            )}
 
             <button
               type="button"
@@ -651,7 +687,7 @@ export function CreatePostContainer({ requestedClan = null }: CreatePostContaine
               disabled={isSubmitting}
             />
           )}
-          {needsAiCategory(selectedCategory, hasUsableImage, provenance) && (
+          {!isForVault && needsAiCategory(selectedCategory, hasUsableImage, provenance) && (
             <p className="text-xs text-muted-foreground">
               AI work can enter the Apex Gallery only in AI categories.
             </p>

@@ -29,6 +29,8 @@ describe("isEarlierVersion", () => {
       source_url: "",
       audience: "clan",
       clan_slug: "alpha",
+      vault_id: 7,
+      unlock_unit: 12,
     };
     expect(isEarlierVersion({ ...sent }, sent)).toBe(false);
     expect(isEarlierVersion({ ...sent, caption: "ink" }, sent)).toBe(true);
@@ -37,6 +39,10 @@ describe("isEarlierVersion", () => {
     expect(isEarlierVersion({ ...sent, audience: "public" }, sent)).toBe(true);
     expect(isEarlierVersion({ ...sent, clan_slug: null }, sent)).toBe(true);
     expect(earlierVersionText({ ...sent, audience: "public" }, sent)).toContain("everyone can see it");
+    expect(isEarlierVersion({ ...sent, vault_id: null }, sent)).toBe(true);
+    expect(isEarlierVersion({ ...sent, unlock_unit: 3 }, sent)).toBe(true);
+    expect(earlierVersionText({ ...sent, vault_id: null }, sent)).toContain("first sent it");
+    expect(earlierVersionText({ ...sent, unlock_unit: 3 }, sent)).toContain("safe after 3");
     expect(earlierVersionText({ ...sent, caption: "ink" }, sent)).toContain("weren’t saved");
   });
 });

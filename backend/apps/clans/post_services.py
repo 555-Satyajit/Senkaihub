@@ -32,7 +32,9 @@ def _lock_post(clan: Clan, public_id: UUID, actor) -> Post:
 
 def _record(clan: Clan, kind: str, post: Post, actor) -> None:
     # Not the title: a members-only post taken out of the clan is its author's business again.
-    record_event(clan, kind, actor=actor, target=post.author, details={"post": str(post.public_id)})
+    # Not the author of a vault post either: officers who are behind read the log too.
+    target = post.author if post.vault_id is None else None
+    record_event(clan, kind, actor=actor, target=target, details={"post": str(post.public_id)})
 
 
 def _make_room_for_pin(clan: Clan, actor) -> None:
@@ -63,6 +65,8 @@ def pin_post(actor, slug: str, public_id: UUID) -> None:
     with transaction.atomic():
         clan, _ = access.lock_clan_to_manage(slug, actor, "moderate_content")
         post = _lock_post(clan, public_id, actor)
+        if post.vault_id is not None:
+            raise RuleViolation("vault_post_not_pinnable", "Posts in a vault can't be pinned.")
         if post.clan_pinned_at is not None:
             return
         _make_room_for_pin(clan, actor)
@@ -83,10 +87,12 @@ def remove_post(actor, slug: str, public_id: UUID) -> None:
     """Take a post out of the clan without deleting it.
 
     The audience stays as it is, so a members-only post is its author's alone from now on.
-    Removing one must never make it public.
+    Removing one must never make it public. It leaves its vault too.
     """
     with transaction.atomic():
         clan, _ = access.lock_clan_to_manage(slug, actor, "moderate_content")
         post = _lock_post(clan, public_id, actor)
-        Post.objects.filter(pk=post.pk).update(clan=None, clan_pinned_at=None)
+        Post.objects.filter(pk=post.pk).update(
+            clan=None, clan_pinned_at=None, vault=None, unlock_unit=None
+        )
         _record(clan, ClanEvent.Kind.POST_REMOVED, post, actor)

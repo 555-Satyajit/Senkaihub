@@ -1,10 +1,12 @@
 export const BAN_REASON_MAX = 200;
 
-/** A question asked before something that can't be undone. */
+/** A question asked before something that can't be undone, or that shows what was hidden. */
 export interface ClanConfirmation {
   title: string;
   text: string;
   confirmLabel: string;
+  /** Nothing is lost by it, so the button isn't red. */
+  isHarmless?: boolean;
   /** An optional line to send along, such as the reason for a ban. */
   note?: { label: string; maxLength: number };
   /** The button only works once exactly this has been typed. */

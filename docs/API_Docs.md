@@ -201,7 +201,7 @@ cd frontend; pnpm test -- --run
 ## Step 11: Create Post, Media Upload & Categories
 * **Endpoints:**
   * Categories: `GET /api/posts/categories`
-  * Create post: `POST /api/posts/` with `{ "title", "caption", "category_slug", "clan_slug", "audience", "image_upload_id", "is_spoiler", "include_in_gallery", "provenance", "source_url", "spoiler_threshold", "poll_options", "poll_duration" }` (optional `Idempotency-Key` header). `provenance` is one of `original` (default), `repost`, `ai_assisted`, `ai_generated`; `source_url` defaults to `""`. `image_upload_id` is the id of a `ready` upload from Step 16. `clan_slug` (default `null`, the public feed) posts to the caller's own clan; `audience` is `public` (default) or `clan` (members-only, needs `clan_slug`).
+  * Create post: `POST /api/posts/` with `{ "title", "caption", "category_slug", "clan_slug", "audience", "image_upload_id", "is_spoiler", "include_in_gallery", "provenance", "source_url", "spoiler_threshold", "poll_options", "poll_duration" }` (optional `Idempotency-Key` header). `provenance` is one of `original` (default), `repost`, `ai_assisted`, `ai_generated`; `source_url` defaults to `""`. `image_upload_id` is the id of a `ready` upload from Step 16. `clan_slug` (default `null`, the public feed) posts to the caller's own clan; `audience` is `public` (default) or `clan` (members-only, needs `clan_slug`). For a post in a spoiler vault send `vault_id` and `unlock_unit` instead (Step 29).
 * **Status Codes:**
   * Categories: `200 OK` (returns `list[PostCategoryOut]`, including `is_gallery_eligible`: whether posts in this category may opt into the Apex Art Gallery)
   * Create post: `201 Created` (returns `PostOut` with `public_id` `uuid.uuid4`, `clan` (`{ slug, name, tag, crest_url } | null`), `audience`, `include_in_gallery`, `provenance`, `source_url`, `poll_options`, `created_at`; an idempotent replay returns the same fields), `400` (invalid/inactive category; `clan_required`: `audience: "clan"` without a clan; `clan_only_not_in_gallery`: members-only with `include_in_gallery=true`; `invalid_image_upload`: the `image_upload_id` is unknown, someone else's, a banner, not `ready`, or already used), `401`, `403` (missing/invalid CSRF, `onboarding_required`, or `apex_banned` "You can't enter posts into The Apex right now." for `include_in_gallery=true` while a strike bans the author, see Step 15; `not_a_member` or `clan_suspended` for `clan_slug`), `404` (`clan_not_found`), `409` (a request with the same `Idempotency-Key` is still in progress), `422` (empty title, >2000 char caption, missing `spoiler_threshold` when `is_spoiler=true`, invalid poll options, or `include_in_gallery=true` without an image or in a category with `is_gallery_eligible=false`; `gallery_repost` "Reposts can't enter the Apex Gallery." for `include_in_gallery=true` on a `repost`; `gallery_ai_category` for `include_in_gallery=true` on AI work outside an `is_ai_category` category; `validation_error` for an unknown `provenance`; `source_url_required` "Reposts need a link to the original." for a `repost` without `source_url`; `invalid_source_url` for a `source_url` that is longer than 500 characters, not a well-formed `http`/`https` URL, contains credentials (`user@host`), or points at our own `FRONTEND_URL` or `R2_PUBLIC_BASE_URL` host or a subdomain of either)
@@ -225,7 +225,7 @@ cd frontend; pnpm test -- --run
 ## Step 12: Feed, Soul Shards, Polls & Comments
 * **Endpoints:**
   * Feed: `GET /api/posts/?cursor=<ts|id>&category_slug=<slug>&clan=<slug>&author_username=<username>&limit=10` (`limit` 1–30)
-  * Post detail: `GET /api/posts/{public_id}`
+  * Post detail: `GET /api/posts/{public_id}`. A clan member who is behind in the post's spoiler vault gets `403` `vault_locked` (Step 29). Feeds never contain vault posts.
   * Toggle Soul Shard: `POST /api/posts/{public_id}/shard` -> `{ "sharded": bool, "likes_count": int }`
   * Vote on poll: `POST /api/posts/{public_id}/vote` with `{ "option_id": <int> }`
   * Toggle bookmark: `POST /api/posts/{public_id}/bookmark` -> `{ "bookmarked": bool }`
@@ -715,7 +715,7 @@ cd frontend; pnpm test -- --run
   * `GET /api/clans/{slug}/pinned` (public): up to three pinned posts the caller may see, newest pin first, in the feed's shape
   * `PUT /api/clans/{slug}/posts/{public_id}/pin` and `DELETE` on the same path: `204`, also when nothing changes
   * `DELETE /api/clans/{slug}/posts/{public_id}`: take a post out of the clan, `204`
-* **Errors:** `403` `insufficient_role`, `not_a_member`, `clan_suspended`; `404` `clan_not_found`, `post_not_found` (not in this clan, or not visible to the caller); `409` `too_many_pins`
+* **Errors:** `403` `insufficient_role`, `not_a_member`, `clan_suspended`; `404` `clan_not_found`, `post_not_found` (not in this clan, or not visible to the caller); `409` `too_many_pins`; `400` `vault_post_not_pinnable` (Step 29)
 * **Where it lives:** `backend/apps/clans/post_services.py`, `post_selectors.py`.
 * **Frontend:** `frontend/src/features/clans/containers/ClanFeedContainer.tsx` (pinned first and not repeated below, officer items in the post's menu), `api/clan-posts-api.ts`, `hooks/use-clan-posts.ts`, `model/clan-feed.ts`.
 * **How it works & Security (Interview-Grade):**
@@ -792,3 +792,85 @@ cd frontend; pnpm test -- --run
   * **History:** Every admin action writes an event and an admin log entry. The API never names the admin.
   * **Last activity:** `User.last_active_at` is set by `GET /api/users/me` and by writes, at most once an hour through the cache key `users:active:<id>`, and skipped while the cache is down. It isn't exposed.
   * **Inactive leaders:** The daily job `clans-replace-inactive-leaders` (04:00 UTC) looks for active clans whose leader hasn't been here for `CLAN_LEADER_INACTIVE_DAYS` (30), was deactivated, or is missing. The longest-serving active co-leader takes over, else officer, else member. The old leader becomes a member. If nobody is active, nothing changes. Each clan has its own transaction and is checked again under its lock, so running twice is harmless and one failure doesn't stop the rest.
+
+---
+
+## Step 28: Series and Progress
+* **What it is:** The anime and manga that spoiler vaults are about (Step 29), and how far each person is in them. A unit is an episode for anime and a chapter for manga.
+* **Endpoints** (`/api/tracker`):
+  * `GET /series?q=&kind=anime|manga&cursor=` (public): `{ "items": [{ id, title, title_native, kind, total_units | null, total_confirmed }], "next_cursor" }`, 20 per page. Exact titles first, then titles that start with `q`, then the rest. An `x` also finds `×` ("Spy × Family").
+  * `GET /me/progress` (signed in): `[{ series, unit, source: "self" | "file", updated_at }]`, last changed first.
+  * `PUT /me/progress/{series_id}` with `{ "unit" }` (session + CSRF + onboarding): `200` with the saved row. Creates or updates, and may go down. 0 means not started.
+  * `DELETE /me/progress/{series_id}` (session + CSRF + onboarding): `204`, also when there was nothing.
+* **Status Codes:** `400` `unit_too_high` (above a confirmed total, or above 10,000 without one), `invalid_cursor`; `401`; `403` `onboarding_required`; `404` `series_not_found`; `422` `validation_error`
+* **Filling the catalogue:** run `python manage.py import_wikidata_series` by hand. `--limit 400` takes at most 400 anime and 400 manga, for local use. It prints what was created, updated, unchanged and skipped, and why.
+  * It reads `query.wikidata.org` with a generic client name and no personal details. Wikidata is public domain (CC0). No AniList or MyAnimeList API is used, and no cover images.
+  * It matches on the Wikidata id, so it is safe to run again, also after an error. It never deletes, and never changes a series an admin edited (`is_curated`).
+  * Skipped: items without an English label, items with both an anime and a manga ID, and items that changed between the two. An ID that belongs to another series is left out and reported.
+  * Totals are hints: `total_confirmed` stays false, so they never limit anyone. Two different counts on Wikidata leave the total empty. Manga have none, because Wikidata has no chapter count here.
+  * Afterwards, open **Series** in the admin. The filter "needs checking" finds series without a total, with an unconfirmed one, or with more than one MyAnimeList ID. Saving a series there marks it curated.
+* **Where it lives:** `backend/apps/tracker/`: `models.py` (`Series`, `SeriesExternalId`, `UserProgress`), `selectors.py`, `services.py`, `wikidata.py` (queries), `catalogue_services.py` (saving).
+* **How it works & Security (Interview-Grade):**
+  * **Private:** Only the two `me` endpoints return progress, and only the caller's own.
+  * **One change at a time:** Every change of progress locks the user's row first. Two first saves for one series give one row, and the later one wins.
+  * **Whole items only:** Wikidata's service returns one row per combination of values. The queries group by item and ask for 200 items at a time, so an item with two IDs is never split across pages.
+
+---
+
+## Step 29: Spoiler Vaults
+* **What it is:** A clan's discussion of one series. Every post in it is "safe after" an episode or chapter, and opens for a member once their progress (Step 28) reaches it. All of it is behind the `clans.vaults` flag, which starts off.
+* **Endpoints** (for members; writes need session + CSRF + onboarding):
+  * `GET /api/clans/{slug}/vaults`: the open vaults by title, `[{ id, series, my_unit, unlocked_count, locked_count }]`. `series` is as in Step 28, `my_unit` is 0 without progress.
+  * `POST /api/clans/{slug}/vaults` with `{ "series_id" }` (permission `manage_vaults`): `201` with the vault. One open vault per clan and series.
+  * `DELETE /api/clans/{slug}/vaults/{id}` (permission `manage_vaults`): `204`. Archives it for good. The posts are kept, and only their authors can still open them, with a direct link: no list shows them.
+  * `GET /api/clans/{slug}/vaults/{id}/posts?cursor=`: `{ "items": FeedPost[], "next_cursor", "locked": [{ "unlock_unit", "count" }] }`. Items are the posts the caller has unlocked and their own, newest first, 20 per page. Of the others there is only a count per episode or chapter.
+  * `POST /api/posts/` (Step 11) with `vault_id` and `unlock_unit`. The vault sets the clan and the audience; leave both out, or send matching ones.
+* **The locked answer:** `GET /api/posts/{public_id}` for a clan member who is behind:
+  ```json
+  { "code": "vault_locked", "message": "Locked until you reach episode 12 of Frieren.", "fields": null,
+    "vault": { "clan_slug": "alpha", "vault_id": 7, "series_title": "Frieren", "series_kind": "anime", "unlock_unit": 12 } }
+  ```
+  It contains nothing of the post. `vault` appears in no other error. Everybody else gets the same `404` as for a post that doesn't exist.
+* **Status Codes:**
+  * `400`: `invalid_unlock_unit` (below 1, above a confirmed total, above 10,000, or sent without a vault), `vault_mismatch` (the request names another clan or a public audience), `clan_only_not_in_gallery`, `vault_post_not_pinnable`, `invalid_cursor`, `FEATURE_DISABLED`
+  * `401`; `403`: `vault_locked`, `insufficient_role`, `clan_suspended` (members can still read), `onboarding_required`
+  * `404`: `vault_not_found` (also for outsiders and archived vaults), `series_not_found`, `clan_not_found`; `409` `vault_exists`
+* **Frontend:** The Vaults tab of `/clan/[slug]` (members only) and `/clan/[slug]/vaults/[id]`, both behind `FeatureGate flag="clans.vaults"`, in `frontend/src/features/clans/`; series search and progress in `frontend/src/features/tracker/`.
+  * Going up asks first when it opens posts ("This unlocks posts up to episode 12."). Going down takes the posts and notifications out of the React Query cache before asking for them again, so nothing that is locked again comes back on screen.
+  * "Post in vault" opens `/create-post?clan={slug}&vault={id}`. If that vault can't be loaded, the page says so and posts nothing anywhere else.
+  * `/post/[id]` turns `vault_locked` into a "Locked until episode N" page that links to the vault. Its title and description are the same for every locked post and name neither the series nor the episode.
+* **Where it lives:** `backend/apps/clans/`: `vault_services.py`, `vault_selectors.py`, `vault_access.py`, `ClanVault`. `Post.vault` and `Post.unlock_unit` in `backend/apps/posts/models.py`. The rule is in `_visibility_q` (`backend/apps/posts/selectors.py`).
+* **How it works & Security (Interview-Grade):**
+  * **Locked means not sent:** The rule is one clause of `_visibility_q`, the only copy, which the detail page, comments, shards, votes, bookmarks, reports, views and notifications all filter with. Officers who are behind are locked out too. Reports still reach the admins.
+  * **Counts use the same rule:** The locked counts are the posts `_visibility_q` refuses, grouped in one query, so a count can't disagree with what opens. The number of queries doesn't grow with the vault.
+  * **A total confirmed later:** When an admin confirms a total below a post's `unlock_unit`, nobody could reach that unit any more. Reaching the total is then enough, and the locked counts and the `vault_locked` answer name the total. The post keeps its own `unlock_unit`, so raising the total undoes it.
+  * **Progress may go down:** Then posts lock again at once. Nothing is cached per viewer.
+  * **Officers:** Vault posts can't be pinned. Taking one out of the clan takes it out of the vault too, and the activity log doesn't name its author, because officers who are behind read the log.
+  * **Nothing is deleted by accident:** A series with vaults can't be deleted, and the admin offers no way to delete a vault, because its posts would go with it.
+
+---
+
+## Step 30: Import a List File
+* **What it is:** Sets progress (Step 28) in many series at once from a list kept elsewhere. Today it reads spreadsheets saved as CSV, from any site or program. Every source goes through the same matching and the same rules; only the reader differs.
+* **Endpoints** (session + CSRF + onboarding):
+  * `POST /api/tracker/me/import/read` (`multipart/form-data`): says what the file would change and saves nothing.
+    * `file`: the list. Optional `title`, `unit`, `kind`: the positions of those columns, counted from 0. Without them the usual names are recognised ("Title", "Progress", "Episodes watched"). "Episodes" and "Chapters" are not, because they usually say how many a series has. `default_kind` (`anime` or `manga`, default `anime`) is for rows that don't say.
+    * `200`:
+      ```json
+      { "column_names": ["Title", "Progress"], "columns": { "title": 0, "unit": 1, "kind": null },
+        "matches": [{ "series": { "...": "as in Step 28" }, "unit": 12, "current_unit": 5 }],
+        "already_count": 3, "unmatched_count": 1, "unmatched": [{ "title": "Some Show", "reason": "not_found" }] }
+      ```
+      `matches` has only what would raise progress. `columns.title` or `columns.unit` is null when it wasn't recognised: ask the user and send the file again. `unmatched` has the first 50; `reason` is `not_found`, `several_series`, `repeated` (one series with different progress in several rows) or `unclear_progress` (not a plain number, such as "S2 E5").
+  * `POST /api/tracker/me/import` with `{ "entries": [{ "series_id", "unit" }], "dry_run" }`: raises progress to what the user picked and answers `{ "updated", "unchanged", "unlocks" }`. `unlocks` is the number of vault posts (Step 29) it opens, 0 while `clans.vaults` is off. With `dry_run: true` nothing is saved.
+* **Limits:** 5 MB, 5,000 rows, 50 columns, and 30 requests per hour and user for both endpoints together (Valkey key `list_import:{user_id}`, 1 hour).
+* **Status Codes:** `400` `invalid_file` (empty, not UTF-8 or UTF-16 text, or no row of column names), `unsupported_file` (another format, such as `.xlsx`, XML or JSON), `too_many_entries`, `invalid_columns`, `duplicate_series`; `401`; `403` `onboarding_required`; `404` `series_not_found`; `413` `file_too_large`; `422` `validation_error`; `429` `too_many_imports`
+* **Adding a source:** write a reader in `list_files.py` that returns a `ListFile`, and recognise the format by its contents in `read_list`. MyAnimeList and AniList exports have no reader yet.
+* **Frontend:** "Import a list" on a vault's page opens `ImportListContainer` in `frontend/src/features/tracker/`. The user ticks the matches, sees what changes (the dry run), then confirms. The template is `frontend/public/senkaihub-list-template.csv`.
+* **Where it lives:** `backend/apps/tracker/`: `list_files.py` (formats), `import_services.py` (matching and saving). The unlock count is `open_vault_post_count` in `backend/apps/clans/vault_selectors.py`.
+* **How it works & Security (Interview-Grade):**
+  * **The user decides:** Titles are compared without case, spaces and punctuation, and that can still be the wrong series. So a match is only a suggestion, and none is ticked at first.
+  * **Progress only goes up:** An import never lowers anything, so an old file can't lock posts again. Units above a series' limit are cut to it.
+  * **The dry run is the real thing:** It runs the same code in a transaction and rolls it back, so its numbers can't come from different rules.
+  * **One change at a time:** It locks the user's row first, as every change of progress does, so an import and a change by hand can't overwrite each other.
+  * **Files are hostile:** The format is recognised by its contents, not its name. The file is never stored, and nothing from it is logged or repeated in an error.

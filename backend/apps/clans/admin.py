@@ -5,7 +5,7 @@ from django.core.exceptions import PermissionDenied
 from unfold.admin import ModelAdmin
 
 from apps.clans import safety_services
-from apps.clans.models import Clan, ClanApplication, ClanBan, ClanEvent, ClanMembership
+from apps.clans.models import Clan, ClanApplication, ClanBan, ClanEvent, ClanMembership, ClanVault
 from common.errors import RuleViolation
 
 
@@ -116,3 +116,12 @@ class ClanEventAdmin(ReadOnlyAdmin):
     list_filter = ("kind",)
     list_select_related = ("clan", "actor", "target")
     search_fields = ("clan__name", "clan__tag", "actor__username", "target__username")
+
+
+@admin.register(ClanVault)
+class ClanVaultAdmin(ReadOnlyAdmin):
+    """Never deletable here: a vault's posts are its members' work, and would go with it."""
+
+    list_display = ("series", "clan", "created_by", "created_at", "archived_at")
+    list_select_related = ("series", "clan", "created_by")
+    search_fields = ("series__title", "clan__name", "clan__tag")

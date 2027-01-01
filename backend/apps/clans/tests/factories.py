@@ -1,6 +1,7 @@
 import factory
 
-from apps.clans.models import Clan, ClanMembership, ClanRole
+from apps.clans.models import Clan, ClanMembership, ClanRole, ClanVault
+from apps.tracker.tests.factories import SeriesFactory
 from apps.users.tests.factories import UserFactory
 
 
@@ -41,3 +42,11 @@ def add_user(clan: Clan, role: str = ClanRole.MEMBER, **user_fields):
     ClanMembershipFactory(clan=clan, user=user, role=role)
     Clan.objects.filter(pk=clan.pk).update(member_count=clan.memberships.count())
     return user
+
+
+class ClanVaultFactory(factory.django.DjangoModelFactory):
+    class Meta:
+        model = ClanVault
+
+    clan = factory.SubFactory(ClanFactory)
+    series = factory.SubFactory(SeriesFactory)

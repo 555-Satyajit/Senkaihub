@@ -1,14 +1,15 @@
 "use client";
 
 import type { ComponentType, ReactNode } from "react";
-import { LayoutGrid, MessageSquare, Settings, Swords, Users } from "lucide-react";
+import { LayoutGrid, LibraryBig, MessageSquare, Settings, Swords, Users } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { FeatureGate } from "@/features/flags/components/FeatureGate";
-import { CLAN_TABS, type ClanTab } from "../model/clan-tabs";
+import type { ClanTab } from "../model/clan-tabs";
 
 const TABS: Record<ClanTab, { label: string; icon: ComponentType<{ className?: string; "aria-hidden"?: "true" }>; flag?: string }> = {
   feed: { label: "Feed", icon: LayoutGrid },
+  vaults: { label: "Vaults", icon: LibraryBig, flag: "clans.vaults" },
   chat: { label: "Chat", icon: MessageSquare, flag: "clans.chat" },
   wars: { label: "Wars", icon: Swords, flag: "clans.wars" },
   members: { label: "Members", icon: Users },
@@ -18,16 +19,16 @@ const TABS: Record<ClanTab, { label: string; icon: ComponentType<{ className?: s
 interface ClanTabsProps {
   tab: ClanTab;
   onTabChange: (tab: ClanTab) => void;
-  canManage: boolean;
+  /** The ones the viewer has. */
+  tabs: ClanTab[];
   /** The panels, as TabsContent. */
   children: ReactNode;
 }
 
 /** The clan page's tabs: a row above the content or, on a phone, the clan's own bottom bar. */
-export function ClanTabs({ tab, onTabChange, canManage, children }: ClanTabsProps) {
-  const shown = CLAN_TABS.filter((name) => name !== "manage" || canManage);
+export function ClanTabs({ tab, onTabChange, tabs, children }: ClanTabsProps) {
   const each = (render: (name: ClanTab) => ReactNode) =>
-    shown.map((name) => {
+    tabs.map((name) => {
       const { flag } = TABS[name];
       if (!flag) return render(name);
       return (
@@ -71,7 +72,7 @@ export function ClanTabs({ tab, onTabChange, canManage, children }: ClanTabsProp
                 variant="ghost"
                 aria-current={isActive ? "page" : undefined}
                 onClick={() => onTabChange(name)}
-                className={`h-full flex-1 flex-col gap-1 rounded-none text-xs ${
+                className={`h-full min-w-0 flex-1 flex-col gap-1 rounded-none px-1 text-xs ${
                   isActive ? "font-bold text-primary" : "text-muted-foreground"
                 }`}
               >

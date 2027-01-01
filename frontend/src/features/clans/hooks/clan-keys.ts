@@ -13,5 +13,11 @@ export const clanKeys = {
   invites: (slug: string) => ["clans", "invites", slug] as const,
   invite: (code: string, username: string) => ["clans", "invite", code, username] as const,
   events: (slug: string) => ["clans", "events", slug] as const,
+  /** Per account too: progress and open posts are the viewer's own. */
+  vaults: (slug: string, username: string) => ["clans", "vaults", username, slug] as const,
+  /** The posts of every vault. They hold what the viewer's progress had opened. */
+  allVaultPosts: ["clans", "vault-posts"] as const,
+  vaultPosts: (slug: string, vaultId: number, username: string) =>
+    ["clans", "vault-posts", username, slug, vaultId] as const,
   bans: (slug: string) => ["clans", "bans", slug] as const,
 };

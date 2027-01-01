@@ -6,13 +6,17 @@ from uuid import UUID
 
 from django.conf import settings
 from django.core.cache import cache
-from django.db.models import Case, Exists, OuterRef, Q, QuerySet, Subquery, When
+from django.db.models import Case, Exists, F, OuterRef, Q, QuerySet, Subquery, When
 from ninja.errors import HttpError
 
 from apps.clans import access
 from apps.clans.models import Clan, ClanMembership
 from apps.clans.selectors import clan_mini
+from apps.flags.services import is_feature_enabled
+from apps.tracker.models import UserProgress
+from apps.tracker.selectors import unit_name
 from apps.users.models import Follow
+from common.errors import RuleViolation, VaultLockOut
 
 from . import shard_store
 from .admin import CATEGORIES_CACHE_KEY
@@ -57,6 +61,9 @@ def _visibility_q(viewer) -> Q:
     - Authors see their own posts.
     - Public posts are for everyone, except that a private account's are for its followers only.
     - Members-only posts are for the clan's current members, whatever the author's account.
+    - One in a spoiler vault opens only once the member's progress reaches its `unlock_unit`, and
+      only while the vault is open. Nobody can get past a confirmed total, so reaching that is
+      enough too; `unlock_unit_now` names the unit that results.
     """
     public = Q(audience=Post.Audience.PUBLIC)
     if not viewer or not viewer.is_authenticated:
@@ -69,8 +76,29 @@ def _visibility_q(viewer) -> Q:
     # Never compare with None: that becomes IS NULL, which matches every members-only post that
     # was taken out of its clan.
     if clan_id is not None:
-        visible |= Q(audience=Post.Audience.CLAN, clan_id=clan_id)
+        reached = UserProgress.objects.filter(
+            Q(unit__gte=OuterRef("unlock_unit"))
+            | Q(series__total_confirmed=True, unit__gte=F("series__total_units")),
+            user=viewer,
+            series=OuterRef("vault__series"),
+        )
+        open_vault = Q(vault__clan_id=clan_id, vault__archived_at__isnull=True)
+        visible |= Q(audience=Post.Audience.CLAN, clan_id=clan_id) & (
+            Q(vault__isnull=True) | (open_vault & Q(Exists(reached)))
+        )
     return visible
+
+
+def unlock_unit_now() -> Case:
+    """The unit that opens a vault post by _visibility_q: its own, or a lower confirmed total."""
+    return Case(
+        When(
+            vault__series__total_confirmed=True,
+            vault__series__total_units__lt=F("unlock_unit"),
+            then=F("vault__series__total_units"),
+        ),
+        default=F("unlock_unit"),
+    )
 
 
 def serialize_post_clan(post: Post) -> dict | None:
@@ -108,6 +136,8 @@ def _serialize_feed_post(
         "category": post.category,
         "clan": serialize_post_clan(post),
         "audience": post.audience,
+        "vault_id": post.vault_id,
+        "unlock_unit": post.unlock_unit,
         "image_url": post.image_url,
         "thumbnail_url": post.thumbnail_url,
         "blur_data_url": post.blur_data_url,
@@ -330,9 +360,12 @@ def list_feed_posts(
     author_username: str | None = None,
     limit: int = 10,
 ) -> dict:
-    """Return cursor-paginated feed posts with zero N+1 queries."""
+    """Return cursor-paginated feed posts with zero N+1 queries.
+
+    Vault posts appear only in their vault, for their author too.
+    """
     limit = max(1, min(limit, 30))
-    visible = _visibility_q(viewer)
+    visible = _visibility_q(viewer) & Q(vault__isnull=True)
     qs = feed_query(visible)
 
     if category_slug:
@@ -378,8 +411,46 @@ def list_feed_posts(
     }
 
 
+def _vault_locked(viewer, public_id: UUID) -> RuleViolation | None:
+    """The answer for a member whose progress doesn't reach this post yet.
+
+    For a post that _visibility_q has refused. None for everyone else, who must not learn that
+    the post exists. Names the series and the unit, and nothing of the post.
+    """
+    if _viewer_id(viewer) is None or not is_feature_enabled("clans.vaults"):
+        return None
+    lock = (
+        Post.objects.filter(
+            public_id=public_id,
+            vault__archived_at__isnull=True,
+            vault__clan__memberships__user=viewer,
+        )
+        .values(
+            "vault_id",
+            unit=unlock_unit_now(),
+            clan_slug=F("vault__clan__slug"),
+            series_title=F("vault__series__title"),
+            series_kind=F("vault__series__kind"),
+        )
+        .first()
+    )
+    if lock is None:
+        return None
+    lock["unlock_unit"] = lock.pop("unit")
+    unit = f"{unit_name(lock['series_kind'])} {lock['unlock_unit']}"
+    return RuleViolation(
+        "vault_locked",
+        f"Locked until you reach {unit} of {lock['series_title']}.",
+        status=403,
+        vault=VaultLockOut(**lock),
+    )
+
+
 def get_post_detail(*, viewer, public_id: UUID) -> dict:
-    """Return a single post with comments, 404 if the viewer may not see it."""
+    """Return a single post with comments, 404 if the viewer may not see it.
+
+    Members who are behind in its vault get 403 `vault_locked` instead.
+    """
     post = (
         Post.objects.filter(_visibility_q(viewer), public_id=public_id)
         .select_related("author", "category", "clan")
@@ -388,7 +459,7 @@ def get_post_detail(*, viewer, public_id: UUID) -> dict:
         .first()
     )
     if post is None:
-        raise HttpError(404, "Post not found.")
+        raise _vault_locked(viewer, public_id) or HttpError(404, "Post not found.")
 
     sharded_ids: set[int] = set()
     bookmarked_ids: set[int] = set()

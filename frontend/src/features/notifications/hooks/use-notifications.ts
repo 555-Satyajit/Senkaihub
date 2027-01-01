@@ -12,6 +12,9 @@ import type { NotificationFilter } from "../model/notification";
 
 const POLL_MS = 60_000;
 
+/** Every account's lists and counts, for changes that decide which notifications one may see. */
+export const allNotificationsKey = ["notifications"] as const;
+
 /** Per account, so signing in as somebody else never shows the last person's. */
 const notificationKeys = {
   lists: (username: string) => ["notifications", username, "list"] as const,

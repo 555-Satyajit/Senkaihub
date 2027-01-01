@@ -12,12 +12,15 @@ from django.utils import timezone
 from ninja.errors import HttpError
 
 from apps.clans import access as clan_access
-from apps.clans.models import Clan
+from apps.clans.models import Clan, ClanVault
+from apps.clans.vault_access import open_vault
+from apps.flags.decorators import check_feature
 from apps.media.services import claim_post_upload, post_image_urls
 from apps.moderation.models import IntegritySignal
 from apps.moderation.services import attach_upload_signals, record_signal
 from apps.notifications.models import Notification
 from apps.notifications.services import notify
+from apps.tracker.selectors import highest_unit, unit_name
 from apps.users.services import recompute_shards_earned
 from common.errors import RuleViolation
 from common.external_url import validate_external_url
@@ -110,6 +113,37 @@ def _destination_clan(author, data: PostCreateIn) -> Clan | None:
     return clan
 
 
+def _check_unlock_unit(vault: ClanVault, unit: int | None) -> None:
+    highest, name = highest_unit(vault.series), unit_name(vault.series.kind)
+    if unit is None or not 1 <= unit <= highest:
+        raise RuleViolation(
+            "invalid_unlock_unit",
+            f"Enter the {name} after which this is safe, from 1 to {highest}.",
+            field="unlock_unit",
+        )
+
+
+def _destination_vault(author, data: PostCreateIn) -> ClanVault | None:
+    """The spoiler vault a new post goes to, if any. It brings its own clan and audience."""
+    if data.vault_id is None:
+        if data.unlock_unit is not None:
+            raise RuleViolation(
+                "invalid_unlock_unit", "Only posts in a vault unlock.", field="unlock_unit"
+            )
+        return None
+    check_feature("clans.vaults")
+    vault = open_vault(data.vault_id, author)
+    clan_access.require_active(vault.clan)
+    slug = (data.clan_slug or "").strip()
+    wrong_audience = "audience" in data.model_fields_set and data.audience != Post.Audience.CLAN
+    if (slug and slug != vault.clan.slug) or wrong_audience:
+        raise RuleViolation(
+            "vault_mismatch", "A post in a vault is for the members of that vault's clan."
+        )
+    _check_unlock_unit(vault, data.unlock_unit)
+    return vault
+
+
 @transaction.atomic
 def create_post(author, data: PostCreateIn) -> Post:
     """Validate and atomically create a Post (and optional PollOptions).
@@ -124,8 +158,10 @@ def create_post(author, data: PostCreateIn) -> Post:
     if len(caption) > 2000:
         raise HttpError(422, "Caption must be 2000 characters or fewer.")
 
-    clan = _destination_clan(author, data)
-    if data.include_in_gallery and data.audience != Post.Audience.PUBLIC:
+    vault = _destination_vault(author, data)
+    clan = vault.clan if vault else _destination_clan(author, data)
+    audience = Post.Audience.CLAN if vault else data.audience
+    if data.include_in_gallery and audience != Post.Audience.PUBLIC:
         raise _clan_only_not_in_gallery()
 
     upload = None
@@ -172,7 +208,9 @@ def create_post(author, data: PostCreateIn) -> Post:
     post = Post.objects.create(
         author=author,
         clan=clan,
-        audience=data.audience,
+        audience=audience,
+        vault=vault,
+        unlock_unit=data.unlock_unit,
         category=category,
         title=title,
         caption=caption,

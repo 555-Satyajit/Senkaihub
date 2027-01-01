@@ -130,9 +130,9 @@ def get_apex_hall_of_fame_periods(
     return list_hof_periods(period_type=period_type, scope=scope, cursor=cursor, limit=limit)
 
 
-@router.get("/{public_id}", response=PostDetailOut)
+@router.get("/{public_id}", response={200: PostDetailOut, 403: ErrorOut, 404: ErrorOut})
 def get_post(request: HttpRequest, public_id: UUID):
-    """Return a single post and its comments."""
+    """Return a single post and its comments. 403 is `vault_locked`, for clan members only."""
     return get_post_detail(viewer=request.user, public_id=public_id)
 
 
@@ -151,6 +151,8 @@ def create_post_endpoint(request: HttpRequest, payload: PostCreateIn):
             "category": post.category,
             "clan": serialize_post_clan(post),
             "audience": post.audience,
+            "vault_id": post.vault_id,
+            "unlock_unit": post.unlock_unit,
             "image_url": post.image_url,
             "thumbnail_url": post.thumbnail_url,
             "blur_data_url": post.blur_data_url,

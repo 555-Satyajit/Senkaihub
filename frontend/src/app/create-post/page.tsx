@@ -5,11 +5,11 @@ import { MobileBottomNav } from "@/components/layout/mobile-bottom-nav";
 import { CreatePostContainer } from "@/features/create-post/containers/CreatePostContainer";
 
 interface CreatePostPageProps {
-  searchParams: Promise<{ clan?: string | string[] }>;
+  searchParams: Promise<{ clan?: string | string[]; vault?: string | string[] }>;
 }
 
 export default async function CreatePostPage({ searchParams }: CreatePostPageProps) {
-  const { clan } = await searchParams;
+  const { clan, vault } = await searchParams;
   return (
     <div className="flex min-h-screen bg-background text-foreground pb-[calc(4.5rem+env(safe-area-inset-bottom,0px))] md:pb-0">
       {/* 1. Desktop Left Navigation Bar */}
@@ -22,7 +22,10 @@ export default async function CreatePostPage({ searchParams }: CreatePostPagePro
 
         {/* Content Canvas */}
         <main className="flex-1 px-4 py-5 sm:px-6 sm:py-8 lg:px-8 xl:px-10 max-w-[1400px] w-full mx-auto">
-          <CreatePostContainer requestedClan={typeof clan === "string" ? clan : null} />
+          <CreatePostContainer
+            requestedClan={typeof clan === "string" ? clan : null}
+            requestedVault={typeof vault === "string" ? vault : null}
+          />
         </main>
       </div>
 
