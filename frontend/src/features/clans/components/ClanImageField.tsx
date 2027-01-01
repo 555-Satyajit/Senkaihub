@@ -50,8 +50,8 @@ export function ClanImageField({
       </span>
       <div className={kind === "crest" ? "flex items-center gap-4" : "flex flex-col gap-3"}>
         <div
-          className={`relative flex shrink-0 items-center justify-center overflow-hidden rounded-lg bg-secondary text-muted-foreground ${
-            kind === "crest" ? "size-20" : "aspect-4/1 w-full"
+          className={`relative flex shrink-0 items-center justify-center overflow-hidden border border-border/40 bg-secondary/40 text-muted-foreground ${
+            kind === "crest" ? "size-20 rounded-[12px]" : "aspect-4/1 w-full rounded-[12px]"
           }`}
         >
           {busy ? (
@@ -68,19 +68,28 @@ export function ClanImageField({
             <ImagePlus aria-hidden="true" className="size-5" />
           )}
         </div>
-        <div className="flex min-w-0 flex-col gap-2">
-          <div className="flex flex-wrap gap-2">
+        <div className="flex min-w-0 flex-col gap-1.5">
+          <div className="flex flex-wrap items-center gap-2">
             <Button
               type="button"
               variant="outline"
+              size="sm"
               aria-label={`${url ? "Replace" : "Choose"} ${kind}`}
               aria-describedby={`${id}-hint`}
               onClick={() => input.current?.click()}
+              className="h-8 rounded-[8px] px-3 text-xs"
             >
               {url ? "Replace" : "Choose image"}
             </Button>
             {(url || upload.phase !== "idle") && (
-              <Button type="button" variant="ghost" aria-label={`Remove ${kind}`} onClick={onRemove}>
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                aria-label={`Remove ${kind}`}
+                onClick={onRemove}
+                className="h-8 rounded-[8px] px-2.5 text-xs text-muted-foreground hover:text-foreground"
+              >
                 Remove
               </Button>
             )}

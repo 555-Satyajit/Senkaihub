@@ -55,7 +55,10 @@ export function ClanIdentityFields({ images, withTag = true }: ClanIdentityField
               onValueChange={field.onChange}
               inputRef={field.ref}
             >
-              <SelectTrigger id={`${id}-focus`} className="w-full data-[size=default]:h-10">
+              <SelectTrigger
+                id={`${id}-focus`}
+                className="w-full rounded-[10px] border-border/50 bg-secondary/40 text-sm hover:bg-secondary/60 data-[size=default]:h-10"
+              >
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
