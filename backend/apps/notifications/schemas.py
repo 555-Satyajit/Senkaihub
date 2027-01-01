@@ -17,6 +17,8 @@ NotificationKind = Literal[
     "clan_kicked",
     "clan_leader_changed",
     "clan_disbanded",
+    "war_matched",
+    "war_cancelled",
 ]
 
 
@@ -47,6 +49,7 @@ class NotificationOut(Schema):
     role: str | None  # clan_role_changed: the new role
     invite_code: str | None  # clan_invited
     is_new_leader: bool  # clan_leader_changed: the reader is the new leader
+    has_bye: bool  # war_matched: the clan has no opponent this time
     is_read: bool
     created_at: datetime
 

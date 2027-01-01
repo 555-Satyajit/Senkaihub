@@ -11,6 +11,7 @@ from apps.notifications.api import router as notifications_router
 from apps.posts.api import router as posts_router
 from apps.tracker.api import router as tracker_router
 from apps.users.api import router as users_router
+from apps.wars.api import router as wars_router
 from common.errors import register_exception_handlers
 from common.health import router as health_router
 
@@ -32,3 +33,4 @@ api.add_router("/clans", clans_router)
 api.add_router("/chat", chat_router)
 api.add_router("/notifications", notifications_router)
 api.add_router("/tracker", tracker_router)
+api.add_router("/wars", wars_router)

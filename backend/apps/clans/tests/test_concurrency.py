@@ -24,6 +24,9 @@ from apps.tracker.models import UserProgress
 from apps.tracker.tests.api_client import TrackerApi
 from apps.tracker.tests.factories import SeriesFactory
 from apps.users.tests.factories import UserFactory
+from apps.wars import schedule
+from apps.wars.models import War, WarSeason, WarTheme
+from apps.wars.tests.helpers import MONDAY, TUESDAY, add_themes, big_clan, enter_clans, opponents
 
 pytestmark = [
     pytest.mark.django_db(transaction=True),
@@ -450,3 +453,43 @@ def test_replacing_a_leader_waits_for_a_handover_in_progress():
     assert leader_of(clan) == target
     assert clan.events.filter(kind="leader_changed").count() == 1
     _check_consistent()
+
+
+def _advance(now):
+    """One worker's run of the war task."""
+
+    def run() -> HttpResponse:
+        schedule.advance_wars(now)
+        return HttpResponse()
+
+    return run
+
+
+def _wars_gone():
+    War.objects.all().delete()
+    WarSeason.objects.all().delete()
+
+
+def test_two_workers_opening_a_war():
+    for _ in _rounds():
+        _wars_gone()
+        add_themes(3)
+        assert _together(*[_advance(MONDAY)] * 3) == ["200"] * 3
+        assert (War.objects.count(), WarSeason.objects.count()) == (1, 1)
+        # One theme was used, not one per worker.
+        assert WarTheme.objects.filter(last_used_at__isnull=False).count() == 1
+        _wars_gone()
+        WarTheme.objects.all().delete()
+
+
+def test_two_workers_matching_clans():
+    add_themes()
+    for _ in _rounds():
+        _wars_gone()
+        war = schedule.open_war(MONDAY)
+        clans = [big_clan() for _ in range(5)]
+        enter_clans(war, *clans)
+        assert _together(*[_advance(TUESDAY)] * 2) == ["200"] * 2
+        pairs = opponents(war)
+        assert war.matches.count() == len(pairs) == 3
+        assert sorted(pk for pair in pairs for pk in pair) == [clan.pk for clan in clans]

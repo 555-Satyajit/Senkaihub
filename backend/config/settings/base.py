@@ -50,6 +50,7 @@ INSTALLED_APPS = [
     "apps.notifications",
     "apps.realtime",
     "apps.chat",
+    "apps.wars",
 ]
 
 MIDDLEWARE = [
@@ -229,6 +230,11 @@ CELERY_BEAT_SCHEDULE = {
         "task": "apps.chat.tasks.erase_deleted_messages_task",
         "schedule": crontab(minute=15, hour=4),
     },
+    # Clan wars: every step that is due, in order. Safe to run at any time and more than once.
+    "wars-advance": {
+        "task": "apps.wars.tasks.advance_wars_task",
+        "schedule": env.int("WAR_TASK_SECONDS", default=300),
+    },
     # The Apex: Hall of Fame periodic snapshots (UTC).
     "apex-hof-weekly": {
         "task": "apps.posts.tasks.compute_hall_of_fame_task",
@@ -384,6 +390,15 @@ CHAT_RATE_WINDOW_SECONDS = 10
 CHAT_REPORTS_PER_DAY = 20
 CHAT_DELETED_TEXT_DAYS = 30
 
+# Clan wars (apps.wars). The four phases add up to one war, by default exactly a week from Monday
+# 00:00 UTC (apps.wars.calendar). Make them shorter to run a whole war in minutes.
+WAR_REGISTRATION_MINUTES = env.int("WAR_REGISTRATION_MINUTES", default=24 * 60)
+WAR_SUBMISSION_MINUTES = env.int("WAR_SUBMISSION_MINUTES", default=3 * 24 * 60)
+WAR_VOTING_MINUTES = env.int("WAR_VOTING_MINUTES", default=2 * 24 * 60)
+WAR_REVIEW_MINUTES = env.int("WAR_REVIEW_MINUTES", default=24 * 60)
+WAR_SEASON_WARS = env.int("WAR_SEASON_WARS", default=8)
+WAR_MIN_MEMBERS = env.int("WAR_MIN_MEMBERS", default=5)
+
 # How long notifications are kept, read or not.
 NOTIFICATION_RETENTION_DAYS = 90
 
@@ -481,6 +496,14 @@ UNFOLD = {
                     {"title": "Bans", "icon": "block", "link": "/admin/clans/clanban/"},
                     {"title": "Activity", "icon": "history", "link": "/admin/clans/clanevent/"},
                     {"title": "Vaults", "icon": "lock", "link": "/admin/clans/clanvault/"},
+                ],
+            },
+            {
+                "title": "Clan Wars",
+                "separator": True,
+                "items": [
+                    {"title": "Wars", "icon": "swords", "link": "/admin/wars/war/"},
+                    {"title": "Themes", "icon": "palette", "link": "/admin/wars/wartheme/"},
                 ],
             },
             {
