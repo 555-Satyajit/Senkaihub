@@ -3,7 +3,6 @@
 import type { ReactNode } from "react";
 import { Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { Separator } from "@/components/ui/separator";
 import { FieldError } from "@/features/auth";
 import { ClanIdentityFields } from "./ClanIdentityFields";
 import { ClanJoiningFields } from "./ClanJoiningFields";
@@ -18,7 +17,7 @@ interface ClanProfileFormProps {
   onSubmit: () => void;
 }
 
-/** The create dialog's fields on one page, for a clan that exists. */
+/** Grouped cards for editing an existing clan's identity, joining rules, and role titles. */
 export function ClanProfileForm({
   images,
   error,
@@ -34,20 +33,43 @@ export function ClanProfileForm({
         event.preventDefault();
         onSubmit();
       }}
-      className="flex max-w-2xl min-w-0 flex-col gap-5"
+      className="flex w-full min-w-0 flex-col gap-5 pb-4"
     >
-      <ClanIdentityFields images={images} withTag={false} />
-      <Separator />
-      <ClanJoiningFields />
-      <Separator />
-      <ClanRoleFields />
+      <section className="flex flex-col gap-4 rounded-[14px] border border-border/60 bg-card p-4 sm:p-5">
+        <h4 className="font-heading text-xs font-semibold tracking-wider text-muted-foreground uppercase">
+          Identity
+        </h4>
+        <ClanIdentityFields images={images} withTag={false} />
+      </section>
+
+      <section className="flex flex-col gap-4 rounded-[14px] border border-border/60 bg-card p-4 sm:p-5">
+        <h4 className="font-heading text-xs font-semibold tracking-wider text-muted-foreground uppercase">
+          Joining and description
+        </h4>
+        <ClanJoiningFields />
+      </section>
+
+      <section className="flex flex-col gap-4 rounded-[14px] border border-border/60 bg-card p-4 sm:p-5">
+        <h4 className="font-heading text-xs font-semibold tracking-wider text-muted-foreground uppercase">
+          Role titles
+        </h4>
+        <ClanRoleFields />
+      </section>
+
       {error && (
         <div role="alert">
           <FieldError id="clan-profile-error" message={error} />
         </div>
       )}
-      <div className="flex items-center gap-3">
-        <Button type="submit" size="lg" disabled={isSaving || isUploading}>
+
+      <div className="flex flex-wrap items-center gap-3">
+        <Button
+          type="submit"
+          size="lg"
+          disabled={isSaving || isUploading}
+          style={isSaving || isUploading ? undefined : { background: "var(--gradient-btn)" }}
+          className="h-10 rounded-[10px] border-0 px-5 font-semibold text-primary-foreground shadow-sm"
+        >
           {isSaving && <Loader2 aria-hidden="true" className="animate-spin" />}
           {isSaving ? "Saving…" : "Save changes"}
         </Button>

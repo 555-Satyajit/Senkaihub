@@ -42,11 +42,12 @@ export function ChatMessageActions({
         <Button
           type="button"
           variant="ghost"
-          size="icon"
+          size="icon-sm"
           aria-label={`Reply to ${name}`}
           onClick={onReply}
+          className="rounded-full text-muted-foreground hover:text-foreground"
         >
-          <Reply aria-hidden="true" />
+          <Reply aria-hidden="true" className="size-3.5" />
         </Button>
       )}
       <DropdownMenu>
@@ -55,12 +56,13 @@ export function ChatMessageActions({
             <Button
               type="button"
               variant="ghost"
-              size="icon"
+              size="icon-sm"
               aria-label={`More for the message from ${name}`}
+              className="rounded-full text-muted-foreground hover:text-foreground"
             />
           }
         >
-          <MoreHorizontal aria-hidden="true" />
+          <MoreHorizontal aria-hidden="true" className="size-3.5" />
         </DropdownMenuTrigger>
         <DropdownMenuContent align="end" className="w-56">
           {rights.canReport && <DropdownMenuItem onClick={onReport}>Report</DropdownMenuItem>}

@@ -53,7 +53,7 @@ export function LineupPicker({ entries, lineup, onToggle, onMove }: LineupPicker
         <ol className="flex flex-col gap-3">
           {chosen.map((entry, index) => (
             <li key={entry.id} className="flex min-w-0 flex-wrap items-center gap-2">
-              <span className="w-14 shrink-0 text-xs font-semibold text-muted-foreground">
+              <span className="inline-flex h-6 w-14 shrink-0 items-center justify-center rounded-[6px] bg-secondary text-[11px] font-semibold text-foreground">
                 Duel {index + 1}
               </span>
               <div className="min-w-40 flex-1">

@@ -4,7 +4,6 @@ import { useState } from "react";
 import { ClanListSkeleton, ClanMessage } from "@/features/clans";
 import { LeaderboardTable, PinnedStanding } from "../components/LeaderboardTable";
 import { SeasonPicker } from "../components/SeasonPicker";
-import { WarCard } from "../components/WarCard";
 import { useInView } from "../hooks/use-in-view";
 import { useLeaderboard } from "../hooks/use-wars";
 import { pinnedRow } from "../model/leaderboard";
@@ -33,10 +32,16 @@ export function LeaderboardContainer() {
   const pinned = pinnedRow(items, mine, ownRow.isInView);
   return (
     <>
-      <WarCard
-        title={shown.status === "active" ? "This season" : "Final standings"}
-        aside={<SeasonPicker seasons={seasons} value={shown.number} onChange={setSeason} />}
-      >
+      <section aria-labelledby="standings-heading" className="flex min-w-0 flex-col gap-4">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <h2
+            id="standings-heading"
+            className="font-heading text-lg font-black tracking-tight text-foreground sm:text-xl"
+          >
+            {shown.status === "active" ? "This season" : "Final standings"}
+          </h2>
+          <SeasonPicker seasons={seasons} value={shown.number} onChange={setSeason} />
+        </div>
         {items.length > 0 ? (
           <LeaderboardTable
             season={shown.number}
@@ -45,11 +50,11 @@ export function LeaderboardContainer() {
             ownRowRef={ownRow.ref}
           />
         ) : (
-          <p className="text-sm text-muted-foreground">
+          <p className="py-6 text-sm text-muted-foreground">
             No results yet. Clans appear here after the season&apos;s first war.
           </p>
         )}
-      </WarCard>
+      </section>
       {pinned && <PinnedStanding row={pinned} />}
     </>
   );

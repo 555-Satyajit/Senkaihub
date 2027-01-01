@@ -24,7 +24,7 @@ export function DuelEntry({ entry, isWinner }: { entry: WarResultEntry | null; i
       {post ? (
         <Link
           href={`/post/${post.public_id}`}
-          className={`relative block aspect-square overflow-hidden rounded-lg bg-secondary focus-visible:ring-3 focus-visible:ring-ring focus-visible:outline-none ${
+          className={`relative block aspect-square overflow-hidden rounded-[10px] bg-secondary focus-visible:ring-3 focus-visible:ring-ring focus-visible:outline-none ${
             isWinner ? "ring-2 ring-accent" : ""
           }`}
         >
@@ -55,7 +55,10 @@ export function DuelEntry({ entry, isWinner }: { entry: WarResultEntry | null; i
         <p className="flex flex-wrap items-center gap-2 text-foreground">
           {votesText(entry.votes)}
           {isWinner && (
-            <Badge variant="outline" className="border-accent/50 text-accent">
+            <Badge
+              variant="outline"
+              className="h-5 rounded-[6px] border-accent/50 bg-accent/10 px-1.5 text-[10px] font-semibold text-accent"
+            >
               <Trophy aria-hidden="true" />
               Won
             </Badge>

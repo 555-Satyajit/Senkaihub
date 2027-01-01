@@ -38,7 +38,7 @@ export function BallotDrawing({
         type="button"
         disabled={!isShown}
         onClick={onOpen}
-        className={`relative block aspect-square max-h-[60vh] w-full cursor-zoom-in overflow-hidden rounded-lg bg-secondary/40 focus-visible:ring-3 focus-visible:ring-ring focus-visible:outline-none md:aspect-4/5 ${
+        className={`relative block aspect-square max-h-[60vh] w-full cursor-zoom-in overflow-hidden rounded-[12px] border border-border/40 bg-secondary/30 focus-visible:ring-3 focus-visible:ring-ring focus-visible:outline-none md:aspect-4/5 ${
           isShown ? "" : "animate-pulse motion-reduce:animate-none"
         }`}
       >
@@ -56,7 +56,7 @@ export function BallotDrawing({
         {isShown && (
           <Maximize2
             aria-hidden="true"
-            className="absolute right-2 bottom-2 size-7 rounded-md bg-background/80 p-1.5 text-foreground"
+            className="absolute right-2.5 bottom-2.5 size-7 rounded-[7px] bg-background/80 p-1.5 text-foreground backdrop-blur-sm"
           />
         )}
       </button>
@@ -68,11 +68,12 @@ export function BallotDrawing({
         // Keeps the focus: the keys may get here before the drawings do.
         focusableWhenDisabled
         disabled={!isShown || isVoting}
+        style={{ background: "var(--gradient-btn)" }}
         // The second half of a double click may land on the next duel.
         onClick={(event) => {
           if (event.detail <= 1) onChoose();
         }}
-        className="h-11 w-full aria-disabled:opacity-50"
+        className="h-11 w-full rounded-[10px] border-0 font-semibold text-primary-foreground aria-disabled:opacity-50"
       >
         Choose this one
       </Button>

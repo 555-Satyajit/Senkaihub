@@ -3,12 +3,13 @@
 import type { ReactNode } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
-import { ArrowLeft } from "lucide-react";
+import { Plus } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { TabsContent } from "@/components/ui/tabs";
 import { FeatureGate } from "@/features/flags/components/FeatureGate";
 import { ApiRequestError } from "@/lib/api/errors";
 import { ClanHeader } from "../components/ClanHeader";
+import { ClanInfoDialog } from "../components/ClanInfoDialog";
 import { ClanListSkeleton } from "../components/ClanListSkeleton";
 import { ClanMessage } from "../components/ClanMessage";
 import { ClanSuspendedNotice } from "../components/ClanSuspendedNotice";
@@ -65,47 +66,34 @@ export function ClanPageContainer({ slug, initialClan, wars }: ClanPageContainer
 
   const canManage = clanTools(clan.viewer.permissions).length > 0;
   const isMember = clan.viewer.role !== null;
+  const canPost = isMember && !clan.is_suspended;
+  const activeTab = parseClanTab(tabParam, { isMember, canManage });
   const tabs = clanTabs({ isMember, canManage });
+  const createHref = `/create-post?clan=${encodeURIComponent(clan.slug)}`;
   return (
-    <div className="flex min-w-0 flex-col gap-5">
-      <Button
-        variant="ghost"
-        size="sm"
-        nativeButton={false}
-        render={<Link href="/clans" />}
-        className="-mb-2 self-start"
-      >
-        <ArrowLeft aria-hidden="true" />
-        All clans
-      </Button>
-
-      <ClanHeader
-        clan={clan}
-        action={
-          <div className="flex flex-wrap items-center gap-2">
-            <ClanMembershipContainer clan={clan} />
-            <ClanPageMenuContainer slug={slug} />
-          </div>
-        }
-      />
+    <div className="mx-auto flex w-full max-w-4xl min-w-0 flex-col gap-4">
+      {activeTab === "feed" && (
+        <ClanHeader
+          clan={clan}
+          menu={
+            <ClanPageMenuContainer
+              slug={slug}
+              clan={clan}
+              triggerClassName="rounded-full bg-background/75 backdrop-blur-xs hover:bg-background/95"
+            />
+          }
+          moreTrigger={<ClanInfoDialog clan={clan} />}
+          action={!isMember ? <ClanMembershipContainer clan={clan} /> : undefined}
+        />
+      )}
       {clan.is_suspended && <ClanSuspendedNotice isLeader={clan.viewer.role === "leader"} />}
 
       <ClanTabs
-        tab={parseClanTab(tabParam, { isMember, canManage })}
+        tab={activeTab}
         onTabChange={(tab) => window.history.replaceState(null, "", clanTabHref(slug, tab))}
         tabs={tabs}
       >
-        <TabsContent value="feed" className="flex flex-col gap-5">
-          {clan.description && (
-            <section aria-labelledby="clan-about" className="flex flex-col gap-1.5">
-              <h2 id="clan-about" className="font-heading text-sm font-bold text-foreground">
-                About
-              </h2>
-              <p className="max-w-prose text-sm break-words whitespace-pre-line text-muted-foreground">
-                {clan.description}
-              </p>
-            </section>
-          )}
+        <TabsContent value="feed" className="border-t border-border/60">
           <ClanFeedContainer key={clan.viewer.role ?? "outsider"} clan={clan} />
         </TabsContent>
         {isMember && (
@@ -142,6 +130,29 @@ export function ClanPageContainer({ slug, initialClan, wars }: ClanPageContainer
           </TabsContent>
         )}
       </ClanTabs>
+
+      {canPost && activeTab === "feed" && (
+        <>
+          <Button
+            size="icon-lg"
+            nativeButton={false}
+            render={<Link href={createHref} />}
+            aria-label="Create post"
+            className="fixed right-4 bottom-[calc(5rem+env(safe-area-inset-bottom,0px))] z-30 size-12 rounded-full shadow-lg shadow-primary/30 md:hidden"
+          >
+            <Plus aria-hidden="true" className="size-5" />
+          </Button>
+          <Button
+            size="lg"
+            nativeButton={false}
+            render={<Link href={createHref} />}
+            className="fixed right-6 bottom-6 z-30 hidden rounded-full px-4 shadow-lg shadow-primary/30 md:inline-flex"
+          >
+            <Plus aria-hidden="true" />
+            Post
+          </Button>
+        </>
+      )}
     </div>
   );
 }

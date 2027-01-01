@@ -16,7 +16,7 @@ export function ChatRoomPanel({ isOpenOnPhone, children }: ChatRoomPanelProps) {
   return (
     <div
       ref={ref}
-      className={`flex min-w-0 flex-1 flex-col gap-2 max-md:fixed max-md:inset-0 max-md:z-50 max-md:bg-background max-md:px-3 max-md:pt-[calc(0.5rem+env(safe-area-inset-top))] max-md:pb-[calc(0.5rem+env(safe-area-inset-bottom))] ${
+      className={`flex min-h-0 min-w-0 flex-1 flex-col bg-background/50 max-md:fixed max-md:inset-0 max-md:z-50 max-md:bg-background max-md:pt-[env(safe-area-inset-top,0px)] max-md:pb-[env(safe-area-inset-bottom,0px)] ${
         isOpenOnPhone ? "" : "max-md:hidden"
       }`}
     >

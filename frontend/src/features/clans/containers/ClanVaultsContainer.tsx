@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { Plus } from "lucide-react";
+import { Lock, Plus } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { ClanListSkeleton } from "../components/ClanListSkeleton";
 import { ClanMessage } from "../components/ClanMessage";
@@ -20,16 +20,31 @@ export function ClanVaultsContainer({ clan }: { clan: ClanDetails }) {
   const canOpen = clan.viewer.permissions.includes("manage_vaults") && !clan.is_suspended;
 
   return (
-    <div className="flex flex-col gap-5">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <p className="max-w-prose text-sm text-muted-foreground">
-          Talk about a series without spoiling it. Each post opens once you reach its episode or
-          chapter.
-        </p>
+    <section
+      aria-labelledby="clan-vaults-heading"
+      className="mx-auto flex w-full max-w-3xl min-w-0 flex-col gap-3 pt-1"
+    >
+      <div className="flex items-center justify-between gap-3 border-b border-border/50 pb-3">
+        <div className="min-w-0">
+          <h2
+            id="clan-vaults-heading"
+            className="font-heading text-xl font-black tracking-tight text-foreground"
+          >
+            Vaults
+          </h2>
+          <p className="text-xs text-muted-foreground">
+            Spoiler-free series discussions. Posts open as you progress.
+          </p>
+        </div>
         {canOpen && (
-          <Button size="lg" onClick={() => setIsOpening(true)}>
-            <Plus aria-hidden="true" />
-            Open a vault
+          <Button
+            type="button"
+            style={{ background: "var(--gradient-btn)" }}
+            onClick={() => setIsOpening(true)}
+            className="size-9 shrink-0 rounded-full border-0 p-0 text-primary-foreground sm:h-9 sm:w-auto sm:rounded-[8px] sm:px-3.5"
+          >
+            <Plus aria-hidden="true" className="size-4" />
+            <span className="max-sm:sr-only">Open a vault</span>
           </Button>
         )}
       </div>
@@ -43,17 +58,18 @@ export function ClanVaultsContainer({ clan }: { clan: ClanDetails }) {
         />
       )}
       {vaults.data?.length === 0 && (
-        <ClanMessage
-          title="No vaults yet"
-          text={
-            canOpen
+        <div className="flex flex-col items-center gap-2 py-14 text-center">
+          <Lock aria-hidden="true" className="size-6 text-muted-foreground/70" />
+          <p className="font-heading text-base font-bold text-foreground">No vaults yet</p>
+          <p className="max-w-xs text-sm text-muted-foreground">
+            {canOpen
               ? "Open the first one for a series your clan is watching or reading."
-              : "Your clan’s leaders can open one for a series."
-          }
-        />
+              : "Your clan’s leaders can open one for a series."}
+          </p>
+        </div>
       )}
       {vaults.data && vaults.data.length > 0 && (
-        <ul className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
+        <ul className="divide-y divide-border/40">
           {vaults.data.map((vault) => (
             <li key={vault.id}>
               <VaultCard slug={clan.slug} vault={vault} />
@@ -69,6 +85,6 @@ export function ClanVaultsContainer({ clan }: { clan: ClanDetails }) {
           runClanAction(() => create.mutateAsync(series.id), `Opened the ${series.title} vault.`)
         }
       />
-    </div>
+    </section>
   );
 }

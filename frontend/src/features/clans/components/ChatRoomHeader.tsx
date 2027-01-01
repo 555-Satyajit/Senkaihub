@@ -1,5 +1,5 @@
 import type { RefObject } from "react";
-import { ArrowLeft, Settings } from "lucide-react";
+import { ArrowLeft, Hash, Lock, Settings } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import type { RealtimeConnection } from "@/features/realtime";
 import type { ChatRoom } from "../model/clan";
@@ -31,40 +31,55 @@ export function ChatRoomHeader({
   onSettings,
 }: ChatRoomHeaderProps) {
   const about = [audience, room.description].filter(Boolean).join(" · ");
+  const Icon = audience ? Lock : Hash;
   return (
-    <header className="flex items-center gap-2 border-b border-border/50 pb-2">
-      <Button
-        type="button"
-        variant="ghost"
-        size="icon-lg"
-        aria-label="Back to the rooms"
-        onClick={onBack}
-        className="md:hidden"
-      >
-        <ArrowLeft aria-hidden="true" />
-      </Button>
-      <div className="min-w-0 flex-1">
-        <h3
-          ref={headingRef}
-          tabIndex={-1}
-          className="truncate font-heading text-sm font-bold text-foreground outline-none"
+    <header className="sticky top-0 z-30 flex h-16 shrink-0 items-center justify-between gap-3 border-b border-border/50 bg-card/95 px-4 backdrop-blur-md sm:px-6">
+      <div className="flex min-w-0 items-center gap-3">
+        <Button
+          type="button"
+          variant="ghost"
+          size="icon"
+          aria-label="Back to the rooms"
+          onClick={onBack}
+          className="-ml-1 size-8 shrink-0 rounded-full text-muted-foreground hover:bg-secondary hover:text-foreground md:hidden"
         >
-          {room.name}
-        </h3>
-        {about && <p className="truncate text-xs text-muted-foreground">{about}</p>}
-        <p role="status" className="text-xs text-accent">
-          {CONNECTION[connection]}
-        </p>
+          <ArrowLeft aria-hidden="true" className="size-5" />
+        </Button>
+        <span
+          aria-hidden="true"
+          className={`flex size-10 shrink-0 items-center justify-center rounded-2xl ring-1 ring-border/80 ${
+            audience ? "bg-accent/15 text-accent" : "bg-secondary text-muted-foreground"
+          }`}
+        >
+          <Icon className="size-4" />
+        </span>
+        <div className="flex min-w-0 flex-col">
+          <h3
+            ref={headingRef}
+            tabIndex={-1}
+            className="truncate font-heading text-sm font-bold text-foreground outline-none"
+          >
+            {room.name}
+          </h3>
+          {CONNECTION[connection] ? (
+            <p role="status" className="truncate text-[11px] text-accent">
+              {CONNECTION[connection]}
+            </p>
+          ) : (
+            about && <p className="truncate text-[11px] text-muted-foreground">{about}</p>
+          )}
+        </div>
       </div>
       {onSettings && (
         <Button
           type="button"
           variant="ghost"
-          size="icon-lg"
+          size="icon"
           aria-label={`Settings of ${room.name}`}
           onClick={onSettings}
+          className="size-9 shrink-0 rounded-full text-muted-foreground hover:bg-secondary hover:text-foreground"
         >
-          <Settings aria-hidden="true" />
+          <Settings aria-hidden="true" className="size-4" />
         </Button>
       )}
     </header>

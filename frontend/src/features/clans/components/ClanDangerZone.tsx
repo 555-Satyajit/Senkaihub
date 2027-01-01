@@ -37,7 +37,7 @@ export function ClanDangerZone({ successors, onTransfer, onDisband }: ClanDanger
   return (
     <div className="flex flex-col gap-4">
       {successors && (
-        <Card>
+        <Card className="rounded-[14px] border border-border/60 ring-0">
           <CardHeader>
             <CardTitle>Hand over the clan</CardTitle>
             <CardDescription>Somebody else becomes the leader, and you step down.</CardDescription>
@@ -78,7 +78,7 @@ export function ClanDangerZone({ successors, onTransfer, onDisband }: ClanDanger
         </Card>
       )}
       {onDisband && (
-        <Card>
+        <Card className="rounded-[14px] border border-destructive/30 ring-0">
           <CardHeader>
             <CardTitle>Disband the clan</CardTitle>
             <CardDescription>
