@@ -12,4 +12,6 @@ CELERY_TASK_EAGER_PROPAGATES = True
 MEDIA_NSFW_SCAN_ENABLED = False
 OPENAI_API_KEY = ""
 SAUCENAO_API_KEY = ""
+# Push is off in tests unless they ask for it, whatever the developer's .env says.
+VAPID_PUBLIC_KEY = VAPID_PRIVATE_KEY = VAPID_SUBJECT = ""
 SAUCENAO_MIN_INTERVAL_SECONDS = 0  # eager tasks run back to back

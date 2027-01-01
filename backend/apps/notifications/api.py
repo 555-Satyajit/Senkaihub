@@ -1,13 +1,25 @@
 from django.http import HttpRequest
-from ninja import Router
+from ninja import Router, Status
 from ninja.security import django_auth
+from ninja.throttling import UserRateThrottle
 
 from apps.flags.decorators import require_feature
-from apps.notifications import selectors, services
-from apps.notifications.schemas import NotificationPageOut, NotificationReadIn, UnreadCountOut
+from apps.notifications import push_devices, selectors, services
+from apps.notifications.schemas import (
+    NotificationPageOut,
+    NotificationReadIn,
+    PushConfigOut,
+    PushDeviceIn,
+    PushDeviceRemoveIn,
+    UnreadCountOut,
+)
 from common.errors import ErrorOut
 
 router = Router(tags=["notifications"], auth=django_auth)
+
+
+class PushDeviceThrottle(UserRateThrottle):
+    scope = "push_devices"  # its own count, apart from other endpoints limited per user
 
 
 @router.get("/", response={200: NotificationPageOut, 400: ErrorOut, 401: ErrorOut})
@@ -31,3 +43,32 @@ def mark_read(request: HttpRequest, payload: NotificationReadIn):
     """Mark some or all as read. Ids that aren't the caller's are ignored. Returns what is left."""
     services.mark_read(request.auth, payload.ids)
     return {"count": selectors.unread_count(request.auth)}
+
+
+@router.get("/push", response={200: PushConfigOut, 401: ErrorOut})
+def push_config(request: HttpRequest):
+    """Whether this server can send pushes, and the public key a browser subscribes with."""
+    return push_devices.push_config()
+
+
+@router.post(
+    "/push/devices",
+    response={204: None, 400: ErrorOut, 401: ErrorOut, 422: ErrorOut, 429: ErrorOut},
+    throttle=[PushDeviceThrottle("30/m")],
+)
+@require_feature("notifications.push")
+def save_push_device(request: HttpRequest, payload: PushDeviceIn):
+    """Send the caller's notifications to this browser too, and to nobody else's from now on."""
+    push_devices.save_device(
+        request.auth, session_key=request.session.session_key, **payload.model_dump()
+    )
+    return Status(204, None)
+
+
+# Without the flag, so that nobody is stuck with a device. A POST, because the address is a secret
+# that must not end up in a URL.
+@router.post("/push/devices/remove", response={204: None, 401: ErrorOut, 422: ErrorOut})
+def remove_push_device(request: HttpRequest, payload: PushDeviceRemoveIn):
+    """Stop sending to this browser. An address that isn't the caller's is ignored."""
+    push_devices.remove_device(request.auth, payload.endpoint)
+    return Status(204, None)

@@ -411,6 +411,13 @@ WAR_VP_WIN, WAR_VP_DRAW, WAR_VP_LOSS, WAR_VP_BYE = 3, 1, 0, 1
 # How long notifications are kept, read or not.
 NOTIFICATION_RETENTION_DAYS = 90
 
+# Browser push (apps.notifications). Any of the three empty turns it off, whatever the flag says.
+# Changing the keys means that everybody has to turn push on again.
+VAPID_PUBLIC_KEY = env("VAPID_PUBLIC_KEY", default="")
+VAPID_PRIVATE_KEY = env("VAPID_PRIVATE_KEY", default="")
+VAPID_SUBJECT = env("VAPID_SUBJECT", default="")  # mailto: or https: contact for push services
+PUSH_MAX_DEVICES_PER_USER = 10
+
 LOGGING = {
     "version": 1,
     "disable_existing_loggers": False,

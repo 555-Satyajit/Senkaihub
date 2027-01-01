@@ -76,3 +76,20 @@ class NotificationReadIn(Schema):
         if self.all == (self.ids is not None):
             raise ValueError("Send either ids or all.")
         return self
+
+
+class PushConfigOut(Schema):
+    is_available: bool
+    public_key: str  # empty while push isn't available
+
+
+class PushDeviceIn(Schema):
+    """What the browser's PushSubscription holds."""
+
+    endpoint: Annotated[str, Field(max_length=2000)]
+    p256dh: Annotated[str, Field(max_length=100)]
+    auth: Annotated[str, Field(max_length=50)]
+
+
+class PushDeviceRemoveIn(Schema):
+    endpoint: Annotated[str, Field(max_length=2000)]
