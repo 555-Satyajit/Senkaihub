@@ -206,7 +206,7 @@ export function FeedPostCard({
           </Link>
 
           <div className="min-w-0">
-            <div className="flex items-center gap-1.5 md:gap-2 flex-wrap">
+            <div className="flex items-center gap-1.5 min-w-0">
               <Link
                 href={`/profile/${post.author.username}`}
                 className={`font-heading font-bold text-foreground hover:underline cursor-pointer truncate ${
@@ -215,49 +215,40 @@ export function FeedPostCard({
               >
                 {post.author.username || post.author.name}
               </Link>
-              <PostBadges {...post} />
-              {isFlat && (
+              {!isFlat && <PostBadges {...post} />}
+            </div>
+            <div className="flex items-center gap-1.5 text-[11px] md:text-xs text-muted-foreground mt-0.5 min-w-0 truncate">
+              {hasMetaLabel && (
                 <>
-                  <span aria-hidden="true" className="text-xs text-muted-foreground">·</span>
-                  <span className="shrink-0 text-xs text-muted-foreground">{post.timeAgo}</span>
-                  {hasMetaLabel && (
-                    <PostClanLabel
-                      clan={shownClan}
-                      isMembersOnly={post.isMembersOnly}
-                      isSealed={post.isSealed}
-                      className="text-xs text-muted-foreground"
-                    />
-                  )}
+                  <PostClanLabel
+                    clan={shownClan}
+                    isMembersOnly={post.isMembersOnly}
+                    isSealed={post.isSealed}
+                    className="truncate"
+                  />
+                  <span aria-hidden="true" className="shrink-0">·</span>
+                </>
+              )}
+              <span className="shrink-0">{post.timeAgo}</span>
+              {isFlat && post.category && (
+                <>
+                  <span aria-hidden="true" className="shrink-0">·</span>
+                  <span className="truncate">{post.category}</span>
                 </>
               )}
             </div>
-            {!isFlat && (
-              <div className="flex items-center gap-1.5 text-[11px] md:text-xs text-muted-foreground mt-0.5 truncate">
-                {hasMetaLabel && (
-                  <>
-                    <PostClanLabel
-                      clan={shownClan}
-                      isMembersOnly={post.isMembersOnly}
-                      isSealed={post.isSealed}
-                    />
-                    <span aria-hidden="true">•</span>
-                  </>
-                )}
-                <span className="shrink-0">{post.timeAgo}</span>
-              </div>
-            )}
           </div>
         </div>
 
-        {/* Action Button: Follow (card mode only) + More Actions Dropdown */}
+        {/* Action Button: Follow + More Actions Dropdown */}
         {!readOnly && (
         <div className="flex items-center gap-1.5 md:gap-2 shrink-0">
-          {!isFlat && (
+          {!isOwner && (
             <Button
               size="sm"
               onClick={toggleFollow}
               aria-label={isFollowing ? `Following ${post.author.username}` : `Follow ${post.author.username}`}
-              className={`rounded-lg font-semibold px-3 md:px-4 h-7 md:h-8 text-[11px] md:text-xs shadow-md border-0 transition-all cursor-pointer active:scale-95 flex items-center gap-1 ${
+              className={`rounded-[8px] font-semibold px-3 md:px-3.5 h-7 md:h-8 text-[11px] md:text-xs shadow-sm border-0 transition-all cursor-pointer active:scale-95 flex items-center gap-1 ${
                 isFollowing
                   ? "bg-secondary text-foreground hover:bg-secondary/80"
                   : "text-primary-foreground hover:brightness-110"
@@ -412,16 +403,14 @@ export function FeedPostCard({
           </span>
         )}
 
-        {/* Top-Right: Category Badge */}
-        <Badge
-          className={`absolute pointer-events-none rounded-lg flex items-center gap-1.5 border border-border/60 text-foreground ${
-            isFlat
-              ? "top-2.5 right-2.5 bg-background/75 backdrop-blur-md px-2.5 py-0.5 text-[11px] font-medium"
-              : "top-4 right-4 bg-card/85 backdrop-blur-md px-3 py-1 shadow-lg text-xs font-semibold"
-          }`}
-        >
-          <span>{post.category}</span>
-        </Badge>
+        {/* Top-Right: Category Badge (card mode only; flat mode shows it in header metadata) */}
+        {!isFlat && (
+          <Badge
+            className="absolute top-4 right-4 pointer-events-none rounded-lg flex items-center gap-1.5 border border-border/60 bg-card/85 backdrop-blur-md px-3 py-1 shadow-lg text-xs font-semibold text-foreground"
+          >
+            <span>{post.category}</span>
+          </Badge>
+        )}
 
         {/* Top-Left: Progress-Gated Spoiler Warning Badge */}
         {post.spoilerSafeFor && (
@@ -530,6 +519,21 @@ export function FeedPostCard({
       </div>
         </div>
       </div>
+
+      {/* Flat mode: quiet badge strip below content, keeping the author header strictly 2 lines */}
+      {isFlat &&
+        Boolean(
+          post.isApexGallery ||
+            post.apexChampion ||
+            post.isVerifiedOc ||
+            post.provenance === "repost" ||
+            post.provenance === "ai_assisted" ||
+            post.provenance === "ai_generated",
+        ) && (
+          <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
+            <PostBadges {...post} />
+          </div>
+        )}
 
       {/* 4. Action Bar: Soul Shard with Burst Animation */}
       <div className="flex items-center justify-between pt-1 gap-2">

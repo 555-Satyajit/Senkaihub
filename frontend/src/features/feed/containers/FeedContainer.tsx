@@ -53,11 +53,12 @@ export function FeedContainer() {
           </div>
         )}
 
-        {/* Dynamic Post Feed */}
+        {/* Dynamic Post Feed (borderless hairline-divided stream) */}
         {!isLoading && posts.map((post, index) => (
           <FeedPostCard
             key={post.id}
             post={post}
+            variant="flat"
             priority={index === 0}
             onPostUpdated={updatePost}
             onPostRemoved={removePost}
