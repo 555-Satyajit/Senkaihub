@@ -1,5 +1,7 @@
 """What a person sees in their notifications."""
 
+from datetime import datetime
+
 from django.db.models import Q, QuerySet
 
 from apps.clans.models import Clan, ClanMembership
@@ -17,6 +19,10 @@ def visible_notifications(user) -> QuerySet[Notification]:
 
 def unread_count(user) -> int:
     return visible_notifications(user).filter(read_at__isnull=True).count()
+
+
+def _own_clan_id(user) -> int | None:
+    return ClanMembership.objects.filter(user=user).values_list("clan_id", flat=True).first()
 
 
 def _clan_out(clan: Clan | None, own_clan_id: int | None) -> dict | None:
@@ -70,10 +76,19 @@ def list_notifications(
         found.select_related("actor", "clan", "post").order_by("-created_at", "-pk")[: limit + 1]
     )
     page = rows[:limit]
-    own_clan_id = ClanMembership.objects.filter(user=user).values_list("clan_id", flat=True).first()
+    own_clan_id = _own_clan_id(user)
     return {
         "items": [_notification_out(row, own_clan_id) for row in page],
         "next_cursor": encode_cursor("notifications", page[-1].created_at, page[-1].pk)
         if len(rows) > limit
         else None,
     }
+
+
+def unread_notification(user, notification_id: int, *, since: datetime) -> dict | None:
+    """One notification as the list shows it. None once it is read, hidden or older than that."""
+    found = visible_notifications(user).filter(
+        pk=notification_id, read_at__isnull=True, created_at__gte=since
+    )
+    row = found.select_related("actor", "clan", "post").first()
+    return row and _notification_out(row, _own_clan_id(user))

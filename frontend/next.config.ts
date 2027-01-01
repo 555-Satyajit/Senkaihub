@@ -21,6 +21,16 @@ const nextConfig: NextConfig = {
     // The clan directory's address before clans were real.
     { source: "/clan-wars", destination: "/clans", permanent: true },
   ],
+  headers: async () => [
+    {
+      // The push service worker. A cached copy would keep an old one running.
+      source: "/sw.js",
+      headers: [
+        { key: "Content-Type", value: "application/javascript; charset=utf-8" },
+        { key: "Cache-Control", value: "no-cache, no-store, must-revalidate" },
+      ],
+    },
+  ],
   images: {
     remotePatterns: [
       {

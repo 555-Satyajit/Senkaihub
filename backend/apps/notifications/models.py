@@ -59,3 +59,24 @@ class Notification(models.Model):
 
     def __str__(self) -> str:
         return f"{self.kind} for {self.recipient_id}"
+
+
+class PushSubscription(models.Model):
+    """A browser that shows its user's notifications as popups. Written by push_devices only."""
+
+    user = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="push_subscriptions"
+    )
+    # The browser's address at its push service, and the keys that encrypt what is sent there.
+    endpoint = models.CharField(max_length=2000, unique=True)
+    p256dh = models.CharField(max_length=100)
+    auth = models.CharField(max_length=50)
+    # Which sign-in it was saved in, so that signing out removes it. Never the session key itself.
+    session_hash = models.CharField(max_length=64, db_index=True)
+    # Popups end with that sign-in: nothing is sent once it has expired.
+    session_expires_at = models.DateTimeField()
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    def __str__(self) -> str:
+        return f"Push device {self.pk} of {self.user_id}"

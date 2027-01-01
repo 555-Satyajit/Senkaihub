@@ -10,6 +10,7 @@ from django.db import IntegrityError, transaction
 from django.utils import timezone
 
 from apps.notifications.models import Notification
+from apps.notifications.push_devices import is_push_on
 from apps.realtime.publisher import publish, user_channel
 
 logger = logging.getLogger(__name__)
@@ -110,11 +111,27 @@ def _really_inserted(rows: list[Notification]) -> list[Notification]:
 
 
 def _announce(rows: list[Notification], kind: str) -> None:
-    """Tell the recipients' open tabs. The text stays behind the API."""
+    """Tell the recipients' open tabs, where the text stays behind the API, and their devices."""
     for row in rows:
         publish(
             user_channel(row.recipient_id), "notification.created", {"id": row.pk, "kind": kind}
         )
+    ids = [row.pk for row in rows]
+    if ids:
+        transaction.on_commit(lambda: _queue_pushes(ids))
+
+
+def _queue_pushes(notification_ids: list[int]) -> None:
+    """Hand them to Celery. Without it the notifications are still there, only without popups."""
+    from apps.notifications.tasks import send_pushes_task  # it imports this module
+
+    try:
+        if is_push_on():
+            # With the default retries: without a broker this fails within a second, while
+            # retry=False waits for six.
+            send_pushes_task.delay(notification_ids)
+    except Exception:
+        logger.exception("Could not queue pushes for %s notification(s)", len(notification_ids))
 
 
 def mark_read(user, ids: list[int] | None) -> None:

@@ -8,14 +8,20 @@ import { NotificationsContainer } from "./NotificationsContainer";
 
 /** What the server has for the reader; a test adds to it. */
 const server = vi.hoisted(() => {
-  const state: { items: unknown[] } = { items: [] };
+  const state = { items: [] as unknown[], hasPushFlag: true, hasPushKeys: false };
   // Hoisted, because the API client takes `fetch` when its module loads.
   vi.stubGlobal("fetch", async (input: RequestInfo | URL) => {
     const { pathname } = new URL(input instanceof Request ? input.url : String(input));
     const answers: Record<string, unknown> = {
-      "/api/flags/": { flags: { notifications: true } },
-      "/api/users/me": { username: "rin", display_name: "Rin", needs_onboarding: false },
+      "/api/flags/": {
+        flags: { notifications: true, "notifications.push": state.hasPushFlag },
+      },
+      "/api/users/me": { id: 1, username: "rin", display_name: "Rin", needs_onboarding: false },
       "/api/notifications/": { items: state.items, next_cursor: null },
+      "/api/notifications/push": {
+        is_available: state.hasPushKeys,
+        public_key: state.hasPushKeys ? "key" : "",
+      },
       "/api/notifications/unread-count": { count: state.items.length },
     };
     if (!(pathname in answers)) throw new Error(`Unexpected request: ${pathname}`);
@@ -59,7 +65,7 @@ const wait = (ms: number) => act(() => vi.advanceTimersByTimeAsync(ms));
 
 beforeEach(() => {
   vi.useFakeTimers();
-  server.items = [];
+  Object.assign(server, { items: [], hasPushFlag: true, hasPushKeys: false });
 });
 
 afterEach(() => {
@@ -94,4 +100,15 @@ it("updates an open list when the unread count changes", async () => {
 
   expect(screen.getByLabelText("Bell").textContent).toBe("1");
   expect(screen.getByText("Kai")).toBeTruthy();
+});
+
+it.each([
+  { hasPushFlag: true, hasPushKeys: true, isShown: true },
+  { hasPushFlag: false, hasPushKeys: true, isShown: false },
+  { hasPushFlag: true, hasPushKeys: false, isShown: false },
+])("offers push only with the flag and the keys: %o", async ({ isShown, ...push }) => {
+  Object.assign(server, push);
+  render(page(true));
+  await wait(100);
+  expect(screen.queryByText("Notifications on this device") !== null).toBe(isShown);
 });
