@@ -8,6 +8,7 @@ import { useFeatureFlag } from "@/features/flags/hooks/useFeatureFlags";
 import { useRealtimeCatchUp, useRealtimeEvent } from "@/features/realtime";
 import { useCoalesced } from "@/hooks/use-coalesced";
 import {
+  fetchNotification,
   fetchNotifications,
   fetchUnreadCount,
   markNotificationsRead,
@@ -27,6 +28,7 @@ const notificationKeys = {
   lists: (username: string) => ["notifications", username, "list"] as const,
   list: (username: string, filter: NotificationFilter) =>
     ["notifications", username, "list", filter] as const,
+  one: (username: string, id: number) => ["notifications", username, "one", id] as const,
   unread: (username: string) => ["notifications", username, "unread"] as const,
 };
 
@@ -90,6 +92,21 @@ export function useNotifications(filter: NotificationFilter) {
     isLoadingMore: query.isFetchingNextPage,
     hasMore: query.hasNextPage,
     loadMore: () => void query.fetchNextPage(),
+    retry: () => void query.refetch(),
+  };
+}
+
+/** One notification: undefined while it loads, null when there is none to see. */
+export function useNotification(id: number) {
+  const { username, isAsked } = useReader();
+  const query = useQuery({
+    queryKey: notificationKeys.one(username, id),
+    queryFn: () => fetchNotification(id),
+    enabled: isAsked,
+  });
+  return {
+    notification: query.data,
+    isError: query.data === undefined && query.isError,
     retry: () => void query.refetch(),
   };
 }

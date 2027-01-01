@@ -11,6 +11,7 @@ import pytest
 
 from apps.clans.tests.factories import add_user, leader_of
 from apps.media.tests.images import image_bytes
+from apps.notifications.models import Notification
 from apps.posts.models import Post
 from apps.wars.models import WarDuel, WarEntry, WarVote
 from apps.wars.tests.helpers import (
@@ -60,6 +61,7 @@ def _urls(entry):
         "code": ["nothing"],
         "vault_id": [1],
         "room_id": [1],
+        "notification_id": list(Notification.objects.values_list("pk", flat=True)) or [1],
     }
     queries = {
         "/api/posts/": ["?clan=alpha", "?category_slug=fan-art", "?author_username=quillonmarsh"],
