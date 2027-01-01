@@ -16,6 +16,7 @@ const server = vi.hoisted(() => {
       "/api/flags/": { flags: { notifications: true } },
       "/api/users/me": { username: "rin", display_name: "Rin", needs_onboarding: false },
       "/api/notifications/": { items: state.items, next_cursor: null },
+      "/api/notifications/push": { is_available: false, public_key: "" },
       "/api/notifications/unread-count": { count: state.items.length },
     };
     if (!(pathname in answers)) throw new Error(`Unexpected request: ${pathname}`);
