@@ -167,7 +167,9 @@ def rank_hall_of_fame(
         return {scope: [] for scope in scopes}
 
     posts = list(
-        Post.objects.filter(id__in=qualifying_ids, category__is_active=True)
+        Post.objects.filter(
+            id__in=qualifying_ids, category__is_active=True, audience=Post.Audience.PUBLIC
+        )
         .filter(eligible_author_q(now))
         .filter(apex_allowed_q(), provenance_apex_q())
         .select_related("author", "category")
@@ -442,6 +444,10 @@ def save_manual_hof_entry(entry: HallOfFameEntry, *, curated_by) -> HallOfFameEn
                 )
 
         post = Post.objects.select_related("author", "category").get(pk=entry.post_id)
+        if post.audience != Post.Audience.PUBLIC:
+            raise RuleViolation(
+                "post_not_public", "Members-only posts can't enter the Hall of Fame."
+            )
         shards, comments = engagement_for_post(post, entry.period_type, entry.period_key)
         entry.is_manual = True
         entry.curated_by = curated_by

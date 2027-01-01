@@ -146,6 +146,8 @@ def test_flush_task_skips_deleted_post_and_clears_key(monkeypatch, users, post):
 
 @pytest.mark.django_db(transaction=True)
 def test_backfill_migration_counts_only_non_self_shards():
+    with connection.cursor() as cursor:  # a column of that time, dropped by 0018
+        cursor.execute("ALTER TABLE posts_post ADD COLUMN clan_name varchar(80) DEFAULT ''")
     with override_settings(MIGRATION_MODULES={}):
         loader = MigrationLoader(connection)
         targets = [node for node in loader.graph.leaf_nodes() if node[0] != "posts"] + [

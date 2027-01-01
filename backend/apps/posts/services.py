@@ -11,6 +11,8 @@ from django.db.models.functions import Greatest
 from django.utils import timezone
 from ninja.errors import HttpError
 
+from apps.clans import access as clan_access
+from apps.clans.models import Clan
 from apps.media.services import claim_post_upload, post_image_urls
 from apps.moderation.models import IntegritySignal
 from apps.moderation.services import attach_upload_signals, record_signal
@@ -86,6 +88,26 @@ def _validate_gallery_post(category: PostCategory, image_url: str, provenance: s
         )
 
 
+def _clan_only_not_in_gallery() -> RuleViolation:
+    return RuleViolation(
+        "clan_only_not_in_gallery", "Members-only posts can't enter the Apex Gallery."
+    )
+
+
+def _destination_clan(author, data: PostCreateIn) -> Clan | None:
+    """The clan a new post goes to: one the author is in, or None for the public feed."""
+    slug = (data.clan_slug or "").strip()
+    if not slug:
+        if data.audience == Post.Audience.CLAN:
+            raise RuleViolation("clan_required", "Pick a clan for a members-only post.")
+        return None
+    # Not locked: leaving a moment later changes nothing about a post that was allowed.
+    clan, membership = clan_access.visible_clan(slug, author)
+    clan_access.require_member(membership)
+    clan_access.require_active(clan)
+    return clan
+
+
 @transaction.atomic
 def create_post(author, data: PostCreateIn) -> Post:
     """Validate and atomically create a Post (and optional PollOptions).
@@ -99,6 +121,10 @@ def create_post(author, data: PostCreateIn) -> Post:
     caption = data.caption.strip()
     if len(caption) > 2000:
         raise HttpError(422, "Caption must be 2000 characters or fewer.")
+
+    clan = _destination_clan(author, data)
+    if data.include_in_gallery and data.audience != Post.Audience.PUBLIC:
+        raise _clan_only_not_in_gallery()
 
     upload = None
     image = {"image_url": "", "thumbnail_url": "", "blur_data_url": ""}
@@ -139,12 +165,12 @@ def create_post(author, data: PostCreateIn) -> Post:
     provenance = Post.Provenance(data.provenance)
     source_url = _clean_source_url(data.source_url, provenance)
 
-    clan_name = (data.clan_name or "").strip()[:80]
     poll_duration = data.poll_duration if cleaned_poll_options else ""
 
     post = Post.objects.create(
         author=author,
-        clan_name=clan_name,
+        clan=clan,
+        audience=data.audience,
         category=category,
         title=title,
         caption=caption,
@@ -450,25 +476,27 @@ def add_comment(
 
 
 def update_comment(user, comment_id: int, content: str) -> PostComment:
-    """Conditionally edit an active comment owned by the user within the 15-minute window."""
+    """Conditionally edit an active comment owned by the user within the 15-minute window.
+
+    The post has to be visible to them still: the answer quotes the comment they replied to.
+    """
+    from .selectors import _visibility_q
+
     text = content.strip()
     if not text or len(text) > 1000:
         raise HttpError(422, "Comment must be between 1 and 1000 characters.")
 
     now = timezone.now()
     cutoff = now - timedelta(minutes=15)
-    updated = PostComment.objects.filter(
+    own = PostComment.objects.filter(
         id=comment_id,
         author=user,
         is_deleted=False,
-        created_at__gte=cutoff,
-    ).update(
-        content=text,
-        edited_at=now,
+        post__in=Post.objects.filter(_visibility_q(user)),
     )
+    updated = own.filter(created_at__gte=cutoff).update(content=text, edited_at=now)
     if updated == 0:
-        exists = PostComment.objects.filter(id=comment_id, author=user, is_deleted=False).exists()
-        if exists:
+        if own.exists():
             raise HttpError(403, "Edit window (15 minutes) has expired.")
         raise HttpError(404, "Comment not found.")
 
@@ -599,6 +627,8 @@ def update_post(user, public_id: UUID, data: PostUpdateIn) -> Post:
 
     if data.include_in_gallery is not None:
         if data.include_in_gallery:
+            if post.audience != Post.Audience.PUBLIC:
+                raise _clan_only_not_in_gallery()
             image = (post.category, post.image_url, post.provenance)
             if post.include_in_gallery:  # already in: a banned author can still edit the post
                 _validate_gallery_post(*image)

@@ -11,7 +11,9 @@ export interface CreatePostPayload {
   title: string;
   caption: string;
   category_slug: string;
-  clan_name?: string | null;
+  /** The author's own clan; leave it out for the public feed. */
+  clan_slug?: PostCreateSchema["clan_slug"];
+  audience?: PostCreateSchema["audience"];
   /** A ready upload from POST /api/media/post-uploads. It works for one post only. */
   image_upload_id?: PostCreateSchema["image_upload_id"];
   is_spoiler: boolean;
@@ -30,7 +32,8 @@ export interface CreatePostResponse {
   title: string;
   caption: string;
   category: ApiPostCategory;
-  clan_name: string;
+  clan: PostSchema["clan"];
+  audience: NonNullable<PostSchema["audience"]>;
   image_url: string;
   is_spoiler: boolean;
   include_in_gallery: PostSchema["include_in_gallery"];

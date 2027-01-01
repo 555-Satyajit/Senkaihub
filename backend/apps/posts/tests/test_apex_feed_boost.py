@@ -10,6 +10,8 @@ from django.test import Client
 from django.test.utils import CaptureQueriesContext
 from django.utils import timezone
 
+from apps.clans.models import Clan
+from apps.clans.tests.factories import make_clan
 from apps.posts import shard_store
 from apps.posts.apex_keys import gallery_zset_key
 from apps.posts.models import Post, PostCategory, SoulShard
@@ -46,7 +48,7 @@ def _make_post(
     title: str = "Post",
     image_url: str = IMAGE_URL,
     include_in_gallery: bool = False,
-    clan_name: str = "",
+    clan: Clan | None = None,
     apex_status: str = Post.ApexStatus.ELIGIBLE,
     created_at=None,
 ) -> Post:
@@ -55,7 +57,7 @@ def _make_post(
         title=title,
         caption="caption",
         category=category,
-        clan_name=clan_name,
+        clan=clan,
         image_url=image_url,
         include_in_gallery=include_in_gallery,
         apex_status=apex_status,
@@ -116,12 +118,13 @@ class TestDiscoveryBoostSlot:
             include_in_gallery=True,
             created_at=now - timedelta(days=5),
         )
+        clan = make_clan(slug="crimson")
         organic = [
             _make_post(
                 artist,
                 cat,
                 title=f"Organic {i}",
-                clan_name="Crimson",
+                clan=clan,
                 created_at=now - timedelta(minutes=i),
             )
             for i in range(organic_count)
@@ -176,7 +179,7 @@ class TestDiscoveryBoostSlot:
         # Any filter disables boost.
         for qs in (
             f"category_slug={cat.slug}",
-            "clan_name=Crimson",
+            "clan=crimson",
             f"author_username={artist.username}",
         ):
             filtered = client.get(f"{FEED_URL}?{qs}").json()

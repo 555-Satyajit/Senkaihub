@@ -16,7 +16,8 @@ export interface ApiFeedPost {
   title: string;
   caption: string;
   category: { id: number; name: string; slug: string; is_gallery_eligible?: boolean };
-  clan_name: string;
+  clan?: FeedPostSchema["clan"];
+  audience?: FeedPostSchema["audience"];
   image_url: string;
   thumbnail_url?: string;
   blur_data_url?: string;
@@ -63,7 +64,7 @@ export function mapApiPostToPostItem(p: ApiFeedPost): PostItem {
       name: p.author.display_name || p.author.username,
       username: p.author.username,
       avatar: p.author.avatar_url || "",
-      clan: p.clan_name || "Public Feed",
+      clan: p.clan?.name ?? "Public Feed",
       clanBadgeColor: "hsl(var(--primary))",
     },
     title: p.title,

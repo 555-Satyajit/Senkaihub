@@ -467,7 +467,7 @@ export interface paths {
         };
         /**
          * Get Feed
-         * @description Return cursor-paginated feed posts.
+         * @description Return cursor-paginated feed posts. `clan` is a slug.
          */
         get: operations["apps_posts_api_get_feed"];
         put?: never;
@@ -1438,6 +1438,17 @@ export interface components {
              */
             is_ai_category: boolean;
         };
+        /** ClanMiniOut */
+        ClanMiniOut: {
+            /** Slug */
+            slug: string;
+            /** Name */
+            name: string;
+            /** Tag */
+            tag: string;
+            /** Crest Url */
+            crest_url: string;
+        };
         /** FeedPostOut */
         FeedPostOut: {
             /**
@@ -1451,8 +1462,13 @@ export interface components {
             /** Caption */
             caption: string;
             category: components["schemas"]["PostCategoryOut"];
-            /** Clan Name */
-            clan_name: string;
+            clan?: components["schemas"]["ClanMiniOut"] | null;
+            /**
+             * Audience
+             * @default public
+             * @enum {string}
+             */
+            audience: "public" | "clan";
             /** Image Url */
             image_url: string;
             /**
@@ -1574,8 +1590,13 @@ export interface components {
             /** Caption */
             caption: string;
             category: components["schemas"]["PostCategoryOut"];
-            /** Clan Name */
-            clan_name: string;
+            clan?: components["schemas"]["ClanMiniOut"] | null;
+            /**
+             * Audience
+             * @default public
+             * @enum {string}
+             */
+            audience: "public" | "clan";
             /** Image Url */
             image_url: string;
             /**
@@ -1629,8 +1650,14 @@ export interface components {
             caption: string;
             /** Category Slug */
             category_slug: string;
-            /** Clan Name */
-            clan_name?: string | null;
+            /** Clan Slug */
+            clan_slug?: string | null;
+            /**
+             * Audience
+             * @default public
+             * @enum {string}
+             */
+            audience: "public" | "clan";
             /** Image Upload Id */
             image_upload_id?: string | null;
             /**
@@ -1843,8 +1870,13 @@ export interface components {
             /** Caption */
             caption: string;
             category: components["schemas"]["PostCategoryOut"];
-            /** Clan Name */
-            clan_name: string;
+            clan?: components["schemas"]["ClanMiniOut"] | null;
+            /**
+             * Audience
+             * @default public
+             * @enum {string}
+             */
+            audience: "public" | "clan";
             /** Image Url */
             image_url: string;
             /**
@@ -2192,17 +2224,6 @@ export interface components {
             items: components["schemas"]["ClanCardOut"][];
             /** Next Cursor */
             next_cursor: string | null;
-        };
-        /** ClanMiniOut */
-        ClanMiniOut: {
-            /** Slug */
-            slug: string;
-            /** Name */
-            name: string;
-            /** Tag */
-            tag: string;
-            /** Crest Url */
-            crest_url: string;
         };
         /** MyApplicationOut */
         MyApplicationOut: {
@@ -3455,7 +3476,7 @@ export interface operations {
             query?: {
                 cursor?: string | null;
                 category_slug?: string | null;
-                clan_name?: string | null;
+                clan?: string | null;
                 author_username?: string | null;
                 limit?: number;
             };

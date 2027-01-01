@@ -88,6 +88,8 @@ def test_provenance_cannot_be_changed_after_creation(categories):
 
 def test_existing_posts_migrate_as_original():
     """Rows written before the migration get provenance 'original' and an empty source."""
+    with connection.cursor() as cursor:  # a column of that time, dropped by 0018
+        cursor.execute("ALTER TABLE posts_post ADD COLUMN clan_name varchar(80) DEFAULT ''")
     with override_settings(MIGRATION_MODULES={}):
         loader = MigrationLoader(connection)
         migration = loader.get_migration("posts", "0011_integrity_fields")

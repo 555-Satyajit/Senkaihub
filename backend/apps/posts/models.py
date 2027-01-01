@@ -46,6 +46,11 @@ class PostCategory(models.Model):
 class Post(models.Model):
     """A user-created post in a clan or the public feed."""
 
+    class Audience(models.TextChoices):
+        # Who may see it (selectors._visibility_q). Fixed after creation, like the clan.
+        PUBLIC = "public"
+        CLAN = "clan"  # members of `clan`; only the author once `clan` is null
+
     class ApexStatus(models.TextChoices):
         # Integrity switch for The Apex only; held and excluded posts stay in the feed.
         ELIGIBLE = "eligible"
@@ -71,7 +76,16 @@ class Post(models.Model):
         on_delete=models.CASCADE,
         related_name="posts",
     )
-    clan_name = models.CharField(max_length=80, blank=True, default="")
+    # Null for the public feed, and once officers take the post out of their clan.
+    clan = models.ForeignKey(
+        "clans.Clan", null=True, blank=True, on_delete=models.SET_NULL, related_name="posts"
+    )
+    audience = models.CharField(
+        max_length=10,
+        choices=Audience.choices,
+        default=Audience.PUBLIC,
+        db_default=Audience.PUBLIC,
+    )
     category = models.ForeignKey(
         PostCategory,
         on_delete=models.PROTECT,
@@ -131,6 +145,13 @@ class Post(models.Model):
                 fields=["category", "-created_at"],
                 name="idx_post_gallery",
                 condition=models.Q(include_in_gallery=True),
+            ),
+            models.Index(fields=["clan", "-created_at"], name="idx_post_clan_feed"),
+        ]
+        constraints = [
+            models.CheckConstraint(
+                condition=models.Q(include_in_gallery=False) | models.Q(audience="public"),
+                name="ck_post_gallery_is_public",
             ),
         ]
 

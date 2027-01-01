@@ -11,6 +11,7 @@ from django.core.management import call_command
 from django.core.management.base import CommandError
 from django.db.models import Q
 
+from apps.clans.tests.factories import make_clan
 from apps.posts.apex_services import (
     build_hof_snapshot,
     compute_hall_of_fame,
@@ -246,7 +247,7 @@ def test_scopes_and_clan_posts(voters):
 
     p_art = Post.objects.create(author=author, category=art, title="Art Piece")
     p_meme_clan = Post.objects.create(
-        author=author, category=memes, title="Clan Meme", clan_name="Shadow Clan"
+        author=author, category=memes, title="Clan Meme", clan=make_clan()
     )
     p_inactive = Post.objects.create(author=author, category=inactive, title="Inactive Cat")
 

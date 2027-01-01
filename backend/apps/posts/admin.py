@@ -94,13 +94,24 @@ class PollOptionInline(TabularInline):
     extra = 0
 
 
+class PostAdminForm(forms.ModelForm):
+    def clean_include_in_gallery(self):
+        # The audience is read-only here, so Django doesn't check the constraint on the two.
+        value = self.cleaned_data["include_in_gallery"]
+        if value and self.instance.audience != Post.Audience.PUBLIC:
+            raise forms.ValidationError("Members-only posts can't enter the Apex Gallery.")
+        return value
+
+
 @admin.register(Post)
 class PostAdmin(ModelAdmin):
+    form = PostAdminForm
     list_display = (
         "title",
         "author",
         "category",
-        "clan_name",
+        "clan",
+        "audience",
         "likes_count",
         "apex_shards_count",
         "comments_count",
@@ -110,8 +121,16 @@ class PostAdmin(ModelAdmin):
         "apex_status",
         "created_at",
     )
-    list_filter = ("category", "is_spoiler", "provenance", "apex_status", "created_at")
-    search_fields = ("title", "caption", "author__username")
+    list_filter = (
+        "category",
+        "audience",
+        "is_spoiler",
+        "provenance",
+        "apex_status",
+        "created_at",
+    )
+    list_select_related = ("author", "category", "clan")
+    search_fields = ("title", "caption", "author__username", "clan__name")
     readonly_fields = (
         "public_id",
         "image_upload",
@@ -119,6 +138,9 @@ class PostAdmin(ModelAdmin):
         "apex_shards_count",
         "comments_count",
         "views_count",
+        # Fixed after creation. Officers can take a post out of their clan.
+        "clan",
+        "audience",
         # Fixed after creation in v1; editing here would skip the source-link validation.
         "provenance",
         "source_url",
@@ -334,6 +356,9 @@ class HallOfFameEntryAdminForm(forms.ModelForm):
         scope = (cleaned.get("scope") or "").strip()
         rank = cleaned.get("rank")
         post = cleaned.get("post")
+
+        if post is not None and post.audience != Post.Audience.PUBLIC:
+            self.add_error("post", "Members-only posts can't enter the Hall of Fame.")
 
         if period_key != cleaned.get("period_key"):
             cleaned["period_key"] = period_key

@@ -227,7 +227,6 @@ export function CreatePostContainer() {
       : [];
 
     const categorySlug = selectedCategory?.slug || "";
-    const clanName = selectedClan.startsWith("Public Feed") ? null : selectedClan;
 
     const content = {
       title: title.trim(),
@@ -240,7 +239,6 @@ export function CreatePostContainer() {
         {
           ...content,
           category_slug: categorySlug,
-          clan_name: clanName,
           image_upload_id: submission.uploadId,
           is_spoiler: isSpoiler,
           include_in_gallery: canEnterGallery && includeInGallery,
