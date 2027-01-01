@@ -83,7 +83,25 @@ describe("RealtimeClient", () => {
     client.handleOnline();
     await vi.advanceTimersByTimeAsync(2_000);
     last().onOpen();
+    await vi.advanceTimersByTimeAsync(10_000);
     expect(client.getConnection()).toBe("live");
+  });
+
+  it("is down when streams open but drop straight away", async () => {
+    const { client, last, streams } = setUp();
+    client.start("rin");
+    last().onOpen();
+    last().onClose();
+    let opened = streams.length;
+    for (let second = 0; second < 60; second++) {
+      await vi.advanceTimersByTimeAsync(1_000);
+      if (streams.length === opened) continue;
+      opened = streams.length;
+      last().onOpen();
+      last().onClose();
+    }
+    expect(opened).toBeGreaterThan(2);
+    expect(client.getConnection()).toBe("down");
   });
 
   it("notices a connection that died without a word", async () => {
@@ -113,6 +131,7 @@ describe("RealtimeClient", () => {
     await vi.advanceTimersByTimeAsync(0);
     expect(streams).toHaveLength(2);
     last().onOpen();
+    await vi.advanceTimersByTimeAsync(10_000);
     expect(client.getConnection()).toBe("live");
   });
 

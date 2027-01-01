@@ -22,7 +22,7 @@ type CatchUpHandler = (info: { isFirst: boolean }) => void;
 
 /** After this long without a stream, features ask for themselves. */
 const DOWN_AFTER_MS = 60_000;
-/** A stream that held this long counts as good, and the next failure as a first one. */
+/** A stream that held this long counts as live, and the next failure as a first one. */
 const STABLE_AFTER_MS = 10_000;
 /** The server says something every 20 seconds. */
 const SILENT_AFTER_MS = 65_000;
@@ -116,14 +116,23 @@ export class RealtimeClient {
   }
 
   private opened() {
-    clearTimeout(this.downTimer);
-    this.downTimer = undefined;
     this.lastHeardAt = Date.now();
-    this.stableTimer = setTimeout(() => (this.failures = 0), STABLE_AFTER_MS);
-    this.setConnection("live");
+    if (this.connection === "replaced") {
+      this.setConnection("live"); // this tab took its place back
+      this.startDownTimer();
+    }
+    // Not before it held: streams that open and drop at once bring next to nothing.
+    this.stableTimer = setTimeout(() => this.held(), STABLE_AFTER_MS);
     const isFirst = !this.hasOpened;
     this.hasOpened = true;
     for (const handler of [...this.catchUpHandlers]) handler({ isFirst });
+  }
+
+  private held() {
+    this.failures = 0;
+    clearTimeout(this.downTimer);
+    this.downTimer = undefined;
+    this.setConnection("live");
   }
 
   private receive(type: RealtimeEventType, data: unknown) {

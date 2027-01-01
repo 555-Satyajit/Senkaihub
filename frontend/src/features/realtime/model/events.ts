@@ -25,7 +25,7 @@ export const REALTIME_EVENT_TYPES: RealtimeEventType[] = [
 ];
 
 /**
- * `live`: events arrive, or the connection dropped moments ago. `down`: it has been gone for a
+ * `live`: events arrive, or the connection dropped moments ago. `down`: none has held for a
  * minute. `replaced`: newer tabs took over. In the last two, features have to ask for themselves.
  */
 export type RealtimeConnection = "live" | "down" | "replaced";
