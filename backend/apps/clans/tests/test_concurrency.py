@@ -25,8 +25,19 @@ from apps.tracker.tests.api_client import TrackerApi
 from apps.tracker.tests.factories import SeriesFactory
 from apps.users.tests.factories import UserFactory
 from apps.wars import schedule
-from apps.wars.models import War, WarSeason, WarTheme
-from apps.wars.tests.helpers import MONDAY, TUESDAY, add_themes, big_clan, enter_clans, opponents
+from apps.wars.models import War, WarDuel, WarEntry, WarSeason, WarTheme
+from apps.wars.tests.helpers import (
+    MONDAY,
+    TUESDAY,
+    WarApi,
+    add_entry,
+    add_themes,
+    big_clan,
+    drawing_category,
+    enter_clans,
+    opponents,
+    ready_upload,
+)
 
 pytestmark = [
     pytest.mark.django_db(transaction=True),
@@ -493,3 +504,70 @@ def test_two_workers_matching_clans():
         pairs = opponents(war)
         assert war.matches.count() == len(pairs) == 3
         assert sorted(pk for pair in pairs for pk in pair) == [clan.pk for clan in clans]
+
+
+def _war_between(*clans) -> War:
+    """A war that takes entries right now, whatever day it is."""
+    _wars_gone()
+    WarTheme.objects.all().delete()
+    add_themes()
+    war = schedule.open_war(MONDAY)
+    enter_clans(war, *clans)
+    schedule.advance_war(war.pk, TUESDAY)
+    now = timezone.now()
+    War.objects.filter(pk=war.pk).update(
+        registration_closes_at=now,
+        submissions_close_at=now + timedelta(days=1),
+        voting_closes_at=now + timedelta(days=2),
+        results_at=now + timedelta(days=3),
+    )
+    war.refresh_from_db()
+    return war
+
+
+def _enter(user):
+    api, upload = WarApi(user), ready_upload(user)
+    return lambda: api.enter(upload)
+
+
+def test_two_entries_by_one_artist():
+    drawing_category()
+    for _ in _rounds():
+        alpha = big_clan()
+        _war_between(alpha, big_clan())
+        artist = leader_of(alpha)
+        assert _together(_enter(artist), _enter(artist)) == ["204", "already_entered"]
+        assert WarEntry.objects.count() == 1
+
+
+def test_two_workers_closing_submissions(fake_r2):
+    for _ in _rounds():
+        clans = [big_clan(), big_clan()]
+        war = _war_between(*clans)
+        for clan in clans * 3:
+            add_entry(war, clan, r2=fake_r2)
+        for key in [key for key in fake_r2.objects if key.startswith("wars/")]:
+            fake_r2.delete(key)
+        assert _together(*[_advance(war.submissions_close_at)] * 2) == ["200"] * 2
+        war.refresh_from_db()
+        assert (war.status, WarDuel.objects.count()) == ("voting", 3)
+        # Each drawing has one copy, and no second one was left behind in the storage.
+        copies = set(WarEntry.objects.values_list("blind_image_url", flat=True))
+        stored = {f"https://media.test/{k}" for k in fake_r2.objects if k.startswith("wars/")}
+        assert len(copies) == 6
+        assert copies == stored
+
+
+def test_a_lineup_change_beside_a_withdrawal():
+    for _ in _rounds():
+        alpha = big_clan()
+        war = _war_between(alpha, big_clan())
+        first, second = add_entry(war, alpha), add_entry(war, alpha)
+        WarEntry.objects.filter(pk=first.pk).update(slot=1)
+        boss, artist = WarApi(leader_of(alpha)), WarApi(first.artist)
+        results = _together(lambda b=boss, a=(second, first): b.choose(*a), artist.take_back)
+        assert results in (["204", "204"], ["204", "invalid_lineup"])
+        assert list(WarEntry.objects.values_list("pk", flat=True)) == [second.pk]
+        post = first.post
+        post.refresh_from_db()
+        assert (post.audience, post.clan_id) == ("clan", None)

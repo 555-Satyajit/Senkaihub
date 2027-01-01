@@ -7,7 +7,9 @@ from ninja import Field, Schema
 from apps.clans.schemas import ClanMiniOut, LockedPostsOut
 
 Provenance = Literal["original", "repost", "ai_assisted", "ai_generated"]
-Audience = Literal["public", "clan"]
+Audience = Literal["public", "clan", "sealed"]
+# Only apps.wars seals a post.
+NewPostAudience = Literal["public", "clan"]
 ApexPeriodType = Literal["weekly", "monthly", "yearly"]
 
 
@@ -25,6 +27,8 @@ class PostCategoryOut(Schema):
     is_gallery_eligible: bool = False
     # AI work competes in The Apex only in these.
     is_ai_category: bool = False
+    # Posts in these may enter a clan war.
+    is_war_eligible: bool = False
 
 
 class PollOptionOut(Schema):
@@ -209,7 +213,7 @@ class PostCreateIn(Schema):
     category_slug: str
     # The author's own clan, or nothing for the public feed. `audience="clan"` needs it.
     clan_slug: str | None = None
-    audience: Audience = "public"
+    audience: NewPostAudience = "public"
     # A spoiler vault, and the episode or chapter after which the post is safe. The vault decides
     # the clan and the audience, so those two can be left out.
     vault_id: int | None = None

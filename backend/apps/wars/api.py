@@ -1,9 +1,10 @@
-from django.http import HttpRequest
+from django.http import HttpRequest, HttpResponse
 from ninja import Router, Status
+from ninja.security import django_auth
 
 from apps.flags.decorators import require_feature
-from apps.wars import registration_services, selectors
-from apps.wars.schemas import WarOut, WarScheduleOut
+from apps.wars import entry_services, registration_services, selectors
+from apps.wars.schemas import WarEntryIn, WarEntryOut, WarLineupIn, WarOut, WarScheduleOut
 from common.auth import onboarded_auth
 from common.errors import ErrorOut
 
@@ -48,6 +49,52 @@ def register(request: HttpRequest):
 @require_feature("clans.wars")
 def withdraw(request: HttpRequest):
     registration_services.withdraw_clan(request.auth)
+    return Status(204, None)
+
+
+@router.get(
+    "/current/entries", response={200: list[WarEntryOut], **_errors(401, 404)}, auth=django_auth
+)
+@require_feature("clans.wars")
+def list_entries(request: HttpRequest, response: HttpResponse):
+    """The clan's entries for those who choose its lineup; everybody else sees their own."""
+    response["Cache-Control"] = "no-store"
+    return selectors.list_entries(request.auth)
+
+
+@router.post(
+    "/current/entries",
+    response={204: None, **_errors(401, 403, 404, 409, 422)},
+    auth=onboarded_auth,
+)
+@require_feature("clans.wars")
+def enter_war(request: HttpRequest, payload: WarEntryIn):
+    """Submit a drawing. It stays sealed until the results are published."""
+    entry_services.enter_war(request.auth, **payload.model_dump())
+    return Status(204, None)
+
+
+@router.delete(
+    "/current/entries/mine",
+    response={204: None, **_errors(401, 403, 404, 409)},
+    auth=onboarded_auth,
+)
+@require_feature("clans.wars")
+def withdraw_entry(request: HttpRequest):
+    """Take the caller's entry back. Its post becomes theirs alone."""
+    entry_services.withdraw_own_entry(request.auth)
+    return Status(204, None)
+
+
+@router.put(
+    "/current/lineup",
+    response={204: None, **_errors(401, 403, 404, 409, 422)},
+    auth=onboarded_auth,
+)
+@require_feature("clans.wars")
+def set_lineup(request: HttpRequest, payload: WarLineupIn):
+    """Choose the clan's one to three drawings, in the order of their duels."""
+    entry_services.set_lineup(request.auth, payload.entry_ids)
     return Status(204, None)
 
 

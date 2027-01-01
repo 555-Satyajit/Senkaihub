@@ -1,3 +1,5 @@
+import uuid
+
 from django.conf import settings
 from django.db import models
 
@@ -71,6 +73,9 @@ class War(models.Model):
     submissions_close_at = models.DateTimeField()
     voting_closes_at = models.DateTimeField()
     results_at = models.DateTimeField()
+    # When the lineups became final and the duels were made. Voting opens after that, once every
+    # image has its anonymous copy.
+    lineups_closed_at = models.DateTimeField(null=True, blank=True)
 
     class Meta:
         ordering = ["-starts_at"]
@@ -142,3 +147,76 @@ class WarMatch(models.Model):
     @property
     def is_bye(self) -> bool:
         return self.clan_b_id is None
+
+
+class WarEntry(models.Model):
+    """One member's drawing for a war. The drawing is a sealed post until the war is over."""
+
+    war = models.ForeignKey(War, on_delete=models.CASCADE, related_name="entries")
+    clan = models.ForeignKey("clans.Clan", on_delete=models.CASCADE, related_name="war_entries")
+    # Both go null when the account or the post is deleted once the lineups are final. Before
+    # that the entry goes as well (withdrawals.py).
+    artist = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="war_entries",
+    )
+    post = models.OneToOneField(
+        "posts.Post", on_delete=models.SET_NULL, null=True, blank=True, related_name="war_entry"
+    )
+    slot = models.PositiveSmallIntegerField(null=True, blank=True)  # its place in the lineup, 1-3
+    # The copy that voters see. Nothing about it leads to the artist or the clan.
+    blind_image_url = models.URLField(max_length=500, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        verbose_name_plural = "war entries"
+        constraints = [
+            models.UniqueConstraint(fields=["war", "artist"], name="wars_entry_one_per_artist"),
+            models.UniqueConstraint(
+                fields=["war", "clan", "slot"],
+                condition=models.Q(slot__isnull=False),
+                name="wars_entry_slot_unique",
+            ),
+            models.CheckConstraint(
+                condition=models.Q(slot__isnull=True) | models.Q(slot__gte=1, slot__lte=3),
+                name="wars_entry_slot_1_3",
+            ),
+        ]
+
+    def __str__(self) -> str:
+        return f"Entry {self.pk} in war {self.war_id}"
+
+
+class WarDuel(models.Model):
+    """One drawing of each clan, side by side."""
+
+    class Result(models.TextChoices):
+        PENDING = "pending", "Pending"
+        A = "a", "Entry A won"
+        B = "b", "Entry B won"
+        DRAW = "draw", "Draw"
+
+    # What voters get. Matches are public, and a counting id would show which one a duel is in.
+    public_id = models.UUIDField(default=uuid.uuid4, unique=True, editable=False)
+    match = models.ForeignKey(WarMatch, on_delete=models.CASCADE, related_name="duels")
+    slot = models.PositiveSmallIntegerField()
+    # Null when that clan had no drawing for the slot.
+    entry_a = models.ForeignKey(
+        WarEntry, on_delete=models.SET_NULL, null=True, blank=True, related_name="+"
+    )
+    entry_b = models.ForeignKey(
+        WarEntry, on_delete=models.SET_NULL, null=True, blank=True, related_name="+"
+    )
+    result = models.CharField(max_length=10, choices=Result, default=Result.PENDING)
+
+    class Meta:
+        ordering = ["match", "slot"]
+        constraints = [
+            models.UniqueConstraint(fields=["match", "slot"], name="wars_duel_slot_unique"),
+        ]
+
+    def __str__(self) -> str:
+        return f"Duel {self.slot} of match {self.match_id}"

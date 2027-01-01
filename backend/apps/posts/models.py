@@ -19,6 +19,8 @@ class PostCategory(models.Model):
     is_gallery_eligible = models.BooleanField(default=False, db_default=False, db_index=True)
     # AI-assisted and AI-generated posts may compete in The Apex only in these categories.
     is_ai_category = models.BooleanField(default=False, db_default=False)
+    # Drawings: posts in this category may enter a clan war.
+    is_war_eligible = models.BooleanField(default=False, db_default=False)
     order = models.PositiveIntegerField(default=0)
 
     class Meta:
@@ -50,6 +52,7 @@ class Post(models.Model):
         # Who may see it (selectors._visibility_q). Fixed after creation, like the clan.
         PUBLIC = "public"
         CLAN = "clan"  # members of `clan`; only the author once `clan` is null
+        SEALED = "sealed"  # a war entry before the results: its author and the clan's leaders
 
     class ApexStatus(models.TextChoices):
         # Integrity switch for The Apex only; held and excluded posts stay in the feed.

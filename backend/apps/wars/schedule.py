@@ -14,7 +14,7 @@ from django.utils import timezone
 
 from apps.clans.models import Clan
 from apps.flags.services import is_feature_enabled
-from apps.wars import calendar, matching, notices, results
+from apps.wars import blind_copies, calendar, entry_services, lineups, matching, notices, results
 from apps.wars.models import FINAL_STATUSES, War, WarSeason, WarTheme
 
 logger = logging.getLogger(__name__)
@@ -32,6 +32,7 @@ def advance_wars(now: datetime | None = None) -> None:
         except Exception:
             # The next run tries again. Another war mustn't wait for this one.
             logger.exception("Could not move war %s forward", war_id)
+    blind_copies.delete_finished()
     finish_season(now)
     if is_feature_enabled("clans.wars"):
         open_war(now)
@@ -78,13 +79,43 @@ def close_registration(war_id: int, now: datetime) -> bool:
     return True
 
 
+def _lock_clans(war: War) -> None:
+    """After the war, before its posts. Nobody leaves a clan while its entries are settled."""
+    clans = Clan.objects.select_for_update(of=("self",)).filter(war_registrations__war=war)
+    list(clans.order_by("pk").values_list("pk", flat=True))
+
+
 @transaction.atomic
-def close_submissions(war_id: int, now: datetime) -> bool:
+def _close_lineups(war_id: int, now: datetime) -> None:
+    war = _lock_due(war_id, War.Status.SUBMISSION, "submissions_close_at", now)
+    if war is None or war.lineups_closed_at is not None:
+        return
+    _lock_clans(war)
+    lineups.close(war)
+    war.lineups_closed_at = now
+    war.save(update_fields=["lineups_closed_at"])
+
+
+@transaction.atomic
+def _open_voting(war_id: int, now: datetime) -> bool:
     war = _lock_due(war_id, War.Status.SUBMISSION, "submissions_close_at", now)
     if war is None:
         return False
     _set_status(war, War.Status.VOTING)
     return True
+
+
+def close_submissions(war_id: int, now: datetime) -> bool:
+    """Make the lineups final, then open voting once every drawing has its anonymous copy.
+
+    While storage is down the war stays here, and the next run carries on. Once voting would be
+    over anyway, nobody needs the copies any more.
+    """
+    _close_lineups(war_id, now)
+    still_votes = War.objects.filter(pk=war_id, voting_closes_at__gt=now).exists()
+    if still_votes and not blind_copies.make_missing(war_id):
+        return False
+    return _open_voting(war_id, now)
 
 
 @transaction.atomic
@@ -101,7 +132,9 @@ def publish(war_id: int, now: datetime) -> bool:
     war = _lock_due(war_id, War.Status.REVIEW, "results_at", now)
     if war is None:
         return False
+    _lock_clans(war)
     results.settle_matches(war)
+    entry_services.unseal(war, publish=True)
     _set_status(war, War.Status.PUBLISHED)
     return True
 
@@ -116,6 +149,8 @@ STEPS: dict[str, Callable[[int, datetime], bool]] = {
 
 
 def _cancel(war: War) -> None:
+    _lock_clans(war)
+    entry_services.unseal(war, publish=False)
     _set_status(war, War.Status.CANCELLED)
     notices.tell_cancelled(war)
 

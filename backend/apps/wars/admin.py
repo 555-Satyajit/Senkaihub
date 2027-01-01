@@ -3,7 +3,7 @@ from unfold.admin import ModelAdmin
 
 from apps.clans.admin import ReadOnlyAdmin
 from apps.wars import schedule
-from apps.wars.models import War, WarMatch, WarRegistration, WarSeason, WarTheme
+from apps.wars.models import War, WarEntry, WarMatch, WarRegistration, WarSeason, WarTheme
 
 
 @admin.register(WarTheme)
@@ -66,3 +66,11 @@ class WarMatchAdmin(ReadOnlyAdmin):
     list_display = ("war", "clan_a", "clan_b", "result")
     list_filter = ("war", "result")
     list_select_related = ("war", "clan_a", "clan_b")
+
+
+@admin.register(WarEntry)
+class WarEntryAdmin(ReadOnlyAdmin):
+    list_display = ("war", "clan", "slot", "artist", "post", "created_at")
+    list_filter = ("war",)
+    list_select_related = ("war", "clan", "artist", "post")
+    search_fields = ("clan__name", "artist__username", "post__title")

@@ -350,7 +350,7 @@ def pin_post(request: HttpRequest, slug: str, public_id: UUID):
 
 @router.delete(
     "/{slug}/posts/{public_id}/pin",
-    response={204: None, **_errors(401, 403, 404)},
+    response={204: None, **_errors(401, 403, 404, 409)},
     auth=onboarded_auth,
 )
 @require_feature("clans")
@@ -361,7 +361,7 @@ def unpin_post(request: HttpRequest, slug: str, public_id: UUID):
 
 @router.delete(
     "/{slug}/posts/{public_id}",
-    response={204: None, **_errors(401, 403, 404)},
+    response={204: None, **_errors(401, 403, 404, 409)},
     auth=onboarded_auth,
 )
 @require_feature("clans")

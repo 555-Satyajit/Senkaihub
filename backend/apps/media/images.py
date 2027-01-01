@@ -115,6 +115,29 @@ def encode_clan_crest(image: Image.Image) -> "PostImages":
     return PostImages(_webp(crest, WEBP_QUALITY, icc_profile), CREST_SIZE, CREST_SIZE)
 
 
+def _as_srgb(image: Image.Image) -> Image.Image:
+    """The same colours without a profile: pixels are converted to sRGB, which needs none."""
+    icc_profile = image.info.get("icc_profile")
+    if not icc_profile:
+        return image
+    try:
+        profile = ImageCms.ImageCmsProfile(BytesIO(icc_profile))
+        srgb = ImageCms.ImageCmsProfile(ImageCms.createProfile("sRGB"))
+        return ImageCms.profileToProfile(image, profile, srgb, outputMode=image.mode) or image
+    except (ImageCms.PyCMSError, OSError, ValueError):
+        return image
+
+
+def encode_anonymous(data: bytes) -> bytes:
+    """A processed post image as a new WebP that carries nothing but pixels.
+
+    A colour profile can name the device or program it came from, so it goes too.
+    """
+    image = _as_srgb(open_image(data))
+    image = image.convert("RGBA" if image.has_transparency_data else "RGB")
+    return _webp(image, 90)
+
+
 POST_IMAGE_WIDTH = 1600
 POST_THUMB_WIDTH = 480
 BLUR_SIZE = 16

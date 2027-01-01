@@ -1,9 +1,10 @@
 from datetime import datetime
-from typing import Literal
+from typing import Annotated, Literal
+from uuid import UUID
 
-from ninja import Schema
+from ninja import Field, Schema
 
-from apps.clans.schemas import ClanMiniOut
+from apps.clans.schemas import ClanMiniOut, ClanPersonOut
 
 WarStatus = Literal["registration", "submission", "voting", "review", "published", "cancelled"]
 MatchResult = Literal["a", "b", "draw", "bye"]
@@ -34,6 +35,7 @@ class WarViewerOut(Schema):
     can_register: bool
     can_withdraw: bool
     can_submit: bool
+    can_set_lineup: bool
 
 
 class WarOut(Schema):
@@ -57,3 +59,29 @@ class WarScheduleOut(Schema):
     server_time: datetime
     next_opens_at: datetime  # in the past for the few minutes until the next war is there
     last_results_war_id: int | None
+
+
+class WarEntryIn(Schema):
+    # Posts have their own limits; these only bound the request.
+    title: Annotated[str, Field(max_length=500)]
+    caption: Annotated[str, Field(max_length=5000)] = ""
+    category_slug: Annotated[str, Field(max_length=100)]
+    image_upload_id: UUID
+
+
+class WarEntryOut(Schema):
+    id: int
+    artist: ClanPersonOut
+    is_mine: bool
+    post_id: UUID
+    title: str
+    caption: str
+    image_url: str
+    thumbnail_url: str
+    blur_data_url: str
+    slot: int | None  # its place in the lineup; only those who choose the lineup are told
+    created_at: datetime
+
+
+class WarLineupIn(Schema):
+    entry_ids: Annotated[list[int], Field(max_length=50)]

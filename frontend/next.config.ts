@@ -9,23 +9,11 @@ function mediaPattern(): RemotePattern[] {
   const url = new URL(base);
   // Keep any path the base URL has (e.g. https://cdn.example.com/media); a bare host gives "".
   const basePath = url.pathname.replace(/\/+$/, "");
-  return [
-    {
-      protocol: url.protocol === "http:" ? "http" : "https",
-      hostname: url.hostname,
-      pathname: `${basePath}/banners/**`,
-    },
-    {
-      protocol: url.protocol === "http:" ? "http" : "https",
-      hostname: url.hostname,
-      pathname: `${basePath}/posts/**`,
-    },
-    {
-      protocol: url.protocol === "http:" ? "http" : "https",
-      hostname: url.hostname,
-      pathname: `${basePath}/clans/**`,
-    },
-  ];
+  return ["banners", "posts", "clans", "wars"].map((folder) => ({
+    protocol: url.protocol === "http:" ? "http" : "https",
+    hostname: url.hostname,
+    pathname: `${basePath}/${folder}/**`,
+  }));
 }
 
 const nextConfig: NextConfig = {

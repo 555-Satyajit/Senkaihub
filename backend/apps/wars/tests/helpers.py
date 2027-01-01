@@ -4,7 +4,10 @@ from django.test import Client
 
 from apps.clans.models import Clan
 from apps.clans.tests.factories import add_user, make_clan
-from apps.wars.models import War, WarRegistration, WarTheme
+from apps.media.models import MediaUpload
+from apps.media.tests.images import image_bytes
+from apps.posts.models import Post, PostCategory
+from apps.wars.models import War, WarEntry, WarRegistration, WarTheme
 from apps.wars.schedule import advance_wars
 
 MONDAY = datetime(2027, 1, 4, tzinfo=UTC)
@@ -51,6 +54,58 @@ class WarApi:
 
     def withdraw(self):
         return self.send("delete", "current/registration")
+
+    def enter(self, upload, **fields):
+        data = {
+            "title": "Art",
+            "category_slug": "fan-art",
+            "image_upload_id": str(upload.pk),
+            **fields,
+        }
+        return self.send("post", "current/entries", data)
+
+    def take_back(self):
+        return self.send("delete", "current/entries/mine")
+
+    def entries(self):
+        return self.get("current/entries").json()
+
+    def choose(self, *entries):
+        ids = [getattr(entry, "pk", entry) for entry in entries]
+        return self.send("put", "current/lineup", {"entry_ids": ids})
+
+
+def drawing_category() -> PostCategory:
+    return PostCategory.objects.get_or_create(
+        slug="fan-art", defaults={"name": "Fan Art", "is_war_eligible": True}
+    )[0]
+
+
+def ready_upload(owner, **fields) -> MediaUpload:
+    upload = MediaUpload(owner=owner, kind="post", content_type="image/png", status="ready")
+    upload.result_key = f"posts/{owner.pk}/{upload.pk.hex}.webp"
+    upload.thumb_key = f"posts/{owner.pk}/{upload.pk.hex}_thumb.webp"
+    for name, value in fields.items():
+        setattr(upload, name, value)
+    upload.save()
+    return upload
+
+
+def add_entry(war: War, clan: Clan, artist=None, *, r2=None, slot=None, **post_fields) -> WarEntry:
+    """An entry as enter_war leaves it. With `r2` its image file exists too."""
+    artist = artist or add_user(clan)
+    key = f"posts/{artist.pk}/{artist.username}.webp"
+    if r2 is not None:
+        r2.objects[key] = image_bytes((300, 200), "WEBP")
+    fields = {"title": f"Art by {artist.username}", "image_url": f"https://media.test/{key}"}
+    post = Post.objects.create(
+        author=artist,
+        clan=clan,
+        category=drawing_category(),
+        audience="sealed",
+        **{**fields, **post_fields},
+    )
+    return WarEntry.objects.create(war=war, clan=clan, artist=artist, post=post, slot=slot)
 
 
 def big_clan(size: int = 5, **fields) -> Clan:
