@@ -69,12 +69,12 @@ export function PostImageAttachment({
   const uploading = upload.phase === "uploading";
 
   return (
-    <div className="order-2 flex min-w-0 flex-col gap-3 lg:order-1">
+    <div className="flex min-w-0 flex-col gap-2.5">
       <button
         type="button"
         onClick={onOpenPreview}
         aria-label="View full image"
-        className="relative block aspect-4/3 w-full cursor-zoom-in overflow-hidden rounded-lg bg-secondary/40 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none sm:aspect-16/11"
+        className="relative block aspect-16/10 max-h-[240px] w-full cursor-zoom-in overflow-hidden rounded-[12px] border border-border/40 bg-secondary/40 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none sm:max-h-[360px]"
       >
         <Image
           src={previewUrl}

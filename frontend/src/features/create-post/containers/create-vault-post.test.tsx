@@ -82,6 +82,8 @@ it("posts in the vault, safe after the author's own progress, and goes back to i
   expect(screen.queryByRole("switch")).toBeNull();
 
   fireEvent.click(screen.getByRole("button", { name: "One episode more" }));
+  fireEvent.click(screen.getByRole("button", { name: "Category" }));
+  fireEvent.click(await screen.findByText("Fan Art"));
   post();
   await waitFor(() => expect(push).toHaveBeenCalledWith("/clan/alpha/vaults/7"));
   expect(api.sent).toHaveLength(1);
@@ -98,6 +100,8 @@ it("posts in the vault, safe after the author's own progress, and goes back to i
 it("doesn't post without an episode", async () => {
   show("7");
   const field = await screen.findByLabelText<HTMLInputElement>("Safe after episode");
+  fireEvent.click(screen.getByRole("button", { name: "Category" }));
+  fireEvent.click(await screen.findByText("Fan Art"));
   fireEvent.change(field, { target: { value: "" } });
   fireEvent.submit(field.form!);
   expect((await screen.findByRole("alert")).textContent).toContain("from 1 to 28");

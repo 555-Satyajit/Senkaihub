@@ -1,6 +1,6 @@
 "use client";
 
-import { useId } from "react";
+import { useId, type ReactNode } from "react";
 import Link from "next/link";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
@@ -30,6 +30,8 @@ interface PostTargetPickerProps {
   onPickClan: () => void;
   isMembersOnly: boolean;
   onMembersOnlyChange: (membersOnly: boolean) => void;
+  /** Optional inline control shown beside the destination dropdown on mobile (e.g. Category). */
+  besideTarget?: ReactNode;
   disabled: boolean;
 }
 
@@ -47,6 +49,7 @@ export function PostTargetPicker({
   onPickClan,
   isMembersOnly,
   onMembersOnlyChange,
+  besideTarget,
   disabled,
 }: PostTargetPickerProps) {
   const id = useId();
@@ -59,25 +62,33 @@ export function PostTargetPicker({
 
   return (
     <div className="flex flex-col gap-3">
-      <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
-        <Label id={`${id}-label`}>Post to</Label>
-        <Select
-          items={items}
-          value={"clan" in target ? target.clan.slug : PUBLIC}
-          onValueChange={(value) => (value === PUBLIC ? onPickPublic() : onPickClan())}
-          disabled={disabled || target.status === "loading"}
-        >
-          <SelectTrigger aria-labelledby={`${id}-label`} className="max-w-64">
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent align="start">
-            {items.map(({ value, label }) => (
-              <SelectItem key={value} value={value}>
-                {label}
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
+      <div className="flex flex-wrap items-center gap-2 lg:flex-col lg:items-stretch lg:gap-1.5">
+        <Label id={`${id}-label`} className="hidden font-heading text-xs font-semibold tracking-wider text-muted-foreground uppercase lg:block">
+          Post to
+        </Label>
+        <div className="flex flex-wrap items-center gap-2 lg:flex-col lg:items-stretch">
+          <Select
+            items={items}
+            value={"clan" in target ? target.clan.slug : PUBLIC}
+            onValueChange={(value) => (value === PUBLIC ? onPickPublic() : onPickClan())}
+            disabled={disabled || target.status === "loading"}
+          >
+            <SelectTrigger
+              aria-labelledby={`${id}-label`}
+              className="h-9 max-w-56 rounded-[8px] border-border/50 bg-secondary/40 px-3 text-xs font-medium hover:bg-secondary/70 lg:h-10 lg:w-full lg:max-w-none lg:rounded-[10px] lg:text-sm"
+            >
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent align="start">
+              {items.map(({ value, label }) => (
+                <SelectItem key={value} value={value}>
+                  {label}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+          {besideTarget}
+        </div>
         {isSuspended && (
           <p className="text-xs text-muted-foreground">
             Your clan is suspended, so nothing can be posted there.
