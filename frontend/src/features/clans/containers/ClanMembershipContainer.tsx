@@ -7,6 +7,7 @@ import { loginPath, useCurrentUser } from "@/features/auth";
 import { ApplyToClanDialog } from "../components/ApplyToClanDialog";
 import { ClanConfirmDialog } from "../components/ClanConfirmDialog";
 import { ClanMembershipButton } from "../components/ClanMembershipButton";
+import { ClanMembershipError } from "../components/ClanMembershipError";
 import {
   runClanAction,
   useCancelApplication,
@@ -15,11 +16,7 @@ import {
 } from "../hooks/use-clan-actions";
 import { useMyClan } from "../hooks/use-clans";
 import type { ClanDetails } from "../model/clan";
-import {
-  BAN_REASON_MAX,
-  transferConfirmation,
-  type ClanConfirmation,
-} from "../model/clan-confirmation";
+import type { ClanConfirmation } from "../model/clan-confirmation";
 import { roleTitle } from "../model/clan-labels";
 import { joinState } from "../model/join-state";
 
@@ -37,6 +34,7 @@ export function ClanMembershipContainer({ clan }: { clan: ClanDetails }) {
   const [confirmation, setConfirmation] = useState<ClanConfirmation | null>(null);
 
   const role = clan.viewer.role;
+  if (!role && mine.isError) return <ClanMembershipError onRetry={mine.retry} />;
   if (!role && !mine.isKnown) return <Skeleton className="h-9 w-28 rounded-lg" />;
 
   const isLast = clan.member_count === 1;

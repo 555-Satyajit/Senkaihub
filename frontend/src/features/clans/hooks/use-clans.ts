@@ -59,19 +59,30 @@ export function useClan(slug: string, initialData?: ClanDetails) {
 
 /** The signed-in person's clan and open applications. Asks nothing for a signed-out visitor. */
 export function useMyClan() {
-  const { user, isLoading } = useCurrentUser();
+  const { user, isLoading, isError: isUserError, refetch: refetchUser } = useCurrentUser();
+  const isAsked = Boolean(user) && !user?.needs_onboarding;
   const query = useQuery({
     queryKey: clanKeys.mine(user?.username ?? ""),
     queryFn: fetchMyClan,
-    enabled: Boolean(user) && !user?.needs_onboarding,
+    enabled: isAsked,
     staleTime: 30_000,
     retry: retryClanQuery,
   });
+  // Not knowing who is visiting leaves the answer open too. Once their clan is known it stays:
+  // a later refresh that fails must not take the page's buttons away.
+  const isError = user ? isAsked && !query.data && query.isError : isUserError;
   return {
     clan: query.data?.clan ?? null,
     pendingApplications: query.data?.pending_applications ?? [],
     /** False until it is certain whether the visitor has a clan. */
-    isKnown: !isLoading && (!user || user.needs_onboarding || query.isSuccess),
+    isKnown: !isLoading && !isError && (!isAsked || Boolean(query.data)),
+    /** It couldn't be found out. Otherwise, while `isKnown` is false, it is still loading. */
+    isError,
+    /** Checks the session too: when it ended, the visitor is simply signed out. */
+    retry: () => {
+      void refetchUser();
+      if (isAsked) void query.refetch();
+    },
   };
 }
 

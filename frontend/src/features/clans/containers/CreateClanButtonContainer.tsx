@@ -11,8 +11,10 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
+import { Skeleton } from "@/components/ui/skeleton";
 import { loginPath, useCurrentUser } from "@/features/auth";
 import { useFeatureFlag } from "@/features/flags/hooks/useFeatureFlags";
+import { ClanMembershipError } from "../components/ClanMembershipError";
 import { useMyClan } from "../hooks/use-clans";
 import { CreateClanContainer } from "./CreateClanContainer";
 
@@ -25,7 +27,9 @@ export function CreateClanButtonContainer() {
   const enabled = useFeatureFlag("clans.create");
   const [open, setOpen] = useState(false);
 
-  if (!enabled || !mine.isKnown || mine.clan) return null;
+  if (!enabled || mine.clan) return null;
+  if (mine.isError) return <ClanMembershipError onRetry={mine.retry} />;
+  if (!mine.isKnown) return <Skeleton className="h-9 w-28 rounded-lg" />;
 
   return (
     <>
