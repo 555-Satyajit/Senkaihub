@@ -205,7 +205,7 @@ cd frontend; pnpm test -- --run
   * Categories: `GET /api/posts/categories`
   * Create post: `POST /api/posts/` with `{ "title", "caption", "category_slug", "clan_slug", "audience", "image_upload_id", "is_spoiler", "include_in_gallery", "provenance", "source_url", "spoiler_threshold", "poll_options", "poll_duration" }` (optional `Idempotency-Key` header). `provenance` is one of `original` (default), `repost`, `ai_assisted`, `ai_generated`; `source_url` defaults to `""`. `image_upload_id` is the id of a `ready` upload from Step 16. `clan_slug` (default `null`, the public feed) posts to the caller's own clan; `audience` is `public` (default) or `clan` (members-only, needs `clan_slug`). For a post in a spoiler vault send `vault_id` and `unlock_unit` instead (Step 29).
 * **Status Codes:**
-  * Categories: `200 OK` (returns `list[PostCategoryOut]`, including `is_gallery_eligible`: whether posts in this category may opt into the Apex Art Gallery)
+  * Categories: `200 OK` (returns `list[PostCategoryOut]`, including `is_gallery_eligible`: whether posts in this category may opt into the Apex Art Gallery, and `is_war_eligible`: whether its posts may enter a clan war, Step 34)
   * Create post: `201 Created` (returns `PostOut` with `public_id` `uuid.uuid4`, `clan` (`{ slug, name, tag, crest_url } | null`), `audience`, `include_in_gallery`, `provenance`, `source_url`, `poll_options`, `created_at`; an idempotent replay returns the same fields), `400` (invalid/inactive category; `clan_required`: `audience: "clan"` without a clan; `clan_only_not_in_gallery`: members-only with `include_in_gallery=true`; `invalid_image_upload`: the `image_upload_id` is unknown, someone else's, a banner, not `ready`, or already used), `401`, `403` (missing/invalid CSRF, `onboarding_required`, or `apex_banned` "You can't enter posts into The Apex right now." for `include_in_gallery=true` while a strike bans the author, see Step 15; `not_a_member` or `clan_suspended` for `clan_slug`), `404` (`clan_not_found`), `409` (a request with the same `Idempotency-Key` is still in progress), `422` (empty title, >2000 char caption, missing `spoiler_threshold` when `is_spoiler=true`, invalid poll options, or `include_in_gallery=true` without an image or in a category with `is_gallery_eligible=false`; `gallery_repost` "Reposts can't enter the Apex Gallery." for `include_in_gallery=true` on a `repost`; `gallery_ai_category` for `include_in_gallery=true` on AI work outside an `is_ai_category` category; `validation_error` for an unknown `provenance`; `source_url_required` "Reposts need a link to the original." for a `repost` without `source_url`; `invalid_source_url` for a `source_url` that is longer than 500 characters, not a well-formed `http`/`https` URL, contains credentials (`user@host`), or points at our own `FRONTEND_URL` or `R2_PUBLIC_BASE_URL` host or a subdomain of either)
 * **Where it lives:**
   * **Backend:** `backend/apps/posts/` (`models.py` defines `PostCategory`, `Post`, `PollOption`; `apex_status.py` holds the `provenance_apex_q` predicate; `admin.py` registers `PostCategory` & `Post` in Unfold; `selectors.py` caches active categories; `services.py` runs `create_post` inside `transaction.atomic()` and `create_post_once` handles `Idempotency-Key`), `backend/apps/media/` (`services.claim_post_upload`)
@@ -284,7 +284,7 @@ cd frontend; pnpm test -- --run
   ```
 - **Caching:** Stored in Valkey under key `flags:all` (TTL `300` seconds). Automatically invalidated on `FeatureFlag` save/delete or Django Admin bulk actions.
 - **Hierarchy:** If a parent flag (e.g. `clans`) is disabled, all child flags (`clans.*`) evaluate to `false`.
-- **Defaults:** `python manage.py seed_flags` creates every missing flag and leaves existing ones alone. All start **on**, except `clans.chat`, `clans.vaults` and `clans.wars`, which start **off** (wars aren't built yet). The `flags.0002` migration also turns those three off where an earlier seed created them.
+- **Defaults:** `python manage.py seed_flags` creates every missing flag and leaves existing ones alone. All start **on**, except `clans.chat`, `clans.vaults` and `clans.wars`, which start **off**. Before turning on `clans.wars`, see "Running it" in Step 33. The `flags.0002` migration also turns those three off where an earlier seed created them.
 - **Missing flags count as on:** `is_feature_enabled` returns `true` for a key with no row, so run `seed_flags` on **every** environment after deploying.
 - **On the server:** a route behind `@require_feature(key)` answers `400` with code `FEATURE_DISABLED` while the flag is off.
 
@@ -311,6 +311,7 @@ cd frontend; pnpm test -- --run
           "post": { "...": "FeedPostOut, or null" },
           "snapshot": { "post_public_id": "...", "title": "...", "thumbnail_url": "...", "image_url": "...", "blur_data_url": "...", "is_spoiler": false, "category_slug": "...", "category_name": "...", "author_username": "...", "author_display_name": "...", "author_avatar_url": "..." },
           "post_removed": false, "private_creator": false,
+          "clan": { "slug": "...", "name": "...", "tag": "...", "crest_url": "..." },
           "awarded_at": "2026-12-14T00:15:03Z"
         }]
       }
@@ -323,6 +324,7 @@ cd frontend; pnpm test -- --run
     - Post deleted: `post: null`, `post_removed: true`, snapshot intact.
     - Author now private: `post: null`, `private_creator: true`, and the snapshot's `author_username` and `author_avatar_url` are `""` and `author_display_name` is `"Private creator"`. This also covers deleted posts, through `HallOfFameEntry.author`.
     - Spoilers: `snapshot.is_spoiler` is the post's current flag while the post exists (also for a private author). Deleting a post, by any route, first writes its final flag into its entries' snapshots (`keep_spoiler_of_deleted_post`, a `pre_delete` signal) and clears their cache. A snapshot with neither a post nor a flag returns `true`, so an unknown image is blurred.
+  - **Clan credit:** `clan` is the clan the author was in when the entry was made, or `null`; it needn't be the one they posted to. Its name and tag are kept on the entry, so the credit stays when the author leaves or the clan disbands (`slug` is `null` then). It is `null` for a private creator and while the clan is suspended. Renaming a clan for breaking the rules (Step 27) renames it here too. Rows cached before the field existed simply have no clan.
   - **Caching:** Raw entry rows live under `apex:hof:{type}:{key}:{scope}` and the first page of periods under `apex:hof:periods:{type}:{scope}`, both with no TTL and cleared by `invalidate_hof_cache`. Each value is stored with the `apex:hof:ver` read before its query and ignored once that version changes, so a slow request can't bring back rows a write has just replaced. Empty results are not cached. A cache hit costs 3 queries (posts with viewer state, poll options, champion badges), or 4 if a winning post was deleted. A cache outage falls back to Postgres.
 - **Periods & Keys (UTC):**
   - `weekly`: `YYYY-WNN` (ISO week, Monday `00:00 UTC` to next Monday `00:00 UTC`)
@@ -603,8 +605,8 @@ cd frontend; pnpm test -- --run
   * `GET /api/clans/{slug}/members` (public): `[{ username, display_name, avatar_url, role, title, joined_at }]`, leader first, then by role, then by who joined first. `title` is the clan's own title for the role, or the default one.
   * `PATCH /api/clans/{slug}` (permission `edit_clan`): the create fields except `tag`, all optional. `null` for `crest_upload_id` or `banner_upload_id` removes that image. `role_titles` is replaced as a whole. The slug and tag never change.
 * **Shapes:**
-  * Card (directory): `{ slug, name, tag, crest_url, motto, focus, join_policy, banner_url, member_count, max_members }`
-  * Detail: the card plus `{ description, role_titles, created_at, leader: { username, display_name, avatar_url } | null, viewer: { role | null, permissions: string[], has_pending_application }, is_suspended }`. `leader` is `null` only after the leader's account was deleted.
+  * Card (directory): `{ slug, name, tag, crest_url, motto, focus, join_policy, banner_url, member_count, max_members, season_vp | null, season_rank | null }` (the clan's Victory Points and rank in the running war season, Step 36; `null` without a result, and while `clans.wars` is off)
+  * Detail: the card plus `{ description, role_titles, created_at, leader: { username, display_name, avatar_url } | null, viewer: { role | null, permissions: string[], has_pending_application }, is_suspended, awards: [{ season, rank }] }`. `awards` are the clan's top three places in finished war seasons (Step 36), newest first. `leader` is `null` only after the leader's account was deleted.
   * `focus`: `art`, `cosplay`, `theory`, `watch_along`, `general`. `join_policy`: `open`, `approval` (default), `invite`. `role_titles`: up to 30 characters for each of `leader`, `co_leader`, `officer`, `member`.
 * **Status Codes:**
   * `201` create; `200` everything else
@@ -615,7 +617,7 @@ cd frontend; pnpm test -- --run
   * `422` `validation_error`: wrong type, unknown choice, or text over its limit (motto 160, description 1000, titles 30)
   * Errors about one input also carry `fields`, for example `{ "code": "not_allowed", "message": "…", "fields": { "motto": ["…"] } }`; titles use `role_titles.<role>`.
 * **Where it lives:** `backend/apps/clans/`: `api.py`, `services.py` (`create_clan`, `update_clan`), `selectors.py`, `access.py` (who can open a clan, locks), `text.py` (cleaning and limits), `permissions.py`, `events.py`; cursors are in `backend/common/cursors.py`.
-* **Frontend:** `frontend/src/features/clans/`: `api/clans-api.ts` (every endpoint in Steps 20 to 22), `model/clan.ts` (types from the schema), `model/clan-labels.ts`, `model/clan-errors.ts`, `hooks/clan-keys.ts`, `hooks/use-clans.ts` (`useClans`, `useClan`, `useMyClan`, `useClanMembers`). The directory is `/clans` (`containers/ClanDirectoryContainer.tsx`), behind the `clans` flag. Search, focus and sort live in its URL (`model/directory-filters.ts`). The old address `/clan-wars` redirects there. Creating is a three-step dialog (`containers/CreateClanButtonContainer.tsx`, `CreateClanContainer.tsx`, `model/create-clan-form.ts`: limits, payload, which input and step an error belongs to), hidden while `clans.create` is off. The page is `/clan/{slug}` (`app/clan/[slug]/page.tsx`): `api/clan-page-api.ts` reads the clan on the server with the visitor's cookies, once for the metadata and the page, and only a `404` shows the not-found page. After that `containers/ClanPageContainer.tsx` uses `useClan`. Editing is the Profile tool (`containers/ClanProfileContainer.tsx`, `model/edit-clan-form.ts`), which sends only the fields that changed. The Chat tab (members only) is Step 32. The Wars tab is behind `clans.wars` and says "coming soon".
+* **Frontend:** `frontend/src/features/clans/`: `api/clans-api.ts` (every endpoint in Steps 20 to 22), `model/clan.ts` (types from the schema), `model/clan-labels.ts`, `model/clan-errors.ts`, `hooks/clan-keys.ts`, `hooks/use-clans.ts` (`useClans`, `useClan`, `useMyClan`, `useClanMembers`). The directory is `/clans` (`containers/ClanDirectoryContainer.tsx`), behind the `clans` flag. Search, focus and sort live in its URL (`model/directory-filters.ts`). The old address `/clan-wars` redirects there. Creating is a three-step dialog (`containers/CreateClanButtonContainer.tsx`, `CreateClanContainer.tsx`, `model/create-clan-form.ts`: limits, payload, which input and step an error belongs to), hidden while `clans.create` is off. The page is `/clan/{slug}` (`app/clan/[slug]/page.tsx`): `api/clan-page-api.ts` reads the clan on the server with the visitor's cookies, once for the metadata and the page, and only a `404` shows the not-found page. After that `containers/ClanPageContainer.tsx` uses `useClan`. Editing is the Profile tool (`containers/ClanProfileContainer.tsx`, `model/edit-clan-form.ts`), which sends only the fields that changed. The Chat tab (members only) is Step 32. The Wars tab is behind `clans.wars` (Step 33).
 * **How it works & Security (Interview-Grade):**
   * **Permissions come from `viewer`:** The server lists what the caller may do (`permissions.py` is the only table). Clients show controls from that list and never compare usernames. Every write checks again.
   * **Names:** Name and tag are unique ignoring case, enforced by the database. A disbanded clan keeps its name, slug and tag for `CLAN_NAME_RESERVE_DAYS` (90). There is no job for this: creating or renaming a clan first releases matching names whose time is up. Two people taking a name at once get one `201` and one `409` with the right code.
@@ -730,7 +732,7 @@ cd frontend; pnpm test -- --run
 
 ## Step 25: Notifications
 * **Endpoints** (session; the `notifications` flag; the caller's own only):
-  * `GET /api/notifications/?cursor=&unread=&clans=`: `{ "items": [{ id, kind, actor: { username, display_name, avatar_url } | null, clan: { slug | null, name, tag, crest_url } | null, post: { public_id, title } | null, role, invite_code, is_new_leader, is_read, created_at }], "next_cursor" }`, newest first, 20 per page. `clans=true` keeps those about clans.
+  * `GET /api/notifications/?cursor=&unread=&clans=`: `{ "items": [{ id, kind, actor: { username, display_name, avatar_url } | null, clan: { slug | null, name, tag, crest_url } | null, post: { public_id, title } | null, role, invite_code, is_new_leader, has_bye, war_outcome | null, is_read, created_at }], "next_cursor" }`, newest first, 20 per page. `clans=true` keeps those about clans.
   * `GET /api/notifications/unread-count`: `{ "count" }`
   * `POST /api/notifications/read` with `{ "ids": [..] }` (up to 100) or `{ "all": true }`: `200` with what is left as `{ "count" }`. Ids that aren't the caller's are ignored.
 * **Status Codes:** `200`, `400` (`invalid_cursor`, `FEATURE_DISABLED`), `401`, `422`
@@ -745,6 +747,9 @@ cd frontend; pnpm test -- --run
   | `clan_invited` | the person invited, one per clan, updated by a newer invite (Step 26) |
   | `clan_role_changed`, `clan_kicked` | the member; a ban of a current member counts as a kick |
   | `clan_leader_changed`, `clan_disbanded` | all members |
+  | `war_matched` | members of a clan that got an opponent, or none this time (`has_bye`), once per war (Step 33) |
+  | `war_cancelled` | members of the registered clans, once per war |
+  | `war_result` | members of every clan in the war, once per war, with `war_outcome` (`win`, `loss`, `draw` or `bye`) |
 
 * **Where it lives:** `backend/apps/notifications/` (`services.notify`, `selectors.py`, `tasks.py`).
 * **Frontend:** `frontend/src/features/notifications/`: `model/notification-view.ts` (sentence and link for each kind), `hooks/use-notifications.ts` (the unread count: asked again when a `notification.created` event arrives (Step 31), and every 60 seconds while the tab is visible in case none does; never when signed out. A changed count reloads the lists, and opening the bell always does), `containers/NotificationListener.tsx` (in the root layout, listens for the event), `containers/NotificationsContainer.tsx` (the page and the popover), used by `components/layout/top-header.tsx`.
@@ -950,3 +955,104 @@ cd frontend; pnpm test -- --run
   * **Muting** is on the membership. Somebody who leaves and joins again is free of it: ban them to keep them out. A leader can't be muted.
   * **Reports** keep a copy of the text and go to the SenkaiHub admin, where a message can be deleted too. Clan officers don't see them.
   * **Deleted text** is kept 30 days for reports and then erased by the daily job `chat-erase-deleted` (04:15 UTC), unless a report on it is open.
+
+---
+
+## Step 33: Clan Wars — Schedule and Registration
+* **What it is:** Every week clans are paired for a drawing contest: register, submit in secret, vote blind, publish. A season is eight wars. All of it (Steps 33 to 36) is behind the `clans.wars` flag, which starts off. Nobody has to start anything: one task moves every war forward.
+* **Phases** (UTC; a war is a week from Monday `00:00`):
+
+  | Status | Until | What happens when it ends |
+  |---|---|---|
+  | `registration` | Tuesday 00:00 | Clans are paired. With fewer than two the war is `cancelled`. |
+  | `submission` | Friday 00:00 | Lineups become final and get anonymous copies (Step 34). |
+  | `voting` | Sunday 00:00 | Votes are no longer taken. |
+  | `review` | Monday 00:00 | Results are counted and everything becomes public (Step 36). Until then admins can void votes. |
+  | `published` | | The next war opens at the same moment. |
+
+* **Endpoints:**
+  * `GET /api/wars/schedule` (public): `{ server_time, next_opens_at, last_results_war_id | null }`. `next_opens_at` is in the past for the few minutes until the task has opened a war that is due.
+  * `GET /api/wars/current` (public): `{ id, season, number, theme: { title, description }, status, starts_at, registration_closes_at, submissions_close_at, voting_closes_at, results_at, server_time, matches: [{ id, clan_a | null, clan_b | null, is_bye, result | null }], viewer | null }`. This week's war, or the last one until a week after its results. `result` is `null` until the war is published.
+    * `viewer` is `null` for somebody without a clan: `{ clan_slug, registered, match_id | null, has_bye, can_manage, can_register, can_withdraw, can_submit, can_set_lineup }`. It is the only source for which controls to show.
+  * `GET /api/wars/{war_id}` (public): any war, in the same shape.
+  * `POST /api/wars/current/registration` (session + CSRF + onboarding, permission `manage_war`): `204`. The clan needs `WAR_MIN_MEMBERS` (5) members.
+  * `DELETE /api/wars/current/registration` (the same): `204`, also if the clan wasn't registered.
+* **Status Codes:**
+  * `400` `FEATURE_DISABLED` (every endpoint of Steps 33 to 36); `401`
+  * `403`: `insufficient_role`, `clan_suspended`, `onboarding_required`; `404` `no_current_war`
+  * `409`: `registration_closed`, `already_registered`, `not_enough_members`
+* **Pairing** (`matching.py`): clans are ranked by their points this season, in random order among equals, and neighbours fight each other. Last week's match isn't repeated unless there is no choice. With an odd number, the lowest clan that hasn't sat out this season has no opponent (`is_bye`) and gets a point.
+* **Running it:**
+  * Migrate, `python manage.py seed_flags`, `python manage.py seed_war_themes`, tick **war eligible** on the post categories that are for drawings, then turn on `clans.wars`. Without an active theme no war opens, and the log says so.
+  * The Celery job `wars-advance` runs every `WAR_TASK_SECONDS` (300), so a page can be up to five minutes behind the clock. The deadlines themselves are exact: the API compares the time, not the status.
+  * To run a whole war in minutes, set `WAR_REGISTRATION_MINUTES`, `WAR_SUBMISSION_MINUTES`, `WAR_VOTING_MINUTES`, `WAR_REVIEW_MINUTES`, `WAR_TASK_SECONDS` and `WAR_MIN_DUEL_VOTES`. Never change the lengths while a season is running.
+  * Turning the flag off hides everything and opens no new war, but a running one still ends properly.
+  * In the admin: **War themes** has "Use for the next war", **Wars** has "Cancel" and "Recalculate the results".
+* **Frontend:** `frontend/src/features/wars/`. `containers/WarFrontContainer.tsx` is the Wars tab of `/clan/[slug]`. `hooks/use-war-front.ts` asks for the war and the schedule together, counts down by `server_time` (`model/war-clock.ts`), and when a phase has ended shows "Updating…" and asks every 30 seconds until the status changes. It also asks again on `notification.created` of a war kind (Step 31). `model/war-view.ts` decides what the tab says and shows.
+* **Where it lives:** `backend/apps/wars/`: `calendar.py` (the grid of weeks), `schedule.py` (every step), `matching.py`, `registration_services.py`, `selectors.py`, `access.py`, `notices.py`, `tasks.py`.
+* **How it works & Security (Interview-Grade):**
+  * **Each step happens once:** A step locks the war, checks that its status and time are right, and changes the status in the same transaction. Two workers, or a task delivered twice, therefore do nothing the second time. Opening a war has no row to lock yet, so it takes a Postgres advisory lock, and `starts_at` is unique.
+  * **Catching up:** After a break the task goes through every missed step in order. A war whose registration would already be over isn't opened.
+  * **Locks** are always taken in the order war, season, clans by id, posts by id, entries.
+
+---
+
+## Step 34: Clan Wars — Entries and Lineup
+* **Flow:** While `submission` runs, each member of a clan with an opponent can send one drawing. The leader or a co-leader picks up to three and puts them in order. Duel 1 is the first drawing of one clan against the first of the other, and so on.
+* **Endpoints** (writes need session + CSRF + onboarding; reading needs a session):
+  * `POST /api/wars/current/entries` with `{ "title", "caption"?, "category_slug", "image_upload_id" }` (the image first goes through Step 16): `204`. The category must be `is_war_eligible` (Step 11).
+  * `DELETE /api/wars/current/entries/mine`: `204`, also without an entry. The artist may enter again.
+  * `GET /api/wars/current/entries`: `[{ id, artist, is_mine, post_id, title, caption, image_url, thumbnail_url, blur_data_url, slot | null, created_at }]`. The caller's own entry; for those with `manage_war`, all of their clan's. Only they are told the `slot`.
+  * `PUT /api/wars/current/lineup` with `{ "entry_ids": [..] }` (permission `manage_war`): `204`. One to three ids in the order of the duels, replacing the lineup so far.
+* **Status Codes:**
+  * `400`: `category_not_allowed`, `invalid_lineup`, and everything Step 11 answers about a title or an image
+  * `403`: `not_eligible` (no clan, joined after registration closed, or banned from The Apex), `insufficient_role`, `clan_suspended`; `404` `no_current_war`
+  * `409`: `submissions_closed`, `clan_not_in_war`, `already_entered`
+* **When submissions close:** Empty places in a lineup are filled with the clan's earliest other entries. A drawing that was held or excluded, or whose artist is banned or deactivated, can't take one. Where a clan has no drawing for a duel, the other side wins it.
+* **After the results:** Drawings that fought become public posts of the clan. The others become members-only ones. A withdrawn entry, or one whose artist left the clan during `submission`, is visible to its author alone.
+* **Frontend:** `containers/WarEntriesContainer.tsx`, `EnterWarContainer.tsx` (with the image upload of `features/media`) and `LineupContainer.tsx` (`model/lineup.ts`; buttons only, no dragging). A sealed post has its own label on its page.
+* **Where it lives:** `entry_services.py`, `lineups.py`, `withdrawals.py`, `blind_copies.py`.
+* **How it works & Security (Interview-Grade):**
+  * **Sealed posts:** An entry is an ordinary post with the audience `sealed`, so it gets the same scans and copy checks. `_visibility_q` (Step 12) shows it only to its artist and to members with `manage_war`. No list of posts contains it, not even the artist's own, and for everybody else its address answers `404`.
+  * **Anonymous copies:** A post's image address contains its owner's id. So every chosen drawing is downloaded, encoded again without metadata and uploaded as `wars/{random}.webp`. Copies are made in random order, because storage shows when a file was made. They are deleted when the war is over.
+  * **Storage down:** The war waits in `submission` with its lineups final, and the next run makes the copies that are missing.
+
+---
+
+## Step 35: Clan Wars — Voting
+* **Flow:** While `voting` runs, anyone outside the two clans judges duels one at a time: two drawings and the theme, nothing else.
+* **Endpoints** (session + onboarding):
+  * `GET /api/wars/current/ballot?skip=<id>,<id>` (at most 50 ids, `Cache-Control: no-store`): `{ "duel": { "id", "theme", "left": { "image_url" }, "right": { "image_url" } } | null, "remaining" }`. `remaining` counts skipped duels too: with `duel: null` and some remaining, ask again without `skip`.
+  * `POST /api/wars/duels/{id}/vote` with `{ "choice": "left" | "right" }` (CSRF; 60 a minute): `201` without a body. A vote can't be changed.
+* **Status Codes:**
+  * `400` `invalid_skip`; `401`; `403`: `cannot_vote` (a new account, or a duel of the caller's own clan), `onboarding_required`
+  * `404`: `no_current_war`, `duel_not_found`; `409`: `voting_closed`, `already_voted`; `422`; `429`
+* **Who can't vote on a duel:** Members of either clan, now or when registration closed. Leaving a clan to vote for it doesn't work. Accounts below trust level `WAR_MIN_VOTER_TRUST_LEVEL` (1) can't vote at all; the message doesn't mention trust levels.
+* **Void votes:** In the admin, **War votes** lists them with "same address" and has the action "Void votes", which needs a reason. A voided vote is kept, stops counting, and can't be cast again.
+* **Frontend:** `/wars` (`app/wars/page.tsx`), tab Vote, linked from `/clans` and the Wars tab.
+  * `hooks/use-ballot.ts` loads the duel after this one while the voter chooses. That works because voting and skipping lead to the same next request (`model/ballot.ts`). Skipped duels come back once the others are done.
+  * `containers/VoteContainer.tsx` handles signed out and closed (with the next opening time); `BallotContainer.tsx` can't vote, nothing left and failures. A vote is never shown before the server has accepted it. `voting_closed` and `already_voted` are explained and the page moves on.
+  * `components/BallotDuel.tsx` shows both drawings only when both have loaded. Arrow keys pick a side and Enter votes. The second half of a double click is ignored.
+* **Where it lives:** `ballot.py`, `vote_services.py`.
+* **How it works & Security (Interview-Grade):**
+  * **Nothing says whose a drawing is or who is ahead:** The answer has no clan, artist, post, title or count, and a vote's answer is empty. Which drawing is on the left depends on a keyed hash of voter and duel (`WAR_BALLOT_SECRET`, by default derived from `DJANGO_SECRET_KEY`): a reload changes nothing, and two voters can't compare sides.
+  * **Fair:** Duels with the fewest votes come first, in random order among equals.
+  * **One vote each:** `(duel, voter)` is unique in the database.
+
+---
+
+## Step 36: Clan Wars — Results, Season and Leaderboard
+* **Endpoints** (public, no auth or CSRF):
+  * `GET /api/wars/{war_id}/results`: `{ war_id, season, number, theme, results_at, matches: [{ id, clan_a, clan_b, is_bye, result, duels: [{ slot, entry_a | null, entry_b | null, result, is_walkover }] }] }`. An entry is `{ votes, artist | null, private_creator, post: { public_id, title, image_url, thumbnail_url, blur_data_url, is_spoiler } | null }`. `404` `results_not_found` until the war is published.
+  * `GET /api/wars/leaderboard?season=` (default: the newest): `{ season: { number, status, starts_at, ends_at } | null, seasons: [..], items: [{ rank, clan | null, vp, wins, draws, losses, byes, duels_won }], mine | null }`. The first 100 clans; `mine` is the caller's clan, wherever it stands. `404` `season_not_found`.
+  * `GET /api/clans/{slug}/wars?cursor=`: `{ record: { wins, draws, losses, byes }, season | null, items: [{ war_id, season, number, theme, results_at, opponent | null, outcome, duels_won, duels_lost, vp }], next_cursor }`. `season` is the clan's place in the last season it has a result in. `404` `clan_not_found`.
+* **Rules:**
+  * **Duel:** More votes win. Equal votes, or fewer than `WAR_MIN_DUEL_VOTES` (10), are a draw. A drawing that is missing, deleted, held or excluded loses to one that counts.
+  * **Match:** The clan with more duels wins. A clan that disbanded after the pairing loses.
+  * **Victory Points:** win 3, draw 1, loss 0, no opponent 1. Equal points are ordered by duels won, then wins, then who registered first in the season.
+  * **Season:** When its last war is over, the top three clans get an award, shown on their page (`awards` in Step 20).
+* **Frontend:** `/wars?tab=leaderboard`: `containers/LeaderboardContainer.tsx` (a picker for past seasons; the viewer's clan is highlighted, and pinned to the bottom while its row is off screen, `model/leaderboard.ts`) and `LatestResultsContainer.tsx`. On a clan's page: `ClanResultContainer.tsx` (its last match, also while the next war is open) and `WarHistoryContainer.tsx`.
+* **Where it lives:** `results.py`, `standings.py`, `result_selectors.py`.
+* **How it works & Security (Interview-Grade):**
+  * **Counting again changes nothing:** Results are counted from the votes and the table is rebuilt from the matches, never added up. After voiding votes or excluding a post of a published war, "Recalculate the results" in the admin corrects the war, the season and its awards. Deleting a post or disbanding a clan later changes no result.
+  * **Privacy** is checked on each request: a private artist is `null` with `private_creator: true`, a hidden or disbanded clan is `null`.
