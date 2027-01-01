@@ -284,7 +284,7 @@ cd frontend; pnpm test -- --run
   ```
 - **Caching:** Stored in Valkey under key `flags:all` (TTL `300` seconds). Automatically invalidated on `FeatureFlag` save/delete or Django Admin bulk actions.
 - **Hierarchy:** If a parent flag (e.g. `clans`) is disabled, all child flags (`clans.*`) evaluate to `false`.
-- **Defaults:** `python manage.py seed_flags` creates every missing flag and leaves existing ones alone. All start **on**, except `clans.chat`, `clans.vaults` and `clans.wars`, which start **off**. Before turning on `clans.wars`, see "Running it" in Step 33. The `flags.0002` migration also turns those three off where an earlier seed created them.
+- **Defaults:** `python manage.py seed_flags` creates every missing flag and leaves existing ones alone. All start **on**, except `clans.chat`, `clans.vaults`, `clans.wars` and `notifications.push`, which start **off**. Before turning on `notifications.push`, see "Running push" in Step 25. Before turning on `clans.wars`, see "Running it" in Step 33. The `flags.0002` migration also turns those three off where an earlier seed created them.
 - **Missing flags count as on:** `is_feature_enabled` returns `true` for a key with no row, so run `seed_flags` on **every** environment after deploying.
 - **On the server:** a route behind `@require_feature(key)` answers `400` with code `FEATURE_DISABLED` while the flag is off.
 
@@ -735,7 +735,10 @@ cd frontend; pnpm test -- --run
   * `GET /api/notifications/?cursor=&unread=&clans=`: `{ "items": [{ id, kind, actor: { username, display_name, avatar_url } | null, clan: { slug | null, name, tag, crest_url } | null, post: { public_id, title } | null, role, invite_code, is_new_leader, has_bye, war_outcome | null, is_read, created_at }], "next_cursor" }`, newest first, 20 per page. `clans=true` keeps those about clans.
   * `GET /api/notifications/unread-count`: `{ "count" }`
   * `POST /api/notifications/read` with `{ "ids": [..] }` (up to 100) or `{ "all": true }`: `200` with what is left as `{ "count" }`. Ids that aren't the caller's are ignored.
-* **Status Codes:** `200`, `400` (`invalid_cursor`, `FEATURE_DISABLED`), `401`, `422`
+  * `GET /api/notifications/push`: `{ "is_available", "public_key" }`, the VAPID public key a browser subscribes with. `false` and `""` while `notifications.push` is off or a key is missing.
+  * `POST /api/notifications/push/devices` with `{ "endpoint", "p256dh", "auth" }` from the browser's `PushSubscription`: `204`. Saves this browser, or updates it and moves it to the caller. Needs `notifications.push`; 30 a minute.
+  * `POST /api/notifications/push/devices/remove` with `{ "endpoint" }`: `204`, also when it isn't the caller's, which changes nothing. Works while the flags are off. Not a `DELETE`, so that the address, which is a secret, stays out of URLs.
+* **Status Codes:** `200`, `204`, `400` (`invalid_cursor`, `FEATURE_DISABLED`, `push_unavailable`, `invalid_push_address`, `invalid_push_keys`), `401`, `422`, `429`
 * **Kinds:**
 
   | Kind | Who gets it |
@@ -751,8 +754,18 @@ cd frontend; pnpm test -- --run
   | `war_cancelled` | members of the registered clans, once per war |
   | `war_result` | members of every clan in the war, once per war, with `war_outcome` (`win`, `loss`, `draw` or `bye`) |
 
-* **Where it lives:** `backend/apps/notifications/` (`services.notify`, `selectors.py`, `tasks.py`).
+* **Where it lives:** `backend/apps/notifications/` (`services.notify`, `selectors.py`, `tasks.py`; for push `push_devices.py`, `push_text.py`, `push_delivery.py`, `signals.py`).
 * **Frontend:** `frontend/src/features/notifications/`: `model/notification-view.ts` (sentence and link for each kind), `hooks/use-notifications.ts` (the unread count: asked again when a `notification.created` event arrives (Step 31), and every 60 seconds while the tab is visible in case none does; never when signed out. A changed count reloads the lists, and opening the bell always does), `containers/NotificationListener.tsx` (in the root layout, listens for the event), `containers/NotificationsContainer.tsx` (the page and the popover), used by `components/layout/top-header.tsx`.
+* **Push (popups, also with every tab closed):**
+  * **Running push:** In `backend/`, run `.venv/bin/python scripts/generate_vapid_keys.py` once. Set `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY` and `VAPID_SUBJECT` (a `mailto:` or `https:` contact for the push services) on the API and the Celery worker. In production, run a second Celery worker with `-Q push` and give the first `-Q celery`; one without `-Q` takes both queues. Run `seed_flags`, then turn on `notifications.push`. Any of the three empty keeps push off. Keep the keys: with new ones everybody has to turn push on again.
+  * **Sending:** After the commit, `_announce` queues `send_pushes_task`, which queues one `send_push_task` per device of each recipient, on the `push` queue. Right before sending, that task checks again: push is on, the device still belongs to the recipient, the session it was saved in hasn't expired, they are active, and the notification is unread, less than a day old and still visible to them. It sends `{ id, title, body, url, tag }`, with the same sentences and links as `notification-view.ts` (`push_text.py`; change both together).
+  * **Grouping:** Comments and replies on one post share a tag and a `Topic` header, so a newer one replaces the last, on the device and while waiting for it.
+  * **Delivery:** Kept for 1 day for a device that is offline, or until its session expires if that is sooner; 10 seconds timeout; redirects aren't followed. `404` and `410` delete the device. `429`, `5xx` and network errors are tried again after 30 seconds, 2 minutes and 8 minutes. Anything else is logged with the device's id and the status, never the address or a key.
+  * **Devices:** Only HTTPS addresses on `fcm.googleapis.com`, `updates.push.services.mozilla.com`, `*.push.apple.com` and `*.notify.windows.com` are accepted. At most 10 per person; an eleventh drops the one saved longest ago. Signing out removes the devices saved in that session, found by a hash of the session key.
+  * **Frontend:** `containers/PushControlContainer.tsx` (the switch, in the bell and on `/notifications`), `model/push-state.ts` (its states), `hooks/use-push-device.ts`, `src/lib/push/this-browser.ts` (the browser's subscription) and `public/sw.js` (shows every push and opens its page, always in a new tab, so that nothing being typed in an open one is lost; no caching). The browser only asks for permission after a click on the switch.
+  * **Opened from a popup:** The worker adds `?notification={id}` to the address. `useOpenedNotification` marks it as read and takes the parameter out again.
+  * **Shared browsers:** Popups end with the session. The browser remembers who turned push on. Signing out unsubscribes it, and so does the next page load after somebody else has signed in. When a session expires (after two weeks) the server stops sending, and popups come back by themselves once the same person signs in again. On load, the same person's subscription is saved again in case the browser renewed it.
+  * **iPhone and iPad:** Push needs iOS 16.4 or later and the site added to the Home Screen (`src/app/manifest.ts`, icons in `public/icons/` and `src/app/apple-icon.png`). In a Safari tab the steps are shown instead of the switch.
 * **How it works & Security (Interview-Grade):**
   * **One function:** Any app calls `notify(recipient_ids, kind, actor=, clan=, post=, data=, dedupe_key=, replace=)`. Rows are written after the commit, so a rolled-back action notifies nobody, and a failure is logged without breaking the action. Nobody is told about their own action.
   * **No duplicates:** `(recipient, dedupe_key)` is unique when the key isn't empty. That is how following, unfollowing and following again notifies once. With `replace=True` the existing one gets the new content instead, and turns unread again at most once a day.

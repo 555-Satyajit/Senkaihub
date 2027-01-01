@@ -1,5 +1,7 @@
 "use client";
 
+import { useEffect } from "react";
+import { useSearchParams } from "next/navigation";
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCurrentUser } from "@/features/auth";
 import { useFeatureFlag } from "@/features/flags/hooks/useFeatureFlags";
@@ -11,6 +13,7 @@ import {
   markNotificationsRead,
 } from "../api/notifications-api";
 import type { NotificationFilter } from "../model/notification";
+import { OPENED_PARAM, openedNotificationId, withoutOpenedParam } from "../model/push-state";
 
 const POLL_MS = 60_000;
 /** Several at once are asked for together. */
@@ -99,4 +102,21 @@ export function useMarkRead() {
     onSuccess: (count) => queryClient.setQueryData(notificationKeys.unread(username), count),
     onSettled: () => queryClient.invalidateQueries({ queryKey: notificationKeys.lists(username) }),
   });
+}
+
+/** A page opened from a popup: marks that notification as read and cleans up the address. */
+export function useOpenedNotification() {
+  const queryClient = useQueryClient();
+  const id = openedNotificationId(useSearchParams().get(OPENED_PARAM));
+  const { isAsked } = useReader();
+  const { mutate } = useMarkRead();
+
+  useEffect(() => {
+    if (id === null || !isAsked) return;
+    window.history.replaceState(null, "", withoutOpenedParam(window.location.href));
+    mutate([id], {
+      // The page asks for the count while it loads, and that answer may be older than this.
+      onSuccess: () => void queryClient.invalidateQueries({ queryKey: allNotificationsKey }),
+    });
+  }, [id, isAsked, mutate, queryClient]);
 }

@@ -6,6 +6,7 @@ from pathlib import Path
 import environ
 from celery.schedules import crontab
 from corsheaders.defaults import default_headers
+from kombu import Queue
 
 BASE_DIR = Path(__file__).resolve().parent.parent.parent
 
@@ -184,6 +185,11 @@ CELERY_RESULT_BACKEND = None
 CELERY_TASK_ACKS_LATE = True
 CELERY_TASK_REJECT_ON_WORKER_LOST = True
 CELERY_WORKER_PREFETCH_MULTIPLIER = 1
+# Pushes wait on other companies' servers, so they have a queue of their own. A worker started
+# without -Q takes both; give "push" its own, so that a slow push service can't hold up the rest.
+# Without a routing key each, both queues would get every task, and each would run twice.
+CELERY_TASK_QUEUES = [Queue("celery", routing_key="celery"), Queue("push", routing_key="push")]
+CELERY_TASK_ROUTES = {"apps.notifications.tasks.send_push_task": {"queue": "push"}}
 CELERY_TIMEZONE = TIME_ZONE
 CELERY_BEAT_SCHEDULER = "django_celery_beat.schedulers:DatabaseScheduler"
 # The database scheduler copies these entries into its tables when beat starts.
@@ -411,13 +417,25 @@ WAR_VP_WIN, WAR_VP_DRAW, WAR_VP_LOSS, WAR_VP_BYE = 3, 1, 0, 1
 # How long notifications are kept, read or not.
 NOTIFICATION_RETENTION_DAYS = 90
 
+# Browser push (apps.notifications). Any of the three empty turns it off, whatever the flag says.
+# Changing the keys means that everybody has to turn push on again.
+VAPID_PUBLIC_KEY = env("VAPID_PUBLIC_KEY", default="")
+VAPID_PRIVATE_KEY = env("VAPID_PRIVATE_KEY", default="")
+VAPID_SUBJECT = env("VAPID_SUBJECT", default="")  # mailto: or https: contact for push services
+PUSH_MAX_DEVICES_PER_USER = 10
+
 LOGGING = {
     "version": 1,
     "disable_existing_loggers": False,
     "handlers": {"console": {"class": "logging.StreamHandler"}},
     "root": {"handlers": ["console"], "level": env("DJANGO_LOG_LEVEL", default="INFO")},
-    # They log full request URLs, and SauceNAO takes its API key in the query string.
-    "loggers": {"httpx": {"level": "WARNING"}, "httpcore": {"level": "WARNING"}},
+    # They log full request URLs: SauceNAO takes its API key in the query string, and a push
+    # device's address is a secret.
+    "loggers": {
+        "httpx": {"level": "WARNING"},
+        "httpcore": {"level": "WARNING"},
+        "urllib3": {"level": "WARNING"},
+    },
 }
 
 UNFOLD = {

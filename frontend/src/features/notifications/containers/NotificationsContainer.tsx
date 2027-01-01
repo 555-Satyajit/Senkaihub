@@ -12,6 +12,7 @@ import { NotificationListSkeleton } from "../components/NotificationListSkeleton
 import { NotificationMessage } from "../components/NotificationMessage";
 import { useMarkRead, useNotifications, useUnreadCount } from "../hooks/use-notifications";
 import { NOTIFICATION_FILTERS, type NotificationFilter } from "../model/notification";
+import { PushControlContainer } from "./PushControlContainer";
 
 const EMPTY: Record<NotificationFilter, string> = {
   all: "Nothing yet. Follows, comments and clan news show up here.",
@@ -62,6 +63,7 @@ export function NotificationsContainer({ isFullPage = false, onOpen }: Notificat
 
   return (
     <div className="flex w-full flex-col">
+      <PushControlContainer />
       <div
         className={`z-20 flex items-center justify-between gap-2 border-b border-border/40 px-3 py-2.5 sm:px-4 ${
           isFullPage ? "sticky top-16 bg-background/95 backdrop-blur-md" : "bg-card"

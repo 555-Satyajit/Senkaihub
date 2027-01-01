@@ -18331,6 +18331,10 @@
         {
           "type": "arrow",
           "id": "notif_svc_to_notif_db"
+        },
+        {
+          "type": "arrow",
+          "id": "notif_svc_to_notif_push"
         }
       ],
       "updated": 1798761600000,
@@ -18423,9 +18427,9 @@
       "id": "notif_db_t",
       "type": "text",
       "x": 1090,
-      "y": 4500.0,
+      "y": 4490.0,
       "width": 270,
-      "height": 40.0,
+      "height": 60.0,
       "angle": 0,
       "strokeColor": "#1e1e1e",
       "backgroundColor": "transparent",
@@ -18445,8 +18449,8 @@
       "updated": 1798761600000,
       "link": null,
       "locked": false,
-      "text": "notifications_notification\nunique (recipient, dedupe_key)",
-      "originalText": "notifications_notification\nunique (recipient, dedupe_key)",
+      "text": "notifications_notification\nunique (recipient, dedupe_key)\nnotifications_pushsubscription",
+      "originalText": "notifications_notification\nunique (recipient, dedupe_key)\nnotifications_pushsubscription",
       "fontSize": 16,
       "fontFamily": 5,
       "autoResize": true,
@@ -18565,6 +18569,10 @@
         {
           "type": "arrow",
           "id": "notif_ui_to_notif_api"
+        },
+        {
+          "type": "arrow",
+          "id": "notif_sw_to_notif_ui"
         }
       ],
       "updated": 1798761600000,
@@ -18939,6 +18947,460 @@
       },
       "endBinding": {
         "elementId": "notif_db",
+        "focus": 0,
+        "gap": 4
+      },
+      "startArrowhead": null,
+      "endArrowhead": "arrow",
+      "elbowed": false
+    },
+    {
+      "id": "notif_push",
+      "type": "rectangle",
+      "x": 700,
+      "y": 4640,
+      "width": 290,
+      "height": 100,
+      "angle": 0,
+      "strokeColor": "#1971c2",
+      "backgroundColor": "transparent",
+      "fillStyle": "solid",
+      "strokeWidth": 2,
+      "strokeStyle": "solid",
+      "roughness": 1,
+      "opacity": 100,
+      "groupIds": [],
+      "frameId": null,
+      "roundness": {
+        "type": 3
+      },
+      "seed": 90001,
+      "version": 1,
+      "versionNonce": 95001,
+      "isDeleted": false,
+      "boundElements": [
+        {
+          "type": "text",
+          "id": "notif_push_t"
+        },
+        {
+          "type": "arrow",
+          "id": "notif_svc_to_notif_push"
+        },
+        {
+          "type": "arrow",
+          "id": "notif_push_to_notif_push_ext"
+        }
+      ],
+      "updated": 1798761600000,
+      "link": null,
+      "locked": false
+    },
+    {
+      "id": "notif_push_t",
+      "type": "text",
+      "x": 710,
+      "y": 4650.0,
+      "width": 270,
+      "height": 80.0,
+      "angle": 0,
+      "strokeColor": "#1e1e1e",
+      "backgroundColor": "transparent",
+      "fillStyle": "solid",
+      "strokeWidth": 2,
+      "strokeStyle": "solid",
+      "roughness": 1,
+      "opacity": 100,
+      "groupIds": [],
+      "frameId": null,
+      "roundness": null,
+      "seed": 90002,
+      "version": 2,
+      "versionNonce": 95002,
+      "isDeleted": false,
+      "boundElements": [],
+      "updated": 1798761600000,
+      "link": null,
+      "locked": false,
+      "text": "Celery queue \"push\": one per\ndevice. Checks flag, owner,\nsession not expired, unread and\nvisible again just before",
+      "originalText": "Celery queue \"push\": one per\ndevice. Checks flag, owner,\nsession not expired, unread and\nvisible again just before",
+      "fontSize": 16,
+      "fontFamily": 5,
+      "autoResize": true,
+      "lineHeight": 1.25,
+      "textAlign": "center",
+      "verticalAlign": "middle",
+      "containerId": "notif_push"
+    },
+    {
+      "id": "notif_push_ext",
+      "type": "rectangle",
+      "x": 320,
+      "y": 4640,
+      "width": 290,
+      "height": 100,
+      "angle": 0,
+      "strokeColor": "#868e96",
+      "backgroundColor": "transparent",
+      "fillStyle": "solid",
+      "strokeWidth": 2,
+      "strokeStyle": "solid",
+      "roughness": 1,
+      "opacity": 100,
+      "groupIds": [],
+      "frameId": null,
+      "roundness": {
+        "type": 3
+      },
+      "seed": 90003,
+      "version": 1,
+      "versionNonce": 95003,
+      "isDeleted": false,
+      "boundElements": [
+        {
+          "type": "text",
+          "id": "notif_push_ext_t"
+        },
+        {
+          "type": "arrow",
+          "id": "notif_push_to_notif_push_ext"
+        },
+        {
+          "type": "arrow",
+          "id": "notif_push_ext_to_notif_sw"
+        }
+      ],
+      "updated": 1798761600000,
+      "link": null,
+      "locked": false
+    },
+    {
+      "id": "notif_push_ext_t",
+      "type": "text",
+      "x": 330,
+      "y": 4660.0,
+      "width": 270,
+      "height": 60.0,
+      "angle": 0,
+      "strokeColor": "#1e1e1e",
+      "backgroundColor": "transparent",
+      "fillStyle": "solid",
+      "strokeWidth": 2,
+      "strokeStyle": "solid",
+      "roughness": 1,
+      "opacity": 100,
+      "groupIds": [],
+      "frameId": null,
+      "roundness": null,
+      "seed": 90004,
+      "version": 1,
+      "versionNonce": 95004,
+      "isDeleted": false,
+      "boundElements": [],
+      "updated": 1798761600000,
+      "link": null,
+      "locked": false,
+      "text": "Push services of Chrome,\nFirefox, Safari and Edge\n(Web Push, VAPID keys)",
+      "originalText": "Push services of Chrome,\nFirefox, Safari and Edge\n(Web Push, VAPID keys)",
+      "fontSize": 16,
+      "fontFamily": 5,
+      "autoResize": true,
+      "lineHeight": 1.25,
+      "textAlign": "center",
+      "verticalAlign": "middle",
+      "containerId": "notif_push_ext"
+    },
+    {
+      "id": "notif_sw",
+      "type": "rectangle",
+      "x": 1840,
+      "y": 4640,
+      "width": 290,
+      "height": 100,
+      "angle": 0,
+      "strokeColor": "#f08c00",
+      "backgroundColor": "transparent",
+      "fillStyle": "solid",
+      "strokeWidth": 2,
+      "strokeStyle": "solid",
+      "roughness": 1,
+      "opacity": 100,
+      "groupIds": [],
+      "frameId": null,
+      "roundness": {
+        "type": 3
+      },
+      "seed": 90005,
+      "version": 1,
+      "versionNonce": 95005,
+      "isDeleted": false,
+      "boundElements": [
+        {
+          "type": "text",
+          "id": "notif_sw_t"
+        },
+        {
+          "type": "arrow",
+          "id": "notif_push_ext_to_notif_sw"
+        },
+        {
+          "type": "arrow",
+          "id": "notif_sw_to_notif_ui"
+        }
+      ],
+      "updated": 1798761600000,
+      "link": null,
+      "locked": false
+    },
+    {
+      "id": "notif_sw_t",
+      "type": "text",
+      "x": 1850,
+      "y": 4660.0,
+      "width": 270,
+      "height": 60.0,
+      "angle": 0,
+      "strokeColor": "#1e1e1e",
+      "backgroundColor": "transparent",
+      "fillStyle": "solid",
+      "strokeWidth": 2,
+      "strokeStyle": "solid",
+      "roughness": 1,
+      "opacity": 100,
+      "groupIds": [],
+      "frameId": null,
+      "roundness": null,
+      "seed": 90006,
+      "version": 1,
+      "versionNonce": 95006,
+      "isDeleted": false,
+      "boundElements": [],
+      "updated": 1798761600000,
+      "link": null,
+      "locked": false,
+      "text": "Service worker public/sw.js\nshows the popup; a click opens\nthe page and marks it as read",
+      "originalText": "Service worker public/sw.js\nshows the popup; a click opens\nthe page and marks it as read",
+      "fontSize": 16,
+      "fontFamily": 5,
+      "autoResize": true,
+      "lineHeight": 1.25,
+      "textAlign": "center",
+      "verticalAlign": "middle",
+      "containerId": "notif_sw"
+    },
+    {
+      "id": "notif_svc_to_notif_push",
+      "type": "arrow",
+      "x": 845,
+      "y": 4574,
+      "width": 0,
+      "height": 62,
+      "angle": 0,
+      "strokeColor": "#1e1e1e",
+      "backgroundColor": "transparent",
+      "fillStyle": "solid",
+      "strokeWidth": 2,
+      "strokeStyle": "solid",
+      "roughness": 1,
+      "opacity": 100,
+      "groupIds": [],
+      "frameId": null,
+      "roundness": {
+        "type": 2
+      },
+      "seed": 90007,
+      "version": 1,
+      "versionNonce": 95007,
+      "isDeleted": false,
+      "boundElements": [],
+      "updated": 1798761600000,
+      "link": null,
+      "locked": false,
+      "points": [
+        [
+          0,
+          0
+        ],
+        [
+          0,
+          62
+        ]
+      ],
+      "lastCommittedPoint": null,
+      "startBinding": {
+        "elementId": "notif_svc",
+        "focus": 0,
+        "gap": 4
+      },
+      "endBinding": {
+        "elementId": "notif_push",
+        "focus": 0,
+        "gap": 4
+      },
+      "startArrowhead": null,
+      "endArrowhead": "arrow",
+      "elbowed": false
+    },
+    {
+      "id": "notif_push_to_notif_push_ext",
+      "type": "arrow",
+      "x": 696,
+      "y": 4690,
+      "width": 82,
+      "height": 0,
+      "angle": 0,
+      "strokeColor": "#1e1e1e",
+      "backgroundColor": "transparent",
+      "fillStyle": "solid",
+      "strokeWidth": 2,
+      "strokeStyle": "solid",
+      "roughness": 1,
+      "opacity": 100,
+      "groupIds": [],
+      "frameId": null,
+      "roundness": {
+        "type": 2
+      },
+      "seed": 90008,
+      "version": 1,
+      "versionNonce": 95008,
+      "isDeleted": false,
+      "boundElements": [],
+      "updated": 1798761600000,
+      "link": null,
+      "locked": false,
+      "points": [
+        [
+          0,
+          0
+        ],
+        [
+          -82,
+          0
+        ]
+      ],
+      "lastCommittedPoint": null,
+      "startBinding": {
+        "elementId": "notif_push",
+        "focus": 0,
+        "gap": 4
+      },
+      "endBinding": {
+        "elementId": "notif_push_ext",
+        "focus": 0,
+        "gap": 4
+      },
+      "startArrowhead": null,
+      "endArrowhead": "arrow",
+      "elbowed": false
+    },
+    {
+      "id": "notif_push_ext_to_notif_sw",
+      "type": "arrow",
+      "x": 465,
+      "y": 4744,
+      "width": 1520,
+      "height": 24,
+      "angle": 0,
+      "strokeColor": "#1e1e1e",
+      "backgroundColor": "transparent",
+      "fillStyle": "solid",
+      "strokeWidth": 2,
+      "strokeStyle": "solid",
+      "roughness": 1,
+      "opacity": 100,
+      "groupIds": [],
+      "frameId": null,
+      "roundness": {
+        "type": 2
+      },
+      "seed": 90009,
+      "version": 1,
+      "versionNonce": 95009,
+      "isDeleted": false,
+      "boundElements": [],
+      "updated": 1798761600000,
+      "link": null,
+      "locked": false,
+      "points": [
+        [
+          0,
+          0
+        ],
+        [
+          0,
+          24
+        ],
+        [
+          1520,
+          24
+        ],
+        [
+          1520,
+          0
+        ]
+      ],
+      "lastCommittedPoint": null,
+      "startBinding": {
+        "elementId": "notif_push_ext",
+        "focus": 0,
+        "gap": 4
+      },
+      "endBinding": {
+        "elementId": "notif_sw",
+        "focus": 0,
+        "gap": 4
+      },
+      "startArrowhead": null,
+      "endArrowhead": "arrow",
+      "elbowed": false
+    },
+    {
+      "id": "notif_sw_to_notif_ui",
+      "type": "arrow",
+      "x": 1985,
+      "y": 4636,
+      "width": 0,
+      "height": 62,
+      "angle": 0,
+      "strokeColor": "#1e1e1e",
+      "backgroundColor": "transparent",
+      "fillStyle": "solid",
+      "strokeWidth": 2,
+      "strokeStyle": "solid",
+      "roughness": 1,
+      "opacity": 100,
+      "groupIds": [],
+      "frameId": null,
+      "roundness": {
+        "type": 2
+      },
+      "seed": 90010,
+      "version": 1,
+      "versionNonce": 95010,
+      "isDeleted": false,
+      "boundElements": [],
+      "updated": 1798761600000,
+      "link": null,
+      "locked": false,
+      "points": [
+        [
+          0,
+          0
+        ],
+        [
+          0,
+          -62
+        ]
+      ],
+      "lastCommittedPoint": null,
+      "startBinding": {
+        "elementId": "notif_sw",
+        "focus": 0,
+        "gap": 4
+      },
+      "endBinding": {
+        "elementId": "notif_ui",
         "focus": 0,
         "gap": 4
       },

@@ -13,6 +13,13 @@ INITIAL_FLAGS: list[tuple[str, str, str | None, str, bool]] = [
     ("profile", "Profile", None, "User profiles and edit profile", True),
     ("media", "Media", None, "Media uploads and attachments", True),
     ("notifications", "Notifications", None, "Notifications center", True),
+    (
+        "notifications.push",
+        "Push Notifications",
+        "notifications",
+        "Browser popups, also while the site is closed. Needs the VAPID keys on the server",
+        False,
+    ),
     ("chat", "Chat", None, "Global and direct chat", True),
     ("clans", "Clans", None, "Clans hub and directory", True),
     ("clans.create", "Create Clan", "clans", "Creating a new clan", True),

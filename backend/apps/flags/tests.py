@@ -77,7 +77,8 @@ class ClanFlagDefaultTests(TestCase):
         flags = get_all_flags()
         self.assertTrue(flags["clans"])
         self.assertTrue(flags["clans.create"])
-        self.assertEqual({key for key, on in flags.items() if not on}, set(self.UNBUILT))
+        off = {key for key, on in flags.items() if not on}
+        self.assertEqual(off, {*self.UNBUILT, "notifications.push"})
 
     def test_seeding_again_keeps_what_an_admin_chose(self) -> None:
         call_command("seed_flags", stdout=StringIO())
