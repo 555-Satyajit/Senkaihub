@@ -1,0 +1,123 @@
+import type { ComponentType } from "react";
+import {
+  Bell,
+  BellRing,
+  Bug,
+  FileText,
+  LifeBuoy,
+  Moon,
+  Pencil,
+  ScrollText,
+  ShieldCheck,
+  UserRound,
+} from "lucide-react";
+import {
+  NotificationGroupsContainer,
+  PopupSettingsContainer,
+  PopupTimesContainer,
+} from "@/features/notifications";
+import { EDIT_PROFILE_PATH } from "@/features/profile";
+import { SUPPORT_EMAIL, supportMailto } from "@/lib/support";
+import type { SettingsMenuItem } from "../components/SettingsMenu";
+import { AccountDetailsContainer } from "./AccountDetailsContainer";
+
+export type Section = "account" | "groups" | "popups" | "times";
+
+interface SectionMeta {
+  label: string;
+  description: string;
+  icon: ComponentType<{ className?: string }>;
+  Panel: ComponentType;
+}
+
+export const SECTIONS: Record<Section, SectionMeta> = {
+  account: {
+    label: "Account details",
+    description: "Your email and username",
+    icon: UserRound,
+    Panel: AccountDetailsContainer,
+  },
+  groups: {
+    label: "What you get",
+    description: "Comments, clans and wars",
+    icon: Bell,
+    Panel: NotificationGroupsContainer,
+  },
+  popups: {
+    label: "Popups",
+    description: "This device and privacy",
+    icon: BellRing,
+    Panel: PopupSettingsContainer,
+  },
+  times: {
+    label: "Pause and quiet hours",
+    description: "When popups may appear",
+    icon: Moon,
+    Panel: PopupTimesContainer,
+  },
+};
+
+type Row = SettingsMenuItem<Section>;
+type Group = { title: string; items: Row[] };
+
+const sectionRow = (section: Section): Row => {
+  const { label, description, icon } = SECTIONS[section];
+  return { section, label, description, icon };
+};
+
+/** The menu, without what this server has switched off. "Log out" comes after it. */
+export function settingsGroups(has: { notifications: boolean; popups: boolean }): Group[] {
+  return [
+    {
+      title: "Account",
+      items: [
+        sectionRow("account"),
+        {
+          href: EDIT_PROFILE_PATH,
+          label: "Edit profile",
+          description: "Name, bio, avatar and banner",
+          icon: Pencil,
+        },
+      ],
+    },
+    ...(has.notifications ? [{ title: "Notifications", items: [sectionRow("groups")] }] : []),
+    ...(has.notifications && has.popups
+      ? [{ title: "Popups", items: [sectionRow("popups"), sectionRow("times")] }]
+      : []),
+    {
+      title: "Support and about",
+      items: [
+        {
+          href: "/support",
+          label: "Help and contact",
+          description: "Questions, appeals and copyright",
+          icon: LifeBuoy,
+        },
+        {
+          href: supportMailto("Problem report"),
+          label: "Report a problem",
+          description: `Email ${SUPPORT_EMAIL}`,
+          icon: Bug,
+        },
+        {
+          href: "/guidelines",
+          label: "Community guidelines",
+          description: "What is and isn't allowed",
+          icon: ScrollText,
+        },
+        {
+          href: "/terms",
+          label: "Terms",
+          description: "The agreement between us",
+          icon: FileText,
+        },
+        {
+          href: "/privacy",
+          label: "Privacy Policy",
+          description: "What we collect and why",
+          icon: ShieldCheck,
+        },
+      ],
+    },
+  ];
+}

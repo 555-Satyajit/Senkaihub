@@ -1,8 +1,9 @@
+import { Suspense } from "react";
 import type { Metadata } from "next";
 import { SidebarNav } from "@/components/layout/sidebar-nav";
 import { AccountActionContainer } from "@/features/auth";
 import { MobileBottomNav } from "@/components/layout/mobile-bottom-nav";
-import { ProfileContainer, ProfileTopNavbarContainer } from "@/features/profile";
+import { ProfileContainer, ProfilePageSkeleton, ProfileTopNavbarContainer } from "@/features/profile";
 
 export const metadata: Metadata = {
   title: "Your profile — SenkaiHub",
@@ -17,7 +18,10 @@ export default function ProfilePage() {
       <div className="flex-1 flex flex-col min-w-0">
         <ProfileTopNavbarContainer />
         <main className="flex-1 px-3 py-4 sm:px-6 sm:py-6 lg:px-8 xl:px-10 w-full">
-          <ProfileContainer />
+          {/* The address says whether to open the edit dialog, and only the browser knows it. */}
+          <Suspense fallback={<ProfilePageSkeleton />}>
+            <ProfileContainer />
+          </Suspense>
         </main>
       </div>
 

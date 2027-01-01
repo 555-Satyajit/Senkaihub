@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { useIsHydrated } from "@/hooks/use-is-hydrated";
 import { useCurrentUser } from "@/features/auth";
 import { useBannerUpload } from "@/features/media";
@@ -20,6 +20,7 @@ import {
   toProfileUpdate,
   type EditProfileValues,
 } from "../model/edit-profile-schema";
+import { isEditLink, withoutEditParam } from "../model/edit-profile-link";
 import { profileLoadState, profileSaveError, type ProfileSaveError } from "../model/profile-errors";
 import { isOwnProfile, profileTarget, toProfileView } from "../model/profile-view";
 
@@ -46,7 +47,7 @@ export function ProfileContainer({ username }: ProfileContainerProps) {
   const followUser = useFollowUser(target ?? "");
   const unfollowUser = useUnfollowUser(target ?? "");
   const [followWarning, setFollowWarning] = useState<string | null>(null);
-  const [isEditDialogOpen, setIsEditDialogOpen] = useState(false);
+  const [isEditDialogOpen, setIsEditDialogOpen] = useState(isEditLink(useSearchParams()));
   const bannerUpload = useBannerUpload();
   const userPostsQuery = useUserPosts(target);
   const userPosts = userPostsQuery.data?.items ?? [];
@@ -55,6 +56,8 @@ export function ProfileContainer({ username }: ProfileContainerProps) {
     // Each edit starts without a leftover upload; an unsaved one is cleaned up server-side.
     if (open) bannerUpload.reset();
     setIsEditDialogOpen(open);
+    // Opened from Settings: a reload shouldn't open it again.
+    if (!open) window.history.replaceState(null, "", withoutEditParam(window.location.href));
   };
 
   if (!isHydrated || (!target && isMeLoading)) return <ProfilePageSkeleton />;

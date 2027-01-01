@@ -20,6 +20,16 @@ export function SettingsCard({ title, children }: SettingsCardProps) {
   );
 }
 
+/** A row that only shows something. */
+export function SettingValue({ label, value }: { label: string; value: string }) {
+  return (
+    <div className="flex items-center justify-between gap-4 px-3.5 py-3">
+      <dt className="shrink-0 text-sm font-semibold">{label}</dt>
+      <dd className="min-w-0 text-right text-sm wrap-anywhere text-muted-foreground">{value}</dd>
+    </div>
+  );
+}
+
 interface SettingRowProps {
   /** The control's id: the name is its label, and the description has the id `{id}-help`. */
   id: string;
