@@ -21,6 +21,8 @@ interface PostTargetPickerProps {
   /** The clan they can post to, or null. */
   clan: TargetClan | null;
   isKnown: boolean;
+  /** They have a clan, but it is suspended. */
+  isSuspended: boolean;
   /** Their clan couldn't be looked up. */
   isError: boolean;
   onRetry: () => void;
@@ -38,6 +40,7 @@ export function PostTargetPicker({
   target,
   clan,
   isKnown,
+  isSuspended,
   isError,
   onRetry,
   onPickPublic,
@@ -75,7 +78,12 @@ export function PostTargetPicker({
             ))}
           </SelectContent>
         </Select>
-        {isKnown && !listed && (
+        {isSuspended && (
+          <p className="text-xs text-muted-foreground">
+            Your clan is suspended, so nothing can be posted there.
+          </p>
+        )}
+        {isKnown && !listed && !isSuspended && (
           <Link href="/clans" className="text-xs text-muted-foreground underline hover:text-foreground">
             Find a clan to post with
           </Link>

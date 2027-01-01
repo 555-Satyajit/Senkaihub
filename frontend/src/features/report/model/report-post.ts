@@ -2,8 +2,7 @@ import { z } from "zod";
 import { ApiRequestError } from "@/lib/api/errors";
 import { isWebUrl } from "@/lib/web-url";
 import type { ReportPayload, ReportReason } from "../api/report-api";
-
-export const NOTE_MAX_LENGTH = 500;
+import { reportNote } from "./report-note";
 
 const REASON_LABELS: Record<ReportReason, string> = {
   stolen_art: "Stolen art",
@@ -31,7 +30,7 @@ export const reportSchema = z
       error: "Choose a reason.",
     }),
     sourceUrl: z.string().trim(),
-    note: z.string().trim().max(NOTE_MAX_LENGTH, `Keep the note to ${NOTE_MAX_LENGTH} characters.`),
+    note: reportNote,
   })
   .superRefine(({ reason, sourceUrl }, context) => {
     // The field is hidden for other reasons, so whatever is left in it must not block them.

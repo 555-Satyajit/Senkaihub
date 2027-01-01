@@ -22,6 +22,7 @@ from apps.clans.schemas import (
     ClanCreateIn,
     ClanDetailOut,
     ClanDisbandIn,
+    ClanEventPageOut,
     ClanInviteIn,
     ClanInviteOut,
     ClanInvitePreviewOut,
@@ -164,7 +165,7 @@ def cancel_application(request: HttpRequest, slug: str):
 )
 @require_feature("clans")
 def leave_clan(request: HttpRequest, slug: str):
-    """Leave the clan. A leader who is alone in it disbands it."""
+    """Leave the clan, a suspended one too unless you lead it. The last one out disbands it."""
     membership_services.leave_clan(request.auth, slug)
     return Status(204, None)
 
@@ -274,6 +275,17 @@ def disband_clan(request: HttpRequest, slug: str, payload: ClanDisbandIn):
     """Close the clan for good. `confirm_name` has to match its name."""
     role_services.disband(request.auth, slug, confirm_name=payload.confirm_name)
     return Status(204, None)
+
+
+@router.get(
+    "/{slug}/events",
+    response={200: ClanEventPageOut, **_errors(401, 403, 404)},
+    auth=django_auth,
+)
+@require_feature("clans")
+def list_events(request: HttpRequest, slug: str, cursor: str | None = None):
+    """What happened in the clan, newest first, for members with `view_events`."""
+    return selectors.list_events(slug, request.auth, cursor)
 
 
 @router.get(

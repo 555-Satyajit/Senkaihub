@@ -5,7 +5,15 @@ from django.db.models import Case, F, IntegerField, Q, QuerySet, Value, When
 from django.utils import timezone
 
 from apps.clans import access
-from apps.clans.models import Clan, ClanApplication, ClanBan, ClanInvite, ClanMembership, ClanRole
+from apps.clans.models import (
+    Clan,
+    ClanApplication,
+    ClanBan,
+    ClanEvent,
+    ClanInvite,
+    ClanMembership,
+    ClanRole,
+)
 from apps.clans.permissions import ROLE_ORDER, permissions_for
 from common.cursors import decode_count_cursor, decode_time_cursor, encode_cursor
 from common.errors import RuleViolation
@@ -88,6 +96,7 @@ def _detail(clan: Clan, membership: ClanMembership | None, viewer) -> dict:
         "description": clan.description,
         "role_titles": clan.role_titles,
         "created_at": clan.created_at,
+        "is_suspended": clan.status == Clan.Status.SUSPENDED,
         # Only missing after the leader's account was deleted.
         "leader": _person(leader.user) if leader else None,
         "viewer": _viewer(clan, membership, viewer),
@@ -113,6 +122,14 @@ def my_clan(user) -> dict:
     }
 
 
+def by_rank() -> Case:
+    """Sorts memberships by role, the leader first."""
+    return Case(
+        *(When(role=role, then=Value(n)) for n, role in enumerate(ROLE_ORDER)),
+        output_field=IntegerField(),
+    )
+
+
 def member_out(membership: ClanMembership, clan: Clan) -> dict:
     return {
         **_person(membership.user),
@@ -125,14 +142,10 @@ def member_out(membership: ClanMembership, clan: Clan) -> dict:
 def clan_members(slug: str, viewer) -> list[dict]:
     """Everyone in the clan: the leader first, then by role, then by who joined first."""
     clan, _ = access.visible_clan(slug, viewer)
-    rank = Case(
-        *(When(role=role, then=Value(n)) for n, role in enumerate(ROLE_ORDER)),
-        output_field=IntegerField(),
-    )
     members = (
         ClanMembership.objects.filter(clan=clan)
         .select_related("user")
-        .order_by(rank, "joined_at", "id")
+        .order_by(by_rank(), "joined_at", "id")
     )
     return [member_out(membership, clan) for membership in members]
 
@@ -279,3 +292,52 @@ def list_invites(slug: str, actor) -> list[dict]:
     access.require_permission(membership, "invite")
     invites = open_invites().filter(clan=clan).select_related("invitee", "created_by")
     return [invite_out(invite) for invite in invites.order_by("-created_at", "-pk")]
+
+
+EVENT_PAGE_SIZE = 20
+# Done by admins, whose names are nobody's business.
+STAFF_EVENTS = frozenset(
+    {
+        ClanEvent.Kind.SUSPENDED,
+        ClanEvent.Kind.UNSUSPENDED,
+        ClanEvent.Kind.NAME_RESET,
+        ClanEvent.Kind.IMAGES_CLEARED,
+    }
+)
+
+
+def _event_out(event: ClanEvent) -> dict:
+    """Only what the log shows; `details` itself stays private (it names posts, for one)."""
+    actor = None if event.kind in STAFF_EVENTS else event.actor
+    details = event.details
+    return {
+        "id": event.pk,
+        "kind": event.kind,
+        "actor": actor.username if actor else None,
+        "target": event.target.username if event.target else None,
+        "role": details.get("to"),
+        "fields": details.get("fields", []),
+        "reason": details.get("reason"),
+        "was_declined": details.get("declined", False),
+        "created_at": event.created_at,
+    }
+
+
+def list_events(slug: str, actor, cursor: str | None) -> dict:
+    """The clan's history, newest first, for members who may read it."""
+    clan, membership = access.visible_clan(slug, actor)
+    access.require_permission(membership, "view_events")
+    events = ClanEvent.objects.filter(clan=clan).select_related("actor", "target")
+    if cursor:
+        created_at, row_id = decode_time_cursor(cursor, "events")
+        events = events.filter(
+            Q(created_at__lt=created_at) | Q(created_at=created_at, pk__lt=row_id)
+        )
+    rows = list(events.order_by("-created_at", "-pk")[: EVENT_PAGE_SIZE + 1])
+    page = rows[:EVENT_PAGE_SIZE]
+    return {
+        "items": [_event_out(event) for event in page],
+        "next_cursor": encode_cursor("events", page[-1].created_at, page[-1].pk)
+        if len(rows) > EVENT_PAGE_SIZE
+        else None,
+    }

@@ -86,7 +86,9 @@ def leave_clan(user, slug: str) -> None:
     with transaction.atomic():
         clan, membership = access.lock_visible_clan(slug, user)
         access.require_member(membership)
-        access.require_active(clan)
+        if membership.role == ClanRole.LEADER:
+            # Everyone else may leave a suspended clan, so that they can join another one.
+            access.require_active(clan)
         # Not always the leader: a clan whose leader's account was deleted has none.
         if not ClanMembership.objects.filter(clan=clan).exclude(pk=membership.pk).exists():
             disband_clan(clan, actor=user)

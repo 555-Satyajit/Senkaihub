@@ -126,6 +126,7 @@ def _lock_invite(code: str, user) -> tuple[Clan, ClanInvite]:
 def accept_invite(user, code: str) -> Clan:
     with transaction.atomic():
         clan, invite = _lock_invite(code, user)
+        access.require_active(clan)
         if invite.invitee_id not in (None, user.pk):
             raise _not_your_invite()
         # Before looking at the invite: accepting twice shouldn't read as "expired".

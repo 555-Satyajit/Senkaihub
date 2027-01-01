@@ -10,6 +10,7 @@ import { ApiRequestError } from "@/lib/api/errors";
 import { ClanHeader } from "../components/ClanHeader";
 import { ClanListSkeleton } from "../components/ClanListSkeleton";
 import { ClanMessage } from "../components/ClanMessage";
+import { ClanSuspendedNotice } from "../components/ClanSuspendedNotice";
 import { ClanTabs } from "../components/ClanTabs";
 import { useClan } from "../hooks/use-clans";
 import type { ClanDetails } from "../model/clan";
@@ -18,6 +19,7 @@ import { clanTabHref, clanTools, parseClanTab } from "../model/clan-tabs";
 import { ClanFeedContainer } from "./ClanFeedContainer";
 import { ClanMembershipContainer } from "./ClanMembershipContainer";
 import { ClanMembersContainer } from "./ClanMembersContainer";
+import { ClanPageMenuContainer } from "./ClanPageMenuContainer";
 import { ClanToolsContainer } from "./ClanToolsContainer";
 
 interface ClanPageContainerProps {
@@ -70,7 +72,16 @@ export function ClanPageContainer({ slug, initialClan }: ClanPageContainerProps)
         All clans
       </Button>
 
-      <ClanHeader clan={clan} action={<ClanMembershipContainer clan={clan} />} />
+      <ClanHeader
+        clan={clan}
+        action={
+          <div className="flex flex-wrap items-center gap-2">
+            <ClanMembershipContainer clan={clan} />
+            <ClanPageMenuContainer slug={slug} />
+          </div>
+        }
+      />
+      {clan.is_suspended && <ClanSuspendedNotice isLeader={clan.viewer.role === "leader"} />}
 
       <ClanTabs
         tab={parseClanTab(tabParam, canManage)}

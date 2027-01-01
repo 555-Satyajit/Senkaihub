@@ -17,6 +17,7 @@ const clan: ClanDetails = {
   description: "Tea & plots.",
   role_titles: { leader: "Shadow" },
   created_at: "2027-01-01T00:00:00Z",
+  is_suspended: false,
   leader: null,
   viewer: { role: "leader", permissions: ["edit_clan"], has_pending_application: false },
 };

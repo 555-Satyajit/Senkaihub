@@ -5,6 +5,7 @@ from ninja.decorators import decorate_view
 from ninja.security import django_auth
 
 from apps.users import artist_link_services, selectors, services
+from apps.users.activity import touch_last_active
 from apps.users.schemas import (
     ArtistLinkIn,
     ArtistLinkOut,
@@ -35,6 +36,7 @@ def logout(request):
 
 @router.get("/me", response={200: MeOut, 401: ErrorOut})
 def me(request):
+    touch_last_active(request.auth)
     return request.auth
 
 

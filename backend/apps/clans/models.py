@@ -259,6 +259,10 @@ class ClanEvent(models.Model):
         POST_PINNED = "post_pinned", "Post pinned"
         POST_UNPINNED = "post_unpinned", "Post unpinned"
         POST_REMOVED = "post_removed", "Post removed"
+        SUSPENDED = "suspended", "Suspended"
+        UNSUSPENDED = "unsuspended", "Unsuspended"
+        NAME_RESET = "name_reset", "Name reset"
+        IMAGES_CLEARED = "images_cleared", "Images cleared"
         INVITE_CREATED = "invite_created", "Invite created"
         INVITE_REVOKED = "invite_revoked", "Invite revoked"
 

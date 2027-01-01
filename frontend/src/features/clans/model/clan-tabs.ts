@@ -1,13 +1,14 @@
 export const CLAN_TABS = ["feed", "chat", "wars", "members", "manage"] as const;
 export type ClanTab = (typeof CLAN_TABS)[number];
 
-export type ClanTool = "profile" | "applications" | "invites" | "bans" | "danger";
+export type ClanTool = "profile" | "applications" | "invites" | "bans" | "activity" | "danger";
 
 const TOOLS: { tool: ClanTool; permissions: string[] }[] = [
   { tool: "applications", permissions: ["review_applications"] },
   { tool: "invites", permissions: ["invite"] },
   { tool: "profile", permissions: ["edit_clan"] },
   { tool: "bans", permissions: ["kick_members"] },
+  { tool: "activity", permissions: ["view_events"] },
   { tool: "danger", permissions: ["transfer_leadership", "disband"] },
 ];
 

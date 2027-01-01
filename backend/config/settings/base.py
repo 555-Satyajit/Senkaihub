@@ -211,6 +211,11 @@ CELERY_BEAT_SCHEDULE = {
         "task": "apps.clans.tasks.expire_applications_task",
         "schedule": crontab(minute=30, hour=3),
     },
+    # A new leader for clans whose leader is inactive, deactivated or deleted.
+    "clans-replace-inactive-leaders": {
+        "task": "apps.clans.tasks.replace_inactive_leaders_task",
+        "schedule": crontab(minute=0, hour=4),
+    },
     # Notifications older than NOTIFICATION_RETENTION_DAYS.
     "notifications-purge": {
         "task": "apps.notifications.tasks.purge_old_notifications_task",
@@ -311,6 +316,7 @@ TRUST_TL2_MAX_REJECTED_REPORTS = env.int("TRUST_TL2_MAX_REJECTED_REPORTS", defau
 TRUST_REPORT_WEIGHTS = {0: 0, 1: 0.5, 2: 1, 3: 1}
 INTEGRITY_REPORT_HOLD_WEIGHT = env.float("INTEGRITY_REPORT_HOLD_WEIGHT", default=2.0)
 REPORTS_PER_DAY = 20
+CLAN_REPORTS_PER_DAY = 10
 
 # Copies of an image (apps.media.duplicates): how many of the 64 hash bits may differ.
 INTEGRITY_PHASH_MAX_DISTANCE = env.int("INTEGRITY_PHASH_MAX_DISTANCE", default=8)
@@ -348,6 +354,7 @@ CLAN_NAME_RESERVE_DAYS = env.int("CLAN_NAME_RESERVE_DAYS", default=90)
 CLAN_MAX_PENDING_APPLICATIONS = env.int("CLAN_MAX_PENDING_APPLICATIONS", default=3)
 CLAN_APPLICATION_TTL_DAYS = env.int("CLAN_APPLICATION_TTL_DAYS", default=14)
 CLAN_REAPPLY_COOLDOWN_HOURS = env.int("CLAN_REAPPLY_COOLDOWN_HOURS", default=24)
+CLAN_LEADER_INACTIVE_DAYS = env.int("CLAN_LEADER_INACTIVE_DAYS", default=30)
 CLAN_MAX_OPEN_INVITES = env.int("CLAN_MAX_OPEN_INVITES", default=20)
 CLAN_DIRECT_INVITE_DAYS = env.int("CLAN_DIRECT_INVITE_DAYS", default=7)
 

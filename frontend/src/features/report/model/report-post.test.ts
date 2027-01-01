@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { ApiRequestError } from "@/lib/api/errors";
+import { NOTE_MAX_LENGTH } from "./report-note";
 import {
-  NOTE_MAX_LENGTH,
   canReportPost,
   reportFailure,
   reportSchema,

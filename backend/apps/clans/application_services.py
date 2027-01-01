@@ -31,6 +31,7 @@ def join_clan(user, slug: str, *, message: str = "") -> Literal["joined", "pendi
     message = clean_text(message, field="message", max_length=MESSAGE_MAX, check_terms=False)
     with transaction.atomic():
         clan, membership = access.lock_visible_clan(slug, user)
+        access.require_active(clan)
         if membership is not None:
             raise access.already_in_clan()
         if clan.join_policy == Clan.JoinPolicy.OPEN:

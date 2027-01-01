@@ -3,9 +3,11 @@ from collections import defaultdict
 from django.contrib import admin, messages
 from unfold.admin import ModelAdmin
 
+from apps.clans.admin import DeletedWithUserAdmin
 from common.errors import RuleViolation
 
-from .models import IntegritySignal, Report, Strike
+from .clan_report_services import resolve_clan_report
+from .models import ClanReport, IntegritySignal, Report, Strike
 from .queue_services import (
     QueueAction,
     decide_post,
@@ -129,6 +131,37 @@ class ReportAdmin(ModelAdmin):
             or request.user.has_perm("posts.delete_post")
             or request.user.has_perm("users.delete_user")
         )
+
+
+@admin.register(ClanReport)
+class ClanReportAdmin(DeletedWithUserAdmin):
+    """Reports about clans. Suspend the clan or reset its name from the clan list."""
+
+    list_display = ("id", "status", "reason", "clan", "note", "reporter", "created_at")
+    list_filter = ("status", "reason")
+    search_fields = ("clan__name", "clan__tag", "clan__slug", "reporter__username")
+    list_select_related = ("clan", "reporter")
+    actions = ["confirm_reports", "dismiss_reports"]
+
+    def has_resolve_permission(self, request):
+        return request.user.has_perm("moderation.change_clanreport")
+
+    def _resolve(self, request, queryset, *, confirmed: bool) -> None:
+        done = "Confirmed" if confirmed else "Dismissed"
+        resolved = 0
+        for report in queryset:
+            if resolve_clan_report(report.pk, confirmed=confirmed, by=request.user):
+                self.log_change(request, report, done)
+                resolved += 1
+        self.message_user(request, f"{done} {resolved} report(s).")
+
+    @admin.action(description="Confirm selected reports", permissions=["resolve"])
+    def confirm_reports(self, request, queryset):
+        self._resolve(request, queryset, confirmed=True)
+
+    @admin.action(description="Dismiss selected reports", permissions=["resolve"])
+    def dismiss_reports(self, request, queryset):
+        self._resolve(request, queryset, confirmed=False)
 
 
 @admin.register(Strike)

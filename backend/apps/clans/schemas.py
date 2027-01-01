@@ -49,6 +49,7 @@ class ClanDetailOut(ClanCardOut):
     description: str
     role_titles: dict[Role, str]
     created_at: datetime
+    is_suspended: bool  # hidden from outsiders and read-only for members
     # Null only after the leader's account was deleted.
     leader: ClanPersonOut | None
     viewer: ClanViewerOut
@@ -177,3 +178,46 @@ class ClanInvitePreviewOut(Schema):
     valid: bool  # false once it expired, was used up or was withdrawn
     is_direct: bool  # meant for one person
     for_you: bool | None  # null when it is for one person and nobody is signed in
+
+
+EventKind = Literal[
+    "created",
+    "updated",
+    "joined",
+    "left",
+    "kicked",
+    "banned",
+    "unbanned",
+    "role_changed",
+    "leader_changed",
+    "application_accepted",
+    "application_rejected",
+    "disbanded",
+    "post_pinned",
+    "post_unpinned",
+    "post_removed",
+    "suspended",
+    "unsuspended",
+    "name_reset",
+    "images_cleared",
+    "invite_created",
+    "invite_revoked",
+]
+
+
+class ClanEventOut(Schema):
+    id: int
+    kind: EventKind
+    # Null for the system, an admin, or a deleted account.
+    actor: str | None
+    target: str | None
+    role: Role | None  # role_changed: the new role
+    fields: list[str]  # updated: what was edited
+    reason: str | None  # "inactive" or "account_deleted"
+    was_declined: bool  # invite_revoked: by the person invited
+    created_at: datetime
+
+
+class ClanEventPageOut(Schema):
+    items: list[ClanEventOut]
+    next_cursor: str | None

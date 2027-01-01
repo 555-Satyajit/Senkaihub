@@ -50,9 +50,8 @@ def test_who_cannot_leave(clan):
     assert error(Api().post("alpha/leave")) == (401, "not_authenticated")
     assert error(Api(UserFactory()).post("alpha/leave")) == (403, "not_a_member")
     assert error(Api(UserFactory()).post("nope/leave")) == (404, "clan_not_found")
-    member = add_user(clan)
     Clan.objects.filter(pk=clan.pk).update(status="suspended")
-    assert error(Api(member).post("alpha/leave")) == (403, "clan_suspended")
+    assert error(Api(leader_of(clan)).post("alpha/leave")) == (403, "clan_suspended")
 
 
 def test_last_member_of_a_clan_without_a_leader_disbands_it(clan):

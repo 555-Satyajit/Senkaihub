@@ -38,6 +38,7 @@ const clan: ClanDetails = {
   crest_url: "",
   banner_url: "",
   role_titles: {},
+  is_suspended: false,
   leader: null,
   created_at: "2026-12-01T00:00:00Z",
   viewer: { role: null, has_pending_application: false, permissions: [] },

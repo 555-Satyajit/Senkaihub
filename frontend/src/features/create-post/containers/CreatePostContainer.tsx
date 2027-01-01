@@ -412,6 +412,7 @@ export function CreatePostContainer({ requestedClan = null }: CreatePostContaine
               target={destination.target}
               clan={destination.clan}
               isKnown={destination.isKnown}
+              isSuspended={destination.isSuspended}
               isError={destination.isError}
               onRetry={destination.retry}
               onPickPublic={destination.pickPublic}

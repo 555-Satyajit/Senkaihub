@@ -1,3 +1,4 @@
+from typing import Literal
 from uuid import UUID
 
 from ninja import Schema
@@ -14,3 +15,14 @@ class ReportIn(Schema):
 
 class ReportOut(Schema):
     id: int
+
+
+ClanReportReason = Literal[
+    "offensive", "impersonation", "politics_religion", "harassment", "spam", "other"
+]
+
+
+class ClanReportIn(Schema):
+    clan_slug: str
+    reason: ClanReportReason
+    note: str = ""

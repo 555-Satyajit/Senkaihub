@@ -12,13 +12,16 @@ export function usePostTarget(requestedSlug: string | null) {
   const [choice, setChoice] = useState<TargetChoice>(null);
   const [membersOnly, setMembersOnly] = useState(false);
 
-  const clan = hasClans ? mine.clan : null;
+  const isSuspended = Boolean(mine.clan?.is_suspended);
+  const clan = hasClans && !isSuspended ? mine.clan : null;
   const isKnown = !hasClans || mine.isKnown;
   const target = resolveTarget(choice, requestedSlug, { clan, isKnown });
   return {
     target,
     /** The clan they could post to, or null. */
     clan,
+    /** They have a clan, but nothing can be posted there. */
+    isSuspended,
     hasClans,
     isKnown,
     isError: hasClans && mine.isError,

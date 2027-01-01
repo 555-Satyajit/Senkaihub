@@ -5,6 +5,7 @@ import { ScrollArea, ScrollBar } from "@/components/ui/scroll-area";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import type { ClanDetails } from "../model/clan";
 import { clanTools, type ClanTool } from "../model/clan-tabs";
+import { ClanActivityContainer } from "./ClanActivityContainer";
 import { ClanApplicationsContainer } from "./ClanApplicationsContainer";
 import { ClanBansContainer } from "./ClanBansContainer";
 import { ClanDangerContainer } from "./ClanDangerContainer";
@@ -16,6 +17,7 @@ const TOOL_LABELS: Record<ClanTool, string> = {
   invites: "Invites",
   profile: "Profile",
   bans: "Bans",
+  activity: "Activity",
   danger: "Danger zone",
 };
 
@@ -49,6 +51,9 @@ export function ClanToolsContainer({ clan }: { clan: ClanDetails }) {
       </TabsContent>
       <TabsContent value="bans">
         <ClanBansContainer slug={clan.slug} />
+      </TabsContent>
+      <TabsContent value="activity">
+        <ClanActivityContainer slug={clan.slug} />
       </TabsContent>
       <TabsContent value="danger">
         <ClanDangerContainer clan={clan} />

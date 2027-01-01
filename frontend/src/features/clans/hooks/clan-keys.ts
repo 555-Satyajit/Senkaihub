@@ -12,5 +12,6 @@ export const clanKeys = {
   pinned: (slug: string) => ["clans", "pinned", slug] as const,
   invites: (slug: string) => ["clans", "invites", slug] as const,
   invite: (code: string, username: string) => ["clans", "invite", code, username] as const,
+  events: (slug: string) => ["clans", "events", slug] as const,
   bans: (slug: string) => ["clans", "bans", slug] as const,
 };

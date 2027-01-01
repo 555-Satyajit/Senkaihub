@@ -89,7 +89,7 @@ export function ClanFeedContainer({ clan }: { clan: ClanDetails }) {
 
   return (
     <div className="mx-auto flex w-full max-w-3xl flex-col gap-5">
-      {isMember ? (
+      {clan.is_suspended ? null : isMember ? (
         <Button
           size="lg"
           nativeButton={false}
@@ -136,7 +136,7 @@ export function ClanFeedContainer({ clan }: { clan: ClanDetails }) {
       {!feed.isLoading && !feed.error && posts.length === 0 && pinned.length === 0 && !feed.hasMore && (
         <ClanMessage
           title="No posts to see yet"
-          text={isMember ? "Be the first to post here." : "Its public posts will show up here."}
+          text={isMember && !clan.is_suspended ? "Be the first to post here." : "Its public posts will show up here."}
         />
       )}
       {!feed.isLoading &&

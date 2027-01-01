@@ -762,6 +762,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/moderation/clan-reports": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Create Clan Report
+         * @description Report a clan. Nothing happens to it until an admin decides.
+         */
+        post: operations["apps_moderation_api_create_clan_report"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/clans/": {
         parameters: {
             query?: never;
@@ -953,7 +973,7 @@ export interface paths {
         put?: never;
         /**
          * Leave Clan
-         * @description Leave the clan. A leader who is alone in it disbands it.
+         * @description Leave the clan, a suspended one too unless you lead it. The last one out disbands it.
          */
         post: operations["apps_clans_api_leave_clan"];
         delete?: never;
@@ -1083,6 +1103,26 @@ export interface paths {
         put?: never;
         /** Transfer Leadership */
         post: operations["apps_clans_api_transfer_leadership"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/clans/{slug}/events": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Events
+         * @description What happened in the clan, newest first, for members with `view_events`.
+         */
+        get: operations["apps_clans_api_list_events"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -2296,6 +2336,21 @@ export interface components {
              */
             note: string;
         };
+        /** ClanReportIn */
+        ClanReportIn: {
+            /** Clan Slug */
+            clan_slug: string;
+            /**
+             * Reason
+             * @enum {string}
+             */
+            reason: "offensive" | "impersonation" | "politics_religion" | "harassment" | "spam" | "other";
+            /**
+             * Note
+             * @default
+             */
+            note: string;
+        };
         /** ClanDetailOut */
         ClanDetailOut: {
             /** Slug */
@@ -2335,6 +2390,8 @@ export interface components {
              * Format: date-time
              */
             created_at: string;
+            /** Is Suspended */
+            is_suspended: boolean;
             leader: components["schemas"]["ClanPersonOut"] | null;
             viewer: components["schemas"]["ClanViewerOut"];
         };
@@ -2584,6 +2641,40 @@ export interface components {
         ClanTransferIn: {
             /** Username */
             username: string;
+        };
+        /** ClanEventOut */
+        ClanEventOut: {
+            /** Id */
+            id: number;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "created" | "updated" | "joined" | "left" | "kicked" | "banned" | "unbanned" | "role_changed" | "leader_changed" | "application_accepted" | "application_rejected" | "disbanded" | "post_pinned" | "post_unpinned" | "post_removed" | "suspended" | "unsuspended" | "name_reset" | "images_cleared" | "invite_created" | "invite_revoked";
+            /** Actor */
+            actor: string | null;
+            /** Target */
+            target: string | null;
+            /** Role */
+            role: ("leader" | "co_leader" | "officer" | "member") | null;
+            /** Fields */
+            fields: string[];
+            /** Reason */
+            reason: string | null;
+            /** Was Declined */
+            was_declined: boolean;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+        };
+        /** ClanEventPageOut */
+        ClanEventPageOut: {
+            /** Items */
+            items: components["schemas"]["ClanEventOut"][];
+            /** Next Cursor */
+            next_cursor: string | null;
         };
         /** ClanInviteOut */
         ClanInviteOut: {
@@ -4402,6 +4493,93 @@ export interface operations {
             };
         };
     };
+    apps_moderation_api_create_clan_report: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ClanReportIn"];
+            };
+        };
+        responses: {
+            /** @description Created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReportOut"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+            /** @description Too Many Requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+        };
+    };
     apps_clans_api_list_clans: {
         parameters: {
             query?: {
@@ -5780,6 +5958,66 @@ export interface operations {
             };
             /** @description Unprocessable Entity */
             422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+        };
+    };
+    apps_clans_api_list_events: {
+        parameters: {
+            query?: {
+                cursor?: string | null;
+            };
+            header?: never;
+            path: {
+                slug: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ClanEventPageOut"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+            /** @description Not Found */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };
