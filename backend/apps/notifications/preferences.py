@@ -55,17 +55,24 @@ def update_settings(user, *, groups: dict[str, str] | None = None, **popups) -> 
 
 
 def wants_popup(user, kind: str) -> bool:
-    group = GROUP_OF_KIND[kind]
-    saved = NotificationChoice.objects.filter(user=user, group=group)
-    return effective_choice(group, saved.values_list("choice", flat=True).first()) == Choice.POPUP
+    return bool(wanting_popup({user.pk}, kind))
+
+
+def wanting_popup(user_ids: set[int], kind: str) -> set[int]:
+    """Those of them who want this kind to pop up. One query, however many they are."""
+    choices = _choices(user_ids, kind)
+    return {user_id for user_id in user_ids if choices[user_id] == Choice.POPUP}
 
 
 def without_turned_off(user_ids: set[int], kind: str) -> set[int]:
     """Those of them who want this kind in their bell. One query, however many they are."""
+    choices = _choices(user_ids, kind)
+    return {user_id for user_id in user_ids if choices[user_id] != Choice.OFF}
+
+
+def _choices(user_ids: set[int], kind: str) -> dict[int, str]:
+    """What each of them gets for this kind, with the default where they never chose."""
     group = GROUP_OF_KIND[kind]
-    saved = NotificationChoice.objects.filter(user_id__in=user_ids, group=group)
-    return user_ids - {
-        user_id
-        for user_id, choice in saved.values_list("user_id", "choice")
-        if effective_choice(group, choice) == Choice.OFF
-    }
+    rows = NotificationChoice.objects.filter(user_id__in=user_ids, group=group)
+    saved = dict(rows.values_list("user_id", "choice"))
+    return {user_id: effective_choice(group, saved.get(user_id)) for user_id in user_ids}

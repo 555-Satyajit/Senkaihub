@@ -7,7 +7,7 @@ from unittest import mock
 import pytest
 from django.utils import timezone
 
-from apps.clans.tests.factories import make_clan
+from apps.clans.tests.factories import add_user, make_clan
 from apps.notifications import push_delivery, services, tasks
 from apps.notifications.models import (
     Notification,
@@ -15,6 +15,7 @@ from apps.notifications.models import (
     PushSubscription,
 )
 from apps.notifications.popup_settings import are_popups_held_back
+from apps.posts.models import Post
 from apps.posts.tests.factories import PostFactory
 from apps.users.tests.factories import UserFactory
 
@@ -221,6 +222,19 @@ def test_followers_are_bell_only_until_chosen(notify, sent):
     assert len(sent) == 1
 
 
+def test_only_devices_of_people_who_want_a_popup_get_a_task(django_assert_num_queries):
+    (popup, popup_device), (bell, _), (default, _) = (_user_with_device() for _ in range(3))
+    _patch(popup, {"groups": {"followers": "popup"}})
+    _patch(bell, {"groups": {"followers": "bell", "comments": "bell"}})
+    rows = [
+        Notification.objects.create(recipient=user, kind=Kind.FOLLOW)
+        for user in (popup, bell, default)
+    ]
+    with django_assert_num_queries(2):
+        found = push_delivery.devices_to_notify([row.pk for row in rows])
+    assert found == [(rows[0].pk, popup_device.pk)]
+
+
 @pytest.mark.parametrize(
     "change", [{"pause": "until_on"}, {"groups": {"comments": "off"}}, {"quiet_hours": None}]
 )
@@ -274,3 +288,14 @@ def test_one_notification_is_only_its_owners():
     assert _client(user).get(url).json()["actor"]["username"] == "aki"
     assert _client(other).get(url).status_code == 404
     assert _client(user).get("/api/notifications/999999").status_code == 404
+
+
+def test_one_about_a_post_that_is_no_longer_visible_is_404():
+    clan = make_clan()
+    member = add_user(clan)
+    post = PostFactory(clan=clan, audience=Post.Audience.CLAN)
+    notification = Notification.objects.create(recipient=member, kind=Kind.REPLY, post=post)
+    url = f"/api/notifications/{notification.pk}"
+    assert _client(member).get(url).status_code == 200
+    member.clan_memberships.all().delete()
+    assert _client(member).get(url).status_code == 404
