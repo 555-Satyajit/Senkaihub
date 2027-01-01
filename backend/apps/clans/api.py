@@ -1,4 +1,5 @@
 from typing import Annotated
+from uuid import UUID
 
 from django.http import HttpRequest
 from ninja import Query, Router, Status
@@ -7,6 +8,8 @@ from ninja.security import django_auth
 from apps.clans import (
     application_services,
     membership_services,
+    post_selectors,
+    post_services,
     role_services,
     selectors,
     services,
@@ -30,6 +33,7 @@ from apps.clans.schemas import (
     MyClanOut,
 )
 from apps.flags.decorators import require_feature
+from apps.posts.schemas import FeedPostOut
 from common.auth import onboarded_auth
 from common.errors import ErrorOut
 
@@ -235,4 +239,45 @@ def transfer_leadership(request: HttpRequest, slug: str, payload: ClanTransferIn
 def disband_clan(request: HttpRequest, slug: str, payload: ClanDisbandIn):
     """Close the clan for good. `confirm_name` has to match its name."""
     role_services.disband(request.auth, slug, confirm_name=payload.confirm_name)
+    return Status(204, None)
+
+
+@router.get("/{slug}/pinned", response={200: list[FeedPostOut], **_errors(404)}, auth=None)
+@require_feature("clans")
+def list_pinned_posts(request: HttpRequest, slug: str):
+    """Up to three pinned posts the caller may see, newest pin first."""
+    return post_selectors.pinned_posts(slug, request.user)
+
+
+@router.put(
+    "/{slug}/posts/{public_id}/pin",
+    response={204: None, **_errors(401, 403, 404, 409)},
+    auth=onboarded_auth,
+)
+@require_feature("clans")
+def pin_post(request: HttpRequest, slug: str, public_id: UUID):
+    post_services.pin_post(request.auth, slug, public_id)
+    return Status(204, None)
+
+
+@router.delete(
+    "/{slug}/posts/{public_id}/pin",
+    response={204: None, **_errors(401, 403, 404)},
+    auth=onboarded_auth,
+)
+@require_feature("clans")
+def unpin_post(request: HttpRequest, slug: str, public_id: UUID):
+    post_services.unpin_post(request.auth, slug, public_id)
+    return Status(204, None)
+
+
+@router.delete(
+    "/{slug}/posts/{public_id}",
+    response={204: None, **_errors(401, 403, 404)},
+    auth=onboarded_auth,
+)
+@require_feature("clans")
+def remove_post(request: HttpRequest, slug: str, public_id: UUID):
+    """Take a post out of the clan. It isn't deleted, and never becomes public by this."""
+    post_services.remove_post(request.auth, slug, public_id)
     return Status(204, None)

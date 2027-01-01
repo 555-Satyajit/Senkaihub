@@ -86,6 +86,8 @@ class Post(models.Model):
         default=Audience.PUBLIC,
         db_default=Audience.PUBLIC,
     )
+    # When officers pinned it in its clan (clans.post_services).
+    clan_pinned_at = models.DateTimeField(null=True, blank=True)
     category = models.ForeignKey(
         PostCategory,
         on_delete=models.PROTECT,

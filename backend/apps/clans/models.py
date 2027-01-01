@@ -206,6 +206,9 @@ class ClanEvent(models.Model):
         APPLICATION_ACCEPTED = "application_accepted", "Application accepted"
         APPLICATION_REJECTED = "application_rejected", "Application rejected"
         DISBANDED = "disbanded", "Disbanded"
+        POST_PINNED = "post_pinned", "Post pinned"
+        POST_UNPINNED = "post_unpinned", "Post unpinned"
+        POST_REMOVED = "post_removed", "Post removed"
 
     clan = models.ForeignKey(Clan, on_delete=models.CASCADE, related_name="events")
     actor = models.ForeignKey(

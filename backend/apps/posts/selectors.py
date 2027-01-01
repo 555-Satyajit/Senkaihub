@@ -292,6 +292,35 @@ def _select_boosted_post(viewer, page_ids: set[int], visible: Q) -> Post | None:
     return qs.order_by(rank_order).first()
 
 
+def feed_query(visible: Q) -> QuerySet[Post]:
+    """Posts matching `visible` with everything serialize_feed needs, in two queries."""
+    return (
+        Post.objects.filter(visible)
+        .select_related("author", "category", "clan")
+        .prefetch_related("poll_options")
+        .distinct()
+    )
+
+
+def serialize_feed(posts: list[Post], viewer, *, boosted_index: int | None = None) -> list[dict]:
+    """Posts from feed_query as FeedPostOut, with the viewer's own state and live counts."""
+    sharded_ids, bookmarked_ids, vote_map = _viewer_state(viewer, posts)
+    champion_map = champion_summaries_for_posts([p.id for p in posts])
+    items = [
+        _serialize_feed_post(
+            p,
+            sharded_ids=sharded_ids,
+            bookmarked_ids=bookmarked_ids,
+            vote_map=vote_map,
+            is_boosted=idx == boosted_index,
+            champion_map=champion_map,
+        )
+        for idx, p in enumerate(posts)
+    ]
+    _overlay_live_post_shards(items, posts, viewer)
+    return items
+
+
 def list_feed_posts(
     *,
     viewer,
@@ -304,12 +333,7 @@ def list_feed_posts(
     """Return cursor-paginated feed posts with zero N+1 queries."""
     limit = max(1, min(limit, 30))
     visible = _visibility_q(viewer)
-    qs = (
-        Post.objects.filter(visible)
-        .select_related("author", "category", "clan")
-        .prefetch_related("poll_options")
-        .distinct()
-    )
+    qs = feed_query(visible)
 
     if category_slug:
         qs = qs.filter(category__slug=category_slug)
@@ -348,22 +372,10 @@ def list_feed_posts(
         slot_idx = min(max(0, int(getattr(settings, "APEX_BOOST_SLOT_INDEX", 3))), len(all_posts))
         all_posts.insert(slot_idx, boosted_post)
 
-    sharded_ids, bookmarked_ids, vote_map = _viewer_state(viewer, all_posts)
-    champion_map = champion_summaries_for_posts([p.id for p in all_posts])
-
-    items = [
-        _serialize_feed_post(
-            p,
-            sharded_ids=sharded_ids,
-            bookmarked_ids=bookmarked_ids,
-            vote_map=vote_map,
-            is_boosted=(slot_idx is not None and idx == slot_idx),
-            champion_map=champion_map,
-        )
-        for idx, p in enumerate(all_posts)
-    ]
-    _overlay_live_post_shards(items, all_posts, viewer)
-    return {"items": items, "next_cursor": next_cursor}
+    return {
+        "items": serialize_feed(all_posts, viewer, boosted_index=slot_idx),
+        "next_cursor": next_cursor,
+    }
 
 
 def get_post_detail(*, viewer, public_id: UUID) -> dict:
