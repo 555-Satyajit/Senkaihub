@@ -45,11 +45,6 @@ export async function dropOthersSubscription(userId: number): Promise<void> {
   await (await currentSubscription())?.unsubscribe();
 }
 
-/** Nobody is signed in any more, for example because the session expired. */
-export async function dropSubscriptionAfterSession(): Promise<void> {
-  if (readOwner() !== null) await unsubscribeThisBrowser();
-}
-
 /** Needs the permission already. Replaces a subscription that isn't this person's. */
 export async function subscribeThisBrowser(
   userId: number,

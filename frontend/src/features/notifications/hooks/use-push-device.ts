@@ -6,7 +6,6 @@ import { useCurrentUser } from "@/features/auth";
 import { useFeatureFlag } from "@/features/flags/hooks/useFeatureFlags";
 import {
   dropOthersSubscription,
-  dropSubscriptionAfterSession,
   isInstalledApp,
   isPushSupported,
   ownSubscription,
@@ -98,18 +97,13 @@ export function usePushDevice() {
   };
 }
 
-/** On load: saves this person's subscription again, and ends one whose owner isn't signed in. */
+/** On load: saves this person's subscription again, and ends one that somebody else left here. */
 export function usePushDeviceSync() {
   const { userId, publicKey } = usePushServer();
-  const { user, isLoading, isError } = useCurrentUser();
-  // Only when the server said so: a request that failed says nothing about the session.
-  const isSignedOut = !user && !isLoading && !isError;
 
   useEffect(() => {
-    if (isSignedOut) dropSubscriptionAfterSession().catch(() => undefined);
-  }, [isSignedOut]);
-
-  useEffect(() => {
+    // After a session expired the server sends nothing. The subscription stays, so that popups
+    // come back by themselves when the same person signs in again.
     if (userId === undefined) return;
     const sync = async () => {
       await dropOthersSubscription(userId);

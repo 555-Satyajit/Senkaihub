@@ -102,21 +102,18 @@ it("ends a subscription that somebody else left, and saves nothing", async () =>
   expect(server.posts).toEqual([]);
 });
 
-it("ends it once the session has expired", async () => {
+it("comes back when the same person signs in after the session expired", async () => {
   turnedOnBy(1);
   server.user = null;
-  renderHook(usePushDeviceSync, { wrapper });
-  await waitFor(() => expect(subscription).toBeNull());
-  expect(localStorage.getItem(OWNER_KEY)).toBeNull();
-});
-
-it("keeps it when the server can't say who is signed in", async () => {
-  turnedOnBy(1);
-  server.failing = ["/api/users/me"];
-  renderHook(usePushDeviceSync, { wrapper });
+  const { unmount } = renderHook(usePushDeviceSync, { wrapper });
   await settle();
   expect(subscription).not.toBeNull();
-  expect(localStorage.getItem(OWNER_KEY)).toBe("1");
+  expect(server.posts).toEqual([]);
+  unmount();
+
+  server.user = { id: 1 };
+  renderHook(usePushDeviceSync, { wrapper });
+  await waitFor(() => expect(server.posts).toEqual([SAVE]));
 });
 
 async function showControl(state: "on" | "off") {
