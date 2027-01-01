@@ -85,3 +85,25 @@ class WarEntryOut(Schema):
 
 class WarLineupIn(Schema):
     entry_ids: Annotated[list[int], Field(max_length=50)]
+
+
+class BallotImageOut(Schema):
+    image_url: str
+
+
+class BallotDuelOut(Schema):
+    """Two drawings. Never add anything that could tell whose they are or who is winning."""
+
+    id: UUID
+    theme: str
+    left: BallotImageOut
+    right: BallotImageOut
+
+
+class BallotOut(Schema):
+    duel: BallotDuelOut | None
+    remaining: int  # with the skipped ones
+
+
+class VoteIn(Schema):
+    choice: Literal["left", "right"]

@@ -25,7 +25,7 @@ from apps.tracker.tests.api_client import TrackerApi
 from apps.tracker.tests.factories import SeriesFactory
 from apps.users.tests.factories import UserFactory
 from apps.wars import schedule
-from apps.wars.models import War, WarDuel, WarEntry, WarSeason, WarTheme
+from apps.wars.models import War, WarDuel, WarEntry, WarSeason, WarTheme, WarVote
 from apps.wars.tests.helpers import (
     MONDAY,
     TUESDAY,
@@ -37,6 +37,7 @@ from apps.wars.tests.helpers import (
     enter_clans,
     opponents,
     ready_upload,
+    voter,
 )
 
 pytestmark = [
@@ -571,3 +572,20 @@ def test_a_lineup_change_beside_a_withdrawal():
         post = first.post
         post.refresh_from_db()
         assert (post.audience, post.clan_id) == ("clan", None)
+
+
+def test_two_votes_by_one_person(fake_r2):
+    for _ in _rounds():
+        clans = [big_clan(), big_clan()]
+        war = _war_between(*clans)
+        for clan in clans:
+            add_entry(war, clan, r2=fake_r2)
+        War.objects.filter(pk=war.pk).update(submissions_close_at=timezone.now())
+        schedule.advance_war(war.pk, timezone.now())
+        duel, api = WarDuel.objects.get(slot=1), WarApi(voter())
+        results = _together(
+            lambda a=api, d=duel: a.vote(d.public_id, "left"),
+            lambda a=api, d=duel: a.vote(d.public_id, "right"),
+        )
+        assert results == ["201", "already_voted"]
+        assert WarVote.objects.count() == 1

@@ -220,3 +220,43 @@ class WarDuel(models.Model):
 
     def __str__(self) -> str:
         return f"Duel {self.slot} of match {self.match_id}"
+
+
+class WarVote(models.Model):
+    """One person's choice in a duel. Never changed and never deleted, so that nobody votes twice
+    and a result can be counted again."""
+
+    class Choice(models.TextChoices):
+        A = "a", "Entry A"
+        B = "b", "Entry B"
+
+    duel = models.ForeignKey(WarDuel, on_delete=models.CASCADE, related_name="votes")
+    # Null after the account is deleted. The vote still counts.
+    voter = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="war_votes",
+    )
+    choice = models.CharField(max_length=1, choices=Choice)
+    ip_hash = models.CharField(max_length=32, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    # An admin found it to be dishonest: it stays, and isn't counted.
+    voided_at = models.DateTimeField(null=True, blank=True)
+    voided_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="+",
+    )
+    void_reason = models.CharField(max_length=200, blank=True)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=["duel", "voter"], name="wars_vote_one_per_voter"),
+        ]
+
+    def __str__(self) -> str:
+        return f"Vote {self.pk} in duel {self.duel_id}"

@@ -7,7 +7,8 @@ from apps.clans.tests.factories import add_user, make_clan
 from apps.media.models import MediaUpload
 from apps.media.tests.images import image_bytes
 from apps.posts.models import Post, PostCategory
-from apps.wars.models import War, WarEntry, WarRegistration, WarTheme
+from apps.users.tests.factories import UserFactory
+from apps.wars.models import War, WarDuel, WarEntry, WarRegistration, WarTheme, WarVote
 from apps.wars.schedule import advance_wars
 
 MONDAY = datetime(2027, 1, 4, tzinfo=UTC)
@@ -74,6 +75,12 @@ class WarApi:
         ids = [getattr(entry, "pk", entry) for entry in entries]
         return self.send("put", "current/lineup", {"entry_ids": ids})
 
+    def ballot(self, *skip):
+        return self.get("current/ballot", **({"skip": ",".join(skip)} if skip else {}))
+
+    def vote(self, duel_id, choice="left"):
+        return self.send("post", f"duels/{duel_id}/vote", {"choice": choice})
+
 
 def drawing_category() -> PostCategory:
     return PostCategory.objects.get_or_create(
@@ -132,3 +139,16 @@ def opponents(war: War) -> set[frozenset]:
 
 def add_themes(count: int = 2) -> list[WarTheme]:
     return [WarTheme.objects.create(title=f"Theme {n}") for n in range(count)]
+
+
+def voter(**fields):
+    """Somebody outside every clan who may vote."""
+    return UserFactory(**{"trust_level": 1, **fields})
+
+
+def add_votes(duel: WarDuel, *, a: int = 0, b: int = 0, **fields) -> None:
+    WarVote.objects.bulk_create(
+        WarVote(duel=duel, voter=voter(), choice=choice, **fields)
+        for choice, count in (("a", a), ("b", b))
+        for _ in range(count)
+    )

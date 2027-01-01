@@ -3,9 +3,11 @@ from django.utils import timezone
 
 from apps.wars.models import War
 from apps.wars.tests.helpers import (
+    FRIDAY,
     MONDAY,
     TUESDAY,
     Clock,
+    add_entry,
     add_themes,
     big_clan,
     drawing_category,
@@ -46,3 +48,13 @@ def open_war(war, clock, alpha, beta, fake_r2):
     clock.go(TUESDAY)
     war.refresh_from_db()
     return war
+
+
+@pytest.fixture
+def voting_war(open_war, clock, alpha, beta, fake_r2):
+    """Three duels between Alpha and Beta, open for votes."""
+    for clan in (alpha, beta) * 3:
+        add_entry(open_war, clan, r2=fake_r2)
+    clock.go(FRIDAY)
+    open_war.refresh_from_db()
+    return open_war

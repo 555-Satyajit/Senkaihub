@@ -18,6 +18,11 @@ IP_HASH_SECRET = (
     env("IP_HASH_SECRET", default="")
     or hashlib.sha256(f"ip-hash:{SECRET_KEY}".encode()).hexdigest()
 )
+# Key for which drawing of a clan war's duel a voter sees on the left.
+WAR_BALLOT_SECRET = (
+    env("WAR_BALLOT_SECRET", default="")
+    or hashlib.sha256(f"war-ballot:{SECRET_KEY}".encode()).hexdigest()
+)
 DEBUG = env.bool("DJANGO_DEBUG", default=False)
 ALLOWED_HOSTS = env.list("DJANGO_ALLOWED_HOSTS", default=[])
 
@@ -398,6 +403,7 @@ WAR_VOTING_MINUTES = env.int("WAR_VOTING_MINUTES", default=2 * 24 * 60)
 WAR_REVIEW_MINUTES = env.int("WAR_REVIEW_MINUTES", default=24 * 60)
 WAR_SEASON_WARS = env.int("WAR_SEASON_WARS", default=8)
 WAR_MIN_MEMBERS = env.int("WAR_MIN_MEMBERS", default=5)
+WAR_MIN_VOTER_TRUST_LEVEL = env.int("WAR_MIN_VOTER_TRUST_LEVEL", default=1)
 
 # How long notifications are kept, read or not.
 NOTIFICATION_RETENTION_DAYS = 90
@@ -504,6 +510,8 @@ UNFOLD = {
                 "items": [
                     {"title": "Wars", "icon": "swords", "link": "/admin/wars/war/"},
                     {"title": "Themes", "icon": "palette", "link": "/admin/wars/wartheme/"},
+                    {"title": "Duels", "icon": "compare", "link": "/admin/wars/warduel/"},
+                    {"title": "Votes", "icon": "how_to_vote", "link": "/admin/wars/warvote/"},
                 ],
             },
             {

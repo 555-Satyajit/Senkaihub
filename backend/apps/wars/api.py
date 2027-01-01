@@ -1,14 +1,31 @@
+from typing import Annotated
+from uuid import UUID
+
 from django.http import HttpRequest, HttpResponse
-from ninja import Router, Status
+from ninja import Query, Router, Status
 from ninja.security import django_auth
+from ninja.throttling import BaseThrottle, UserRateThrottle
 
 from apps.flags.decorators import require_feature
-from apps.wars import entry_services, registration_services, selectors
-from apps.wars.schemas import WarEntryIn, WarEntryOut, WarLineupIn, WarOut, WarScheduleOut
+from apps.wars import ballot, entry_services, registration_services, selectors, vote_services
+from apps.wars.schemas import (
+    BallotOut,
+    VoteIn,
+    WarEntryIn,
+    WarEntryOut,
+    WarLineupIn,
+    WarOut,
+    WarScheduleOut,
+)
 from common.auth import onboarded_auth
 from common.errors import ErrorOut
+from common.ip_hash import hash_ip
 
 router = Router(tags=["wars"])
+
+
+class VoteThrottle(UserRateThrottle):
+    scope = "war_votes"  # its own count, apart from other endpoints limited per user
 
 
 def _errors(*statuses: int) -> dict[int, type[ErrorOut]]:
@@ -96,6 +113,36 @@ def set_lineup(request: HttpRequest, payload: WarLineupIn):
     """Choose the clan's one to three drawings, in the order of their duels."""
     entry_services.set_lineup(request.auth, payload.entry_ids)
     return Status(204, None)
+
+
+@router.get(
+    "/current/ballot",
+    response={200: BallotOut, **_errors(401, 403, 404, 409, 422)},
+    auth=onboarded_auth,
+)
+@require_feature("clans.wars")
+def get_ballot(
+    request: HttpRequest,
+    response: HttpResponse,
+    skip: Annotated[str, Query(max_length=2000)] = "",
+):
+    """The next duel the caller can vote on, without the ones in `skip` (ids with commas)."""
+    response["Cache-Control"] = "no-store"
+    return ballot.next_duel(request.auth, skip)
+
+
+@router.post(
+    "/duels/{duel_id}/vote",
+    response={201: None, **_errors(401, 403, 404, 409, 422, 429)},
+    auth=onboarded_auth,
+    throttle=[VoteThrottle("60/m")],
+)
+@require_feature("clans.wars")
+def vote(request: HttpRequest, duel_id: UUID, payload: VoteIn):
+    """Vote once, for good. The answer says nothing about the score."""
+    ip_hash = hash_ip(BaseThrottle().get_ident(request) or "")
+    vote_services.cast_vote(request.auth, duel_id, payload.choice, ip_hash=ip_hash)
+    return Status(201, None)
 
 
 # Last: its path would also match the fixed ones above.
