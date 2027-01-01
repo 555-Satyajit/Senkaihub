@@ -48,6 +48,7 @@ INSTALLED_APPS = [
     "apps.tracker",
     "apps.clans",
     "apps.notifications",
+    "apps.realtime",
 ]
 
 MIDDLEWARE = [
@@ -359,6 +360,16 @@ CLAN_LEADER_INACTIVE_DAYS = env.int("CLAN_LEADER_INACTIVE_DAYS", default=30)
 CLAN_MAX_OPEN_INVITES = env.int("CLAN_MAX_OPEN_INVITES", default=20)
 CLAN_DIRECT_INVITE_DAYS = env.int("CLAN_DIRECT_INVITE_DAYS", default=7)
 CLAN_REINVITE_COOLDOWN_DAYS = env.int("CLAN_REINVITE_COOLDOWN_DAYS", default=7)
+
+# Event stream (apps.realtime). One Valkey subscription per process, outside Django's cache.
+REALTIME_VALKEY_URL = env("VALKEY_CACHE_URL")
+REALTIME_KEEPALIVE_SECONDS = 20
+# A stream closes after this long, give or take the jitter, and the browser opens a new one.
+REALTIME_STREAM_SECONDS = 30 * 60
+REALTIME_STREAM_JITTER_SECONDS = 5 * 60
+REALTIME_MAX_STREAMS_PER_USER = 3
+# Events that may wait for one browser. One that falls further behind is disconnected.
+REALTIME_QUEUE_SIZE = 100
 
 # How long notifications are kept, read or not.
 NOTIFICATION_RETENTION_DAYS = 90
