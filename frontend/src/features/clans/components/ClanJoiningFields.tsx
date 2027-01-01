@@ -32,19 +32,22 @@ export function ClanJoiningFields() {
               aria-labelledby={`${id}-policy`}
               value={field.value}
               onValueChange={field.onChange}
+              className="gap-0 divide-y divide-border/40"
             >
               {JOIN_POLICIES.map((policy, index) => (
                 <Label
                   key={policy}
-                  className="cursor-pointer items-start gap-3 rounded-lg border border-border/60 p-3 font-normal has-data-checked:border-primary"
+                  className="cursor-pointer items-start gap-3 py-3 font-normal first:pt-1 last:pb-1"
                 >
                   <RadioGroupItem
                     value={policy}
                     ref={index === 0 ? field.ref : undefined}
                     className="mt-0.5"
                   />
-                  <span className="flex flex-col gap-1">
-                    <span className="font-medium">{JOIN_POLICY_LABELS[policy]}</span>
+                  <span className="flex flex-col gap-0.5">
+                    <span className="text-sm font-medium text-foreground">
+                      {JOIN_POLICY_LABELS[policy]}
+                    </span>
                     <span className="text-xs text-muted-foreground">{WHAT_IT_MEANS[policy]}</span>
                   </span>
                 </Label>

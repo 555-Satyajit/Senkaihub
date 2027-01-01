@@ -58,12 +58,16 @@ export function ClanTextField({
         </span>
       </div>
       {multiline ? (
-        <Textarea rows={4} className="max-h-60" {...shared} />
+        <Textarea
+          rows={4}
+          className="max-h-60 rounded-[10px] border-border/50 bg-secondary/40 text-sm hover:bg-secondary/60 focus-visible:bg-secondary/70"
+          {...shared}
+        />
       ) : (
         <Input
           autoComplete="off"
           {...(isCode && { autoCapitalize: "characters", autoCorrect: "off", spellCheck: false })}
-          className="h-10"
+          className="h-10 rounded-[10px] border-border/50 bg-secondary/40 text-sm hover:bg-secondary/60 focus-visible:bg-secondary/70"
           {...shared}
         />
       )}
