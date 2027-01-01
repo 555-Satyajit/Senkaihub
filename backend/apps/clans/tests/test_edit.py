@@ -97,7 +97,7 @@ def test_name_taken(clan, leader, monkeypatch):
     ClanFactory(name="Beta")
     assert error(leader.patch("alpha", {"name": "BETA"})) == (409, "name_taken")
     # The same when the other clan commits right after the check.
-    monkeypatch.setattr(services, "_check_name_free", lambda name, clan=None: None)
+    monkeypatch.setattr(services, "check_name_free", lambda name, clan=None: None)
     assert error(leader.patch("alpha", {"name": "BETA"})) == (409, "name_taken")
 
 

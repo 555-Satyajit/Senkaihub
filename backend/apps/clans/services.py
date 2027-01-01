@@ -39,7 +39,7 @@ def _split_images(fields: dict) -> dict[str, UUID | None]:
     }
 
 
-def _set_image(clan: Clan, image: str, upload_id: UUID | None, *, uploader) -> bool:
+def set_image(clan: Clan, image: str, upload_id: UUID | None, *, uploader) -> bool:
     """Use an upload as the clan's crest or banner, or remove it with None; saving is up to the
     caller. The replaced file is deleted once the transaction commits. False if nothing changed.
     """
@@ -58,7 +58,7 @@ def _set_image(clan: Clan, image: str, upload_id: UUID | None, *, uploader) -> b
     return True
 
 
-def _same_name(name: str) -> Exact:
+def same_name(name: str) -> Exact:
     # Lowercased by the database on both sides, exactly as the unique constraint does it.
     return Exact(Lower("name"), Lower(Value(name)))
 
@@ -68,7 +68,7 @@ def _name_holders():
     return Clan.objects.filter(names_released_at__isnull=True)
 
 
-def _release_expired_names(match: Q) -> None:
+def release_expired_names(match: Q) -> None:
     """Free the names of matching clans that were disbanded long enough ago."""
     expired = (
         _name_holders()
@@ -84,8 +84,8 @@ def _release_expired_names(match: Q) -> None:
     Clan.objects.filter(pk__in=ids).update(names_released_at=timezone.now())
 
 
-def _check_name_free(name: str, *, clan: Clan | None = None) -> None:
-    holders = _name_holders().filter(_same_name(name))
+def check_name_free(name: str, *, clan: Clan | None = None) -> None:
+    holders = _name_holders().filter(same_name(name))
     if clan is not None:
         holders = holders.exclude(pk=clan.pk)
     if holders.exists():
@@ -145,12 +145,12 @@ def _insert_clan(user, fields: dict, uploads: dict[str, UUID | None]) -> Clan:
         user = access.lock_user(user)
         _check_may_create(user)
         slugs = [_slug_stem(name), f"{_slug_stem(name)}-{tag.lower()}", tag.lower()]
-        _release_expired_names(Q(_same_name(name)) | Q(tag=tag) | Q(slug__in=slugs))
-        _check_name_free(name)
+        release_expired_names(Q(same_name(name)) | Q(tag=tag) | Q(slug__in=slugs))
+        check_name_free(name)
         _check_tag_free(tag)
         clan = Clan(**fields, slug=_free_slug(name, tag), created_by=user, member_count=1)
         for image, upload_id in uploads.items():
-            _set_image(clan, image, upload_id, uploader=user)
+            set_image(clan, image, upload_id, uploader=user)
         clan.save()
         ClanMembership.objects.create(clan=clan, user=user, role=ClanRole.LEADER)
         close_applications(
@@ -174,7 +174,7 @@ def create_clan(user, *, name: str, tag: str, **fields) -> Clan:
             # Someone else committed between our checks and our insert. Three constraints can fail,
             # so look at what is taken now instead of guessing from the error.
             check_has_no_clan(user)
-            _check_name_free(fields["name"])
+            check_name_free(fields["name"])
             _check_tag_free(fields["tag"])
             # Neither, so it was the slug: the next attempt picks another.
     raise RuleViolation("name_taken", "That name is already taken.", status=409, field="name")
@@ -191,13 +191,13 @@ def update_clan(user, slug: str, **fields) -> Clan:
         }
         changed = [key for key, value in cleaned.items() if getattr(clan, key) != value]
         if "name" in changed:
-            _release_expired_names(Q(_same_name(cleaned["name"])))
-            _check_name_free(cleaned["name"], clan=clan)
+            release_expired_names(Q(same_name(cleaned["name"])))
+            check_name_free(cleaned["name"], clan=clan)
         for key in changed:
             setattr(clan, key, cleaned[key])
         columns = list(changed)
         for image, upload_id in uploads.items():
-            if _set_image(clan, image, upload_id, uploader=user):
+            if set_image(clan, image, upload_id, uploader=user):
                 changed.append(image)
                 columns += [f"{image}_upload", f"{image}_url"]
         if not changed:

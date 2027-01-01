@@ -4,7 +4,10 @@ from uuid import UUID
 
 from ninja import Field, Schema
 
+from apps.clans.schemas import ClanMiniOut
+
 Provenance = Literal["original", "repost", "ai_assisted", "ai_generated"]
+Audience = Literal["public", "clan"]
 ApexPeriodType = Literal["weekly", "monthly", "yearly"]
 
 
@@ -103,7 +106,9 @@ class FeedPostOut(Schema):
     title: str
     caption: str
     category: PostCategoryOut
-    clan_name: str
+    # Null without a clan, and while the clan is suspended or after it disbanded.
+    clan: ClanMiniOut | None = None
+    audience: Audience = "public"
     image_url: str
     thumbnail_url: str = ""
     blur_data_url: str = ""
@@ -195,7 +200,9 @@ class PostCreateIn(Schema):
     title: str
     caption: str = ""
     category_slug: str
-    clan_name: str | None = None
+    # The author's own clan, or nothing for the public feed. `audience="clan"` needs it.
+    clan_slug: str | None = None
+    audience: Audience = "public"
     # A ready upload from /api/media/post-uploads: the only way to give a post an image.
     image_upload_id: UUID | None = None
     is_spoiler: bool = False
@@ -230,7 +237,8 @@ class PostOut(Schema):
     title: str
     caption: str
     category: PostCategoryOut
-    clan_name: str
+    clan: ClanMiniOut | None = None
+    audience: Audience = "public"
     image_url: str
     thumbnail_url: str = ""
     blur_data_url: str = ""

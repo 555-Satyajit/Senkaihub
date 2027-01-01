@@ -5,7 +5,7 @@ import { ArrowLeft } from "lucide-react";
 import { SidebarNav } from "@/components/layout/sidebar-nav";
 import { AccountActionContainer } from "@/features/auth";
 import { MobileBottomNav } from "@/components/layout/mobile-bottom-nav";
-import { NotificationList } from "@/features/notifications/components/NotificationList";
+import { NotificationsContainer } from "@/features/notifications";
 
 export default function NotificationsPage() {
   return (
@@ -25,13 +25,13 @@ export default function NotificationsPage() {
             <ArrowLeft className="w-5 h-5" />
           </Link>
           <h1 className="font-heading font-black text-xl text-foreground tracking-tight">
-            Notification
+            Notifications
           </h1>
         </header>
 
         {/* Full-width stretch from left edge to right edge with side margin */}
         <main className="flex-1 w-full px-4 sm:px-6 lg:px-8 py-3">
-          <NotificationList isFullPage />
+          <NotificationsContainer isFullPage />
         </main>
       </div>
 

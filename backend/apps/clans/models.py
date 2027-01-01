@@ -1,6 +1,7 @@
 from django.conf import settings
 from django.db import models
 from django.db.models.functions import Lower, Upper
+from django.utils import timezone
 
 
 class ClanRole(models.TextChoices):
@@ -166,6 +167,55 @@ class ClanApplication(models.Model):
         return f"{self.user_id} -> {self.clan_id} ({self.status})"
 
 
+class ClanInvite(models.Model):
+    """A way into the clan past its join policy: for one person, or for anyone with the link."""
+
+    clan = models.ForeignKey(Clan, on_delete=models.CASCADE, related_name="invites")
+    created_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="+",
+    )
+    # Empty for a link that anyone can use.
+    invitee = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.CASCADE,
+        null=True,
+        blank=True,
+        related_name="clan_invites",
+    )
+    code = models.CharField(max_length=32, unique=True)
+    expires_at = models.DateTimeField()
+    max_uses = models.PositiveSmallIntegerField(default=1)
+    uses = models.PositiveSmallIntegerField(default=0)
+    # Withdrawn by an officer, declined, or pointless because the person joined or was banned.
+    revoked_at = models.DateTimeField(null=True, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(
+                fields=["clan", "invitee"],
+                condition=models.Q(invitee__isnull=False, revoked_at__isnull=True, uses=0),
+                name="clans_invite_one_open_per_invitee",
+            ),
+        ]
+
+    def __str__(self) -> str:
+        return f"Invite {self.pk} to {self.clan_id}"
+
+    @property
+    def is_open(self) -> bool:
+        """The same rule as selectors.open_invites."""
+        return (
+            self.revoked_at is None
+            and self.uses < self.max_uses
+            and self.expires_at > timezone.now()
+        )
+
+
 class ClanBan(models.Model):
     clan = models.ForeignKey(Clan, on_delete=models.CASCADE, related_name="bans")
     user = models.ForeignKey(
@@ -206,6 +256,15 @@ class ClanEvent(models.Model):
         APPLICATION_ACCEPTED = "application_accepted", "Application accepted"
         APPLICATION_REJECTED = "application_rejected", "Application rejected"
         DISBANDED = "disbanded", "Disbanded"
+        POST_PINNED = "post_pinned", "Post pinned"
+        POST_UNPINNED = "post_unpinned", "Post unpinned"
+        POST_REMOVED = "post_removed", "Post removed"
+        SUSPENDED = "suspended", "Suspended"
+        UNSUSPENDED = "unsuspended", "Unsuspended"
+        NAME_RESET = "name_reset", "Name reset"
+        IMAGES_CLEARED = "images_cleared", "Images cleared"
+        INVITE_CREATED = "invite_created", "Invite created"
+        INVITE_REVOKED = "invite_revoked", "Invite revoked"
 
     clan = models.ForeignKey(Clan, on_delete=models.CASCADE, related_name="events")
     actor = models.ForeignKey(

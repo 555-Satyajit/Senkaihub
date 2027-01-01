@@ -1,4 +1,5 @@
 from typing import Annotated
+from uuid import UUID
 
 from django.http import HttpRequest
 from ninja import Query, Router, Status
@@ -6,7 +7,10 @@ from ninja.security import django_auth
 
 from apps.clans import (
     application_services,
+    invite_services,
     membership_services,
+    post_selectors,
+    post_services,
     role_services,
     selectors,
     services,
@@ -18,6 +22,10 @@ from apps.clans.schemas import (
     ClanCreateIn,
     ClanDetailOut,
     ClanDisbandIn,
+    ClanEventPageOut,
+    ClanInviteIn,
+    ClanInviteOut,
+    ClanInvitePreviewOut,
     ClanJoinIn,
     ClanJoinOut,
     ClanMemberOut,
@@ -30,6 +38,7 @@ from apps.clans.schemas import (
     MyClanOut,
 )
 from apps.flags.decorators import require_feature
+from apps.posts.schemas import FeedPostOut
 from common.auth import onboarded_auth
 from common.errors import ErrorOut
 
@@ -74,6 +83,36 @@ def list_clans(
 def my_clan(request: HttpRequest):
     """The caller's clan, if any, and their pending applications."""
     return selectors.my_clan(request.auth)
+
+
+@router.get("/invites/{code}", response={200: ClanInvitePreviewOut, **_errors(404)}, auth=None)
+@require_feature("clans")
+def get_invite(request: HttpRequest, code: str):
+    """What an invite is for and whether it still works."""
+    return selectors.invite_preview(code, request.user)
+
+
+@router.post(
+    "/invites/{code}/accept",
+    response={200: ClanDetailOut, **_errors(401, 403, 404, 409, 410)},
+    auth=onboarded_auth,
+)
+@require_feature("clans")
+def accept_invite(request: HttpRequest, code: str):
+    """Join by invite, whatever the clan's join policy."""
+    clan = invite_services.accept_invite(request.auth, code)
+    return selectors.clan_detail(clan.slug, request.auth)
+
+
+@router.post(
+    "/invites/{code}/decline",
+    response={204: None, **_errors(401, 403, 404, 410)},
+    auth=onboarded_auth,
+)
+@require_feature("clans")
+def decline_invite(request: HttpRequest, code: str):
+    invite_services.decline_invite(request.auth, code)
+    return Status(204, None)
 
 
 @router.get("/{slug}", response={200: ClanDetailOut, **_errors(404)}, auth=None)
@@ -126,7 +165,7 @@ def cancel_application(request: HttpRequest, slug: str):
 )
 @require_feature("clans")
 def leave_clan(request: HttpRequest, slug: str):
-    """Leave the clan. A leader who is alone in it disbands it."""
+    """Leave the clan, a suspended one too unless you lead it. The last one out disbands it."""
     membership_services.leave_clan(request.auth, slug)
     return Status(204, None)
 
@@ -235,4 +274,94 @@ def transfer_leadership(request: HttpRequest, slug: str, payload: ClanTransferIn
 def disband_clan(request: HttpRequest, slug: str, payload: ClanDisbandIn):
     """Close the clan for good. `confirm_name` has to match its name."""
     role_services.disband(request.auth, slug, confirm_name=payload.confirm_name)
+    return Status(204, None)
+
+
+@router.get(
+    "/{slug}/events",
+    response={200: ClanEventPageOut, **_errors(401, 403, 404)},
+    auth=django_auth,
+)
+@require_feature("clans")
+def list_events(request: HttpRequest, slug: str, cursor: str | None = None):
+    """What happened in the clan, newest first, for members with `view_events`."""
+    return selectors.list_events(slug, request.auth, cursor)
+
+
+@router.get(
+    "/{slug}/invites",
+    response={200: list[ClanInviteOut], **_errors(401, 403, 404)},
+    auth=django_auth,
+)
+@require_feature("clans")
+def list_invites(request: HttpRequest, slug: str):
+    return selectors.list_invites(slug, request.auth)
+
+
+@router.post(
+    "/{slug}/invites",
+    response={201: ClanInviteOut, **_errors(401, 403, 404, 409, 422, 429)},
+    auth=onboarded_auth,
+)
+@require_feature("clans")
+def create_invite(request: HttpRequest, slug: str, payload: ClanInviteIn):
+    """Invite one person by username, or make a link."""
+    if payload.username is not None:
+        invite = invite_services.invite_user(request.auth, slug, payload.username)
+    else:
+        invite = invite_services.create_invite_link(
+            request.auth, slug, expires_in_days=payload.expires_in_days, max_uses=payload.max_uses
+        )
+    return Status(201, selectors.invite_out(invite))
+
+
+@router.delete(
+    "/{slug}/invites/{invite_id}",
+    response={204: None, **_errors(401, 403, 404)},
+    auth=onboarded_auth,
+)
+@require_feature("clans")
+def revoke_invite(request: HttpRequest, slug: str, invite_id: int):
+    invite_services.revoke_invite(request.auth, slug, invite_id)
+    return Status(204, None)
+
+
+@router.get("/{slug}/pinned", response={200: list[FeedPostOut], **_errors(404)}, auth=None)
+@require_feature("clans")
+def list_pinned_posts(request: HttpRequest, slug: str):
+    """Up to three pinned posts the caller may see, newest pin first."""
+    return post_selectors.pinned_posts(slug, request.user)
+
+
+@router.put(
+    "/{slug}/posts/{public_id}/pin",
+    response={204: None, **_errors(401, 403, 404, 409)},
+    auth=onboarded_auth,
+)
+@require_feature("clans")
+def pin_post(request: HttpRequest, slug: str, public_id: UUID):
+    post_services.pin_post(request.auth, slug, public_id)
+    return Status(204, None)
+
+
+@router.delete(
+    "/{slug}/posts/{public_id}/pin",
+    response={204: None, **_errors(401, 403, 404)},
+    auth=onboarded_auth,
+)
+@require_feature("clans")
+def unpin_post(request: HttpRequest, slug: str, public_id: UUID):
+    post_services.unpin_post(request.auth, slug, public_id)
+    return Status(204, None)
+
+
+@router.delete(
+    "/{slug}/posts/{public_id}",
+    response={204: None, **_errors(401, 403, 404)},
+    auth=onboarded_auth,
+)
+@require_feature("clans")
+def remove_post(request: HttpRequest, slug: str, public_id: UUID):
+    """Take a post out of the clan. It isn't deleted, and never becomes public by this."""
+    post_services.remove_post(request.auth, slug, public_id)
     return Status(204, None)

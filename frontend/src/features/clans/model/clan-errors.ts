@@ -23,6 +23,14 @@ const MESSAGES: Record<string, string> = {
   insufficient_role: "Your role in this clan doesn't allow that any more.",
   role_full: "Every place for that role is taken.",
   leader_must_transfer: "Hand the clan to someone else before you leave.",
+  post_not_found: "That post is no longer in this clan.",
+  too_many_pins: "A clan can pin three posts. Unpin one first.",
+  not_your_invite: "This invite is for somebody else.",
+  invite_not_found: "This invite no longer exists.",
+  invite_expired: "This invite expired, was used up or was withdrawn.",
+  already_invited: "They already have an open invite.",
+  reinvite_too_soon: "They turned down an invite recently. Wait a week before inviting them again.",
+  too_many_invites: "There are too many open invites. Revoke one first.",
   cannot_target_self: "You can't do that to yourself.",
 };
 
@@ -43,5 +51,5 @@ export function clanErrorMessage(error: unknown, overrides: Record<string, strin
 
 /** The page showed something that is no longer true: somebody else acted first. */
 export function isOutdatedClanError(error: unknown): boolean {
-  return error instanceof ApiRequestError && [403, 404, 409].includes(error.status);
+  return error instanceof ApiRequestError && [403, 404, 409, 410].includes(error.status);
 }

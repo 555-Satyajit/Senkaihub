@@ -1,8 +1,12 @@
-from django.contrib import admin
+from collections.abc import Callable
+
+from django.contrib import admin, messages
 from django.core.exceptions import PermissionDenied
 from unfold.admin import ModelAdmin
 
+from apps.clans import safety_services
 from apps.clans.models import Clan, ClanApplication, ClanBan, ClanEvent, ClanMembership
+from common.errors import RuleViolation
 
 
 class ReadOnlyAdmin(ModelAdmin):
@@ -46,6 +50,41 @@ class ClanAdmin(ReadOnlyAdmin):
     list_display = ("name", "tag", "status", "focus", "join_policy", "member_count", "created_at")
     list_filter = ("status", "focus", "join_policy")
     search_fields = ("name", "tag", "created_by__username")
+    actions = ["suspend", "unsuspend", "reset_name", "clear_images"]
+
+    def has_moderate_permission(self, request):
+        # has_change_permission is off for everyone: these actions are the only way to change one.
+        return request.user.has_perm("clans.change_clan")
+
+    def _run(self, request, queryset, service: Callable, done: str) -> None:
+        """Run a safety service on each clan; it returns something falsy if nothing changed."""
+        changed = 0
+        for clan in queryset:
+            try:
+                result = service(clan.pk, by=request.user)
+            except RuleViolation as exc:
+                self.message_user(request, f"{clan}: {exc.message}", messages.ERROR)
+                continue
+            if result:
+                self.log_change(request, clan, done)
+                changed += 1
+        self.message_user(request, f"{done}: {changed} clan(s).")
+
+    @admin.action(description="Suspend", permissions=["moderate"])
+    def suspend(self, request, queryset):
+        self._run(request, queryset, safety_services.suspend_clan, "Suspended")
+
+    @admin.action(description="Lift the suspension", permissions=["moderate"])
+    def unsuspend(self, request, queryset):
+        self._run(request, queryset, safety_services.unsuspend_clan, "Suspension lifted")
+
+    @admin.action(description="Reset the name to “Clan {id}”", permissions=["moderate"])
+    def reset_name(self, request, queryset):
+        self._run(request, queryset, safety_services.reset_name, "Name reset")
+
+    @admin.action(description="Clear the crest and banner", permissions=["moderate"])
+    def clear_images(self, request, queryset):
+        self._run(request, queryset, safety_services.clear_images, "Images cleared")
 
 
 @admin.register(ClanMembership)

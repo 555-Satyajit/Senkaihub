@@ -42,6 +42,7 @@ from .selectors import (
     list_feed_posts,
     list_post_comments,
     serialize_comment,
+    serialize_post_clan,
 )
 from .services import (
     add_comment,
@@ -71,16 +72,16 @@ def get_feed(
     request: HttpRequest,
     cursor: str | None = None,
     category_slug: str | None = None,
-    clan_name: str | None = None,
+    clan: str | None = None,
     author_username: str | None = None,
     limit: int = 10,
 ):
-    """Return cursor-paginated feed posts."""
+    """Return cursor-paginated feed posts. `clan` is a slug."""
     return list_feed_posts(
         viewer=request.user,
         cursor=cursor,
         category_slug=category_slug,
-        clan_name=clan_name,
+        clan_slug=clan,
         author_username=author_username,
         limit=limit,
     )
@@ -148,7 +149,8 @@ def create_post_endpoint(request: HttpRequest, payload: PostCreateIn):
             "title": post.title,
             "caption": post.caption,
             "category": post.category,
-            "clan_name": post.clan_name,
+            "clan": serialize_post_clan(post),
+            "audience": post.audience,
             "image_url": post.image_url,
             "thumbnail_url": post.thumbnail_url,
             "blur_data_url": post.blur_data_url,

@@ -1,7 +1,8 @@
 "use client";
 
 import { toast } from "@/components/ui/toast";
-import { ReportPostDialog } from "../components/ReportPostDialog";
+import { ReportDialog } from "../components/ReportDialog";
+import { ReportPostForm } from "../components/ReportPostForm";
 import { useReportPost } from "../hooks/use-report-post";
 import { reportFailure, type ReportFailure, type ReportValues } from "../model/report-post";
 
@@ -34,12 +35,15 @@ export function ReportPostDialogContainer({
   };
 
   return (
-    <ReportPostDialog
+    <ReportDialog
+      title="Report post"
+      description="Tell us what’s wrong. The author won’t know who reported it."
       open={open}
       // Stays open while sending: a failure has to be seen, and it is shown in the form.
       onOpenChange={(next) => (next || !report.isPending) && onOpenChange(next)}
-      onSubmit={submit}
       returnFocusRef={returnFocusRef}
-    />
+    >
+      <ReportPostForm onSubmit={submit} />
+    </ReportDialog>
   );
 }

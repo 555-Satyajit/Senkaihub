@@ -2,6 +2,7 @@
 
 from ninja.security import SessionAuth
 
+from apps.users.activity import touch_last_active
 from common.errors import RuleViolation
 
 
@@ -17,6 +18,8 @@ class OnboardedAuth(SessionAuth):
             raise RuleViolation(
                 "onboarding_required", "Finish setting up your account first.", status=403
             )
+        if user is not None:
+            touch_last_active(user)
         return user
 
 

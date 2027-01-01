@@ -87,7 +87,7 @@ def test_create_text_post_success(authed_client, category):
     assert res.status_code == 201
     data = res.json()
     assert data["title"] == "My First Post"
-    assert data["clan_name"] == ""
+    assert (data["clan"], data["audience"]) == (None, "public")
     assert Post.objects.filter(author=user, public_id=data["public_id"]).exists()
 
 
@@ -101,7 +101,6 @@ def test_create_post_with_poll_and_spoiler(authed_client, category):
                 "title": "Best Hashira?",
                 "caption": "Vote below!",
                 "category_slug": category.slug,
-                "clan_name": "Shadow Monarchs",
                 "is_spoiler": True,
                 "spoiler_threshold": "Episode 12",
                 "poll_options": ["Tengen", "Shinobu", "Muichiro"],

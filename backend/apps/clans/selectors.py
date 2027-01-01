@@ -1,13 +1,22 @@
 from datetime import datetime, timedelta
 
 from django.conf import settings
-from django.db.models import Case, IntegerField, Q, QuerySet, Value, When
+from django.db.models import Case, F, IntegerField, Q, QuerySet, Value, When
 from django.utils import timezone
 
 from apps.clans import access
-from apps.clans.cursors import decode_count_cursor, decode_time_cursor, encode_cursor
-from apps.clans.models import Clan, ClanApplication, ClanBan, ClanMembership, ClanRole
+from apps.clans.models import (
+    Clan,
+    ClanApplication,
+    ClanBan,
+    ClanEvent,
+    ClanInvite,
+    ClanMembership,
+    ClanRole,
+)
 from apps.clans.permissions import ROLE_ORDER, permissions_for
+from common.cursors import decode_count_cursor, decode_time_cursor, encode_cursor
+from common.errors import RuleViolation
 
 
 def membership_of(user) -> ClanMembership | None:
@@ -87,6 +96,7 @@ def _detail(clan: Clan, membership: ClanMembership | None, viewer) -> dict:
         "description": clan.description,
         "role_titles": clan.role_titles,
         "created_at": clan.created_at,
+        "is_suspended": clan.status == Clan.Status.SUSPENDED,
         # Only missing after the leader's account was deleted.
         "leader": _person(leader.user) if leader else None,
         "viewer": _viewer(clan, membership, viewer),
@@ -112,6 +122,14 @@ def my_clan(user) -> dict:
     }
 
 
+def by_rank() -> Case:
+    """Sorts memberships by role, the leader first."""
+    return Case(
+        *(When(role=role, then=Value(n)) for n, role in enumerate(ROLE_ORDER)),
+        output_field=IntegerField(),
+    )
+
+
 def member_out(membership: ClanMembership, clan: Clan) -> dict:
     return {
         **_person(membership.user),
@@ -124,14 +142,10 @@ def member_out(membership: ClanMembership, clan: Clan) -> dict:
 def clan_members(slug: str, viewer) -> list[dict]:
     """Everyone in the clan: the leader first, then by role, then by who joined first."""
     clan, _ = access.visible_clan(slug, viewer)
-    rank = Case(
-        *(When(role=role, then=Value(n)) for n, role in enumerate(ROLE_ORDER)),
-        output_field=IntegerField(),
-    )
     members = (
         ClanMembership.objects.filter(clan=clan)
         .select_related("user")
-        .order_by(rank, "joined_at", "id")
+        .order_by(by_rank(), "joined_at", "id")
     )
     return [member_out(membership, clan) for membership in members]
 
@@ -213,3 +227,117 @@ def list_bans(slug: str, viewer) -> list[dict]:
     access.require_permission(membership, "kick_members")
     bans = ClanBan.objects.filter(clan=clan).select_related("user", "banned_by")
     return [ban_out(ban) for ban in bans.order_by("-created_at", "-id")]
+
+
+def invite_not_found() -> RuleViolation:
+    return RuleViolation("invite_not_found", "Invite not found.", status=404)
+
+
+def open_invites() -> QuerySet[ClanInvite]:
+    """Invites that still work. ClanInvite.is_open says the same about one."""
+    return ClanInvite.objects.filter(
+        revoked_at__isnull=True, expires_at__gt=timezone.now(), uses__lt=F("max_uses")
+    )
+
+
+def visible_invite(code: str, viewer) -> ClanInvite:
+    """The invite, working or not, if `viewer` may see its clan."""
+    if "\x00" in code:  # Postgres refuses NUL characters
+        raise invite_not_found()
+    invite = (
+        ClanInvite.objects.select_related("clan", "created_by", "invitee").filter(code=code).first()
+    )
+    if invite is None or invite.clan.status == Clan.Status.DISBANDED:
+        raise invite_not_found()
+    if invite.clan.status == Clan.Status.SUSPENDED:
+        membership = membership_of(viewer)
+        if membership is None or membership.clan_id != invite.clan_id:
+            raise invite_not_found()
+    return invite
+
+
+def invite_preview(code: str, viewer) -> dict:
+    """What somebody who opens an invite sees before answering it."""
+    invite = visible_invite(code, viewer)
+    is_direct = invite.invitee_id is not None
+    if not is_direct:
+        for_you = True
+    elif viewer.is_authenticated:
+        for_you = invite.invitee_id == viewer.pk
+    else:
+        for_you = None
+    return {
+        "clan": clan_card(invite.clan),
+        "valid": invite.is_open,
+        "is_direct": is_direct,
+        "for_you": for_you,
+    }
+
+
+def invite_out(invite: ClanInvite) -> dict:
+    return {
+        "id": invite.pk,
+        "code": invite.code,
+        "invitee": _person(invite.invitee) if invite.invitee else None,
+        "created_by": invite.created_by.username if invite.created_by else None,
+        "expires_at": invite.expires_at,
+        "max_uses": invite.max_uses,
+        "uses": invite.uses,
+    }
+
+
+def list_invites(slug: str, actor) -> list[dict]:
+    """The clan's open invites, newest first, for members who may invite."""
+    clan, membership = access.visible_clan(slug, actor)
+    access.require_permission(membership, "invite")
+    invites = open_invites().filter(clan=clan).select_related("invitee", "created_by")
+    return [invite_out(invite) for invite in invites.order_by("-created_at", "-pk")]
+
+
+EVENT_PAGE_SIZE = 20
+# Done by admins, whose names are nobody's business.
+STAFF_EVENTS = frozenset(
+    {
+        ClanEvent.Kind.SUSPENDED,
+        ClanEvent.Kind.UNSUSPENDED,
+        ClanEvent.Kind.NAME_RESET,
+        ClanEvent.Kind.IMAGES_CLEARED,
+    }
+)
+
+
+def _event_out(event: ClanEvent) -> dict:
+    """Only what the log shows; `details` itself stays private (it names posts, for one)."""
+    actor = None if event.kind in STAFF_EVENTS else event.actor
+    details = event.details
+    return {
+        "id": event.pk,
+        "kind": event.kind,
+        "actor": actor.username if actor else None,
+        "target": event.target.username if event.target else None,
+        "role": details.get("to"),
+        "fields": details.get("fields", []),
+        "reason": details.get("reason"),
+        "was_declined": details.get("declined", False),
+        "created_at": event.created_at,
+    }
+
+
+def list_events(slug: str, actor, cursor: str | None) -> dict:
+    """The clan's history, newest first, for members who may read it."""
+    clan, membership = access.visible_clan(slug, actor)
+    access.require_permission(membership, "view_events")
+    events = ClanEvent.objects.filter(clan=clan).select_related("actor", "target")
+    if cursor:
+        created_at, row_id = decode_time_cursor(cursor, "events")
+        events = events.filter(
+            Q(created_at__lt=created_at) | Q(created_at=created_at, pk__lt=row_id)
+        )
+    rows = list(events.order_by("-created_at", "-pk")[: EVENT_PAGE_SIZE + 1])
+    page = rows[:EVENT_PAGE_SIZE]
+    return {
+        "items": [_event_out(event) for event in page],
+        "next_cursor": encode_cursor("events", page[-1].created_at, page[-1].pk)
+        if len(rows) > EVENT_PAGE_SIZE
+        else None,
+    }

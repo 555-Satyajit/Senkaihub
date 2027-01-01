@@ -9,6 +9,9 @@ from django.core.cache import cache
 from django.db.models import Case, Exists, OuterRef, Q, QuerySet, Subquery, When
 from ninja.errors import HttpError
 
+from apps.clans import access
+from apps.clans.models import Clan, ClanMembership
+from apps.clans.selectors import clan_mini
 from apps.users.models import Follow
 
 from . import shard_store
@@ -48,11 +51,36 @@ def list_active_categories() -> list[PostCategory]:
 
 
 def _visibility_q(viewer) -> Q:
-    """Private accounts' posts are only visible to themselves and approved followers."""
+    """The posts `viewer` may see. The only copy of this rule: everything that reads posts for
+    someone filters with it, and answers 404 for the rest.
+
+    - Authors see their own posts.
+    - Public posts are for everyone, except that a private account's are for its followers only.
+    - Members-only posts are for the clan's current members, whatever the author's account.
+    """
+    public = Q(audience=Post.Audience.PUBLIC)
     if not viewer or not viewer.is_authenticated:
-        return Q(author__is_private=False)
+        return public & Q(author__is_private=False)
     following_ids = Follow.objects.filter(follower=viewer).values_list("following_id", flat=True)
-    return Q(author__is_private=False) | Q(author=viewer) | Q(author_id__in=following_ids)
+    visible = Q(author=viewer) | (
+        public & (Q(author__is_private=False) | Q(author_id__in=following_ids))
+    )
+    clan_id = ClanMembership.objects.filter(user=viewer).values_list("clan_id", flat=True).first()
+    # Never compare with None: that becomes IS NULL, which matches every members-only post that
+    # was taken out of its clan.
+    if clan_id is not None:
+        visible |= Q(audience=Post.Audience.CLAN, clan_id=clan_id)
+    return visible
+
+
+def serialize_post_clan(post: Post) -> dict | None:
+    """The clan to show on a post. Needs select_related("clan").
+
+    Only active clans, for every viewer alike: cached pages are shared, and a name or crest that
+    an admin hid by suspending the clan must not live on in its posts.
+    """
+    clan = post.clan
+    return clan_mini(clan) if clan is not None and clan.status == Clan.Status.ACTIVE else None
 
 
 def _serialize_author(user) -> dict:
@@ -78,7 +106,8 @@ def _serialize_feed_post(
         "title": post.title,
         "caption": post.caption,
         "category": post.category,
-        "clan_name": post.clan_name,
+        "clan": serialize_post_clan(post),
+        "audience": post.audience,
         "image_url": post.image_url,
         "thumbnail_url": post.thumbnail_url,
         "blur_data_url": post.blur_data_url,
@@ -185,8 +214,10 @@ def _overlay_live_post_shards(items: list[dict], posts: list[Post], viewer) -> N
     _overlay_live_post_shards_by_id(items, [p.id for p in posts], viewer)
 
 
-def _select_boosted_post(viewer, page_ids: set[int]) -> Post | None:
+def _select_boosted_post(viewer, page_ids: set[int], visible: Q) -> Post | None:
     """Pick the highest-ranked trending gallery post eligible for the feed discovery boost.
+
+    `visible` is the viewer's _visibility_q, which the feed has already built.
 
     Returns None on any Valkey outage, missing client, or empty eligible pool so
     GET /api/posts/ never fails because of boost lookup. Uses at most 2 DB queries.
@@ -246,8 +277,8 @@ def _select_boosted_post(viewer, page_ids: set[int]) -> Post | None:
             category__is_gallery_eligible=True,
         )
         .exclude(image_url="")
-        .filter(_visibility_q(viewer), not_banned_q(), apex_allowed_q(), provenance_apex_q())
-        .select_related("author", "category")
+        .filter(visible, not_banned_q(), apex_allowed_q(), provenance_apex_q())
+        .select_related("author", "category", "clan")
         .prefetch_related("poll_options")
     )
     if viewer_id is not None:
@@ -261,28 +292,55 @@ def _select_boosted_post(viewer, page_ids: set[int]) -> Post | None:
     return qs.order_by(rank_order).first()
 
 
+def feed_query(visible: Q) -> QuerySet[Post]:
+    """Posts matching `visible` with everything serialize_feed needs, in two queries."""
+    return (
+        Post.objects.filter(visible)
+        .select_related("author", "category", "clan")
+        .prefetch_related("poll_options")
+        .distinct()
+    )
+
+
+def serialize_feed(posts: list[Post], viewer, *, boosted_index: int | None = None) -> list[dict]:
+    """Posts from feed_query as FeedPostOut, with the viewer's own state and live counts."""
+    sharded_ids, bookmarked_ids, vote_map = _viewer_state(viewer, posts)
+    champion_map = champion_summaries_for_posts([p.id for p in posts])
+    items = [
+        _serialize_feed_post(
+            p,
+            sharded_ids=sharded_ids,
+            bookmarked_ids=bookmarked_ids,
+            vote_map=vote_map,
+            is_boosted=idx == boosted_index,
+            champion_map=champion_map,
+        )
+        for idx, p in enumerate(posts)
+    ]
+    _overlay_live_post_shards(items, posts, viewer)
+    return items
+
+
 def list_feed_posts(
     *,
     viewer,
     cursor: str | None = None,
     category_slug: str | None = None,
-    clan_name: str | None = None,
+    clan_slug: str | None = None,
     author_username: str | None = None,
     limit: int = 10,
 ) -> dict:
     """Return cursor-paginated feed posts with zero N+1 queries."""
     limit = max(1, min(limit, 30))
-    qs = (
-        Post.objects.filter(_visibility_q(viewer))
-        .select_related("author", "category")
-        .prefetch_related("poll_options")
-        .distinct()
-    )
+    visible = _visibility_q(viewer)
+    qs = feed_query(visible)
 
     if category_slug:
         qs = qs.filter(category__slug=category_slug)
-    if clan_name:
-        qs = qs.filter(clan_name=clan_name)
+    if clan_slug:
+        # By id: a disbanded clan can share its slug with a newer one.
+        clan, _ = access.visible_clan(clan_slug, viewer)
+        qs = qs.filter(clan_id=clan.pk)
     if author_username:
         qs = qs.filter(author__username=author_username)
 
@@ -305,8 +363,8 @@ def list_feed_posts(
         next_cursor = f"{last.created_at.timestamp()}|{last.id}"
 
     boosted_post: Post | None = None
-    if cursor is None and category_slug is None and clan_name is None and author_username is None:
-        boosted_post = _select_boosted_post(viewer, {p.id for p in posts})
+    if cursor is None and category_slug is None and clan_slug is None and author_username is None:
+        boosted_post = _select_boosted_post(viewer, {p.id for p in posts}, visible)
 
     all_posts = list(posts)
     slot_idx: int | None = None
@@ -314,29 +372,17 @@ def list_feed_posts(
         slot_idx = min(max(0, int(getattr(settings, "APEX_BOOST_SLOT_INDEX", 3))), len(all_posts))
         all_posts.insert(slot_idx, boosted_post)
 
-    sharded_ids, bookmarked_ids, vote_map = _viewer_state(viewer, all_posts)
-    champion_map = champion_summaries_for_posts([p.id for p in all_posts])
-
-    items = [
-        _serialize_feed_post(
-            p,
-            sharded_ids=sharded_ids,
-            bookmarked_ids=bookmarked_ids,
-            vote_map=vote_map,
-            is_boosted=(slot_idx is not None and idx == slot_idx),
-            champion_map=champion_map,
-        )
-        for idx, p in enumerate(all_posts)
-    ]
-    _overlay_live_post_shards(items, all_posts, viewer)
-    return {"items": items, "next_cursor": next_cursor}
+    return {
+        "items": serialize_feed(all_posts, viewer, boosted_index=slot_idx),
+        "next_cursor": next_cursor,
+    }
 
 
 def get_post_detail(*, viewer, public_id: UUID) -> dict:
-    """Return a single post with comments, enforcing private-account visibility (404 if hidden)."""
+    """Return a single post with comments, 404 if the viewer may not see it."""
     post = (
         Post.objects.filter(_visibility_q(viewer), public_id=public_id)
-        .select_related("author", "category")
+        .select_related("author", "category", "clan")
         .prefetch_related("poll_options")
         .distinct()
         .first()

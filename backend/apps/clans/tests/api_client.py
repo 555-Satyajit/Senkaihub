@@ -19,6 +19,9 @@ class Api:
     def post(self, path: str = "", data=None):
         return self._call("post", path, {} if data is None else data)
 
+    def put(self, path: str, data=None):
+        return self._call("put", path, {} if data is None else data)
+
     def patch(self, path: str, data):
         return self._call("patch", path, data)
 

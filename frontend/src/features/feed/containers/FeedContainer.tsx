@@ -1,6 +1,5 @@
 "use client";
 
-import { useEffect, useRef } from "react";
 import { HeroBannerCard } from "../components/HeroBannerCard";
 import { FeedPostCard } from "../components/FeedPostCard";
 import { FeedPostSkeleton } from "../components/FeedPostSkeleton";
@@ -8,6 +7,7 @@ import { FeedRightSidebar } from "../components/FeedRightSidebar";
 import { SoulShardIcon } from "@/components/icons/soul-shard-icon";
 import { Button } from "@/components/ui/button";
 import { useInfiniteFeed } from "../hooks/useInfiniteFeed";
+import { useLoadMoreOnScroll } from "../hooks/useLoadMoreOnScroll";
 
 export function FeedContainer() {
   const {
@@ -23,33 +23,7 @@ export function FeedContainer() {
     updatePost,
     removePost,
   } = useInfiniteFeed();
-  const sentinelRef = useRef<HTMLDivElement | null>(null);
-
-  // Modern IntersectionObserver for zero-lag scroll detection
-  useEffect(() => {
-    const sentinel = sentinelRef.current;
-    if (!sentinel) return;
-
-    const observer = new IntersectionObserver(
-      (entries) => {
-        const [entry] = entries;
-        if (entry.isIntersecting && hasMore && !isLoadingMore) {
-          loadMore();
-        }
-      },
-      {
-        // 350px rootMargin pre-fetches the next batch before the user hits the exact bottom!
-        rootMargin: "350px",
-        threshold: 0.1,
-      }
-    );
-
-    observer.observe(sentinel);
-
-    return () => {
-      observer.disconnect();
-    };
-  }, [hasMore, isLoadingMore, loadMore]);
+  const sentinelRef = useLoadMoreOnScroll(loadMore, hasMore && !isLoadingMore);
 
   return (
     <div className="grid grid-cols-1 lg:grid-cols-12 xl:grid-cols-14 gap-6 xl:gap-8 items-start">

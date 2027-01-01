@@ -8,12 +8,15 @@ interface ApexGallerySwitchProps {
   checked: boolean;
   onCheckedChange: (checked: boolean) => void;
   disabled?: boolean;
+  /** Why it can't be switched on. Shown instead of what the gallery is. */
+  blockedReason?: string;
 }
 
 export function ApexGallerySwitch({
   checked,
   onCheckedChange,
   disabled = false,
+  blockedReason,
 }: ApexGallerySwitchProps) {
   const switchId = useId();
   const descriptionId = useId();
@@ -28,15 +31,16 @@ export function ApexGallerySwitch({
           Enter the Apex Gallery
         </Label>
         <p id={descriptionId} className="text-xs text-muted-foreground leading-relaxed">
-          Your artwork can be ranked in The Apex Gallery and featured to the community.
+          {blockedReason ??
+            "Your artwork can be ranked in The Apex Gallery and featured to the community."}
         </p>
       </div>
       <Switch
         id={switchId}
         name="include_in_gallery"
-        checked={checked}
+        checked={checked && !blockedReason}
         onCheckedChange={onCheckedChange}
-        disabled={disabled}
+        disabled={disabled || blockedReason !== undefined}
         aria-describedby={descriptionId}
         className="mt-0.5 shrink-0 cursor-pointer"
       />

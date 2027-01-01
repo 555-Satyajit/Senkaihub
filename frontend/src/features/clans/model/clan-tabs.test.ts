@@ -5,12 +5,13 @@ describe("clanTools", () => {
   it("gives each permission its own tool", () => {
     expect(clanTools(["review_applications", "kick_members"])).toEqual(["applications", "bans"]);
     expect(clanTools(["edit_clan"])).toEqual(["profile"]);
+    expect(clanTools(["view_events", "invite"])).toEqual(["invites", "activity"]);
     expect(clanTools(["transfer_leadership", "disband"])).toEqual(["danger"]);
   });
 
   it("gives an ordinary member none", () => {
     expect(clanTools([])).toEqual([]);
-    expect(clanTools(["view_events"])).toEqual([]);
+    expect(clanTools(["moderate_content"])).toEqual([]);
   });
 });
 

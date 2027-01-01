@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { ApiRequestError } from "@/lib/api/errors";
-import { canSubmitPost, isEarlierVersion, needsImageAgain, submissionFor } from "./post-submission";
+import { canSubmitPost, earlierVersionText, isEarlierVersion, needsImageAgain, submissionFor } from "./post-submission";
 
 describe("submissionFor", () => {
   let n = 0;
@@ -22,11 +22,22 @@ describe("submissionFor", () => {
 
 describe("isEarlierVersion", () => {
   it("is true when the returned post isn't the one that was sent", () => {
-    const sent = { title: "Dragon", caption: "ink, edited", provenance: "original", source_url: "" };
+    const sent = {
+      title: "Dragon",
+      caption: "ink, edited",
+      provenance: "original",
+      source_url: "",
+      audience: "clan",
+      clan_slug: "alpha",
+    };
     expect(isEarlierVersion({ ...sent }, sent)).toBe(false);
     expect(isEarlierVersion({ ...sent, caption: "ink" }, sent)).toBe(true);
     expect(isEarlierVersion({ ...sent, title: "Drgon" }, sent)).toBe(true);
     expect(isEarlierVersion({ ...sent, provenance: "ai_generated" }, sent)).toBe(true);
+    expect(isEarlierVersion({ ...sent, audience: "public" }, sent)).toBe(true);
+    expect(isEarlierVersion({ ...sent, clan_slug: null }, sent)).toBe(true);
+    expect(earlierVersionText({ ...sent, audience: "public" }, sent)).toContain("everyone can see it");
+    expect(earlierVersionText({ ...sent, caption: "ink" }, sent)).toContain("weren’t saved");
   });
 });
 

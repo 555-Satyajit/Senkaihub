@@ -6,10 +6,11 @@ import { Search, Bell, MessageSquare, Plus } from "lucide-react";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
-import { NotificationPopover } from "@/features/notifications/containers/NotificationPopover";
+import { NotificationPopover, bellLabel, useUnreadCount } from "@/features/notifications";
 
 export function TopHeader() {
   const { user } = useCurrentUser();
+  const { isOn: hasNotifications, count: unreadCount } = useUnreadCount();
   return (
     <header className="h-[64px] md:h-[84px] bg-background/90 backdrop-blur-md px-4 sm:px-6 md:px-8 xl:px-10 flex items-center justify-between gap-3 md:gap-6 sticky top-0 z-30 border-b border-border/40 md:border-b-0 max-w-[1720px] w-full mx-auto">
       {/* Mobile-Only Left Action: Plus Icon for Creating Post (Replaces Logo on mobile) */}
@@ -60,25 +61,29 @@ export function TopHeader() {
         </Link>
 
         {/* Notifications Button on Mobile links to /notifications */}
-        <div className="relative w-9 h-9">
-          <Link
-            href="/notifications"
-            aria-label="Notifications"
-            className="w-9 h-9 rounded-xl bg-card hover:bg-secondary border border-border/80 text-[#A6A9B6] hover:text-foreground shadow-sm transition-all flex items-center justify-center p-0"
-          >
-            <Bell aria-hidden="true" focusable="false" className="w-4 h-4 stroke-[2]" />
-          </Link>
-          <span 
-            aria-hidden="true"
-            className="absolute top-1 right-1 w-2 h-2 bg-primary rounded-full ring-2 ring-card shadow-sm pointer-events-none" 
-          />
-        </div>
+        {hasNotifications && (
+          <div className="relative w-9 h-9">
+            <Link
+              href="/notifications"
+              aria-label={bellLabel(unreadCount)}
+              className="w-9 h-9 rounded-xl bg-card hover:bg-secondary border border-border/80 text-muted-foreground hover:text-foreground shadow-sm transition-all flex items-center justify-center p-0"
+            >
+              <Bell aria-hidden="true" focusable="false" className="w-4 h-4 stroke-[2]" />
+            </Link>
+            {unreadCount > 0 && (
+              <span
+                aria-hidden="true"
+                className="absolute top-1 right-1 w-2 h-2 bg-primary rounded-full ring-2 ring-card shadow-sm pointer-events-none"
+              />
+            )}
+          </div>
+        )}
       </div>
 
       {/* Desktop Right Utility Buttons */}
       <div className="hidden md:flex items-center gap-3.5 shrink-0">
         {/* Notifications Popover Dropdown on Desktop */}
-        <NotificationPopover unreadCount={3} />
+        {hasNotifications && <NotificationPopover unreadCount={unreadCount} />}
 
         {/* Messages Button */}
         <div className="relative w-[50px] h-[50px]">

@@ -9,8 +9,6 @@ function makePost(id: string, overrides: Partial<PostItem> = {}): PostItem {
       name: "Artist",
       username: "artist",
       avatar: "",
-      clan: "Public Feed",
-      clanBadgeColor: "hsl(var(--primary))",
     },
     animeTitle: "Fan Art",
     category: "Fan Art",

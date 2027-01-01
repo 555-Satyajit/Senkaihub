@@ -41,6 +41,7 @@ def test_create_makes_the_caller_the_leader(user):
         "slug": "blue-lock",
         "name": "Blue Lock",
         "tag": "BLU",
+        "is_suspended": False,
         "crest_url": "",
         "banner_url": "",
         "motto": "Be the best",
@@ -238,7 +239,7 @@ def test_a_reserved_tag_is_never_the_whole_slug(user):
 def test_losing_a_race_names_the_right_conflict(user, monkeypatch, existing, code):
     """The other clan commits after our checks, so only the database refuses the insert."""
     ClanFactory(**existing)
-    real = {name: getattr(services, name) for name in ("_check_name_free", "_check_tag_free")}
+    real = {name: getattr(services, name) for name in ("check_name_free", "_check_tag_free")}
 
     def blind_once(name):
         calls = []

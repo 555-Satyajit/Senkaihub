@@ -41,7 +41,6 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { 
-  CLAN_DESTINATIONS, 
   POST_CLASSIFICATIONS, 
   PostClassification,
   POPULAR_TAGS
@@ -54,12 +53,16 @@ import {
   type ApiPostCategory,
 } from "../api/create-post-api";
 import { ApexGallerySwitch } from "../components/ApexGallerySwitch";
+import { PostTargetPicker } from "../components/PostTargetPicker";
+import { usePostTarget } from "../hooks/use-post-target";
+import { targetPayload } from "../model/clan-target";
 import { PostImageAttachment } from "../components/PostImageAttachment";
 import { ProvenancePicker } from "../components/ProvenancePicker";
 import { canEnterApexGallery, needsAiCategory } from "../model/apex-gallery";
 import {
   IMAGE_AGAIN_MESSAGE,
   canSubmitPost,
+  earlierVersionText,
   isEarlierVersion,
   needsImageAgain,
   submissionFor,
@@ -102,15 +105,19 @@ const SPOILER_SAFE_OPTIONS = [
   "Manga Chapter 100+",
 ];
 
-export function CreatePostContainer() {
+interface CreatePostContainerProps {
+  /** The clan named in the page's address. It is preselected if it is the visitor's own. */
+  requestedClan?: string | null;
+}
+
+export function CreatePostContainer({ requestedClan = null }: CreatePostContainerProps) {
   const router = useRouter();
   const fileInputRef = useRef<HTMLInputElement>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
 
   const [title, setTitle] = useState("");
   const [rawText, setRawText] = useState("");
-  const [selectedClan, setSelectedClan] = useState<string>("Public Feed (All Clans)");
-  const [openClanCombobox, setOpenClanCombobox] = useState(false);
+  const destination = usePostTarget(requestedClan);
   const [categories, setCategories] = useState<ApiPostCategory[]>([]);
   const [selectedCategory, setSelectedCategory] = useState<ApiPostCategory | null>(null);
   const [openCategoryCombobox, setOpenCategoryCombobox] = useState(false);
@@ -201,7 +208,9 @@ export function CreatePostContainer() {
     setImage({ file, previewUrl: URL.createObjectURL(file) });
   };
 
-  const canPost = canSubmitPost({ title, text: rawText, isOverLimit, upload: upload.phase });
+  const hasTarget = destination.target.status === "public" || destination.target.status === "clan";
+  const canPost =
+    hasTarget && canSubmitPost({ title, text: rawText, isOverLimit, upload: upload.phase });
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -227,12 +236,15 @@ export function CreatePostContainer() {
       : [];
 
     const categorySlug = selectedCategory?.slug || "";
-    const clanName = selectedClan.startsWith("Public Feed") ? null : selectedClan;
 
     const content = {
       title: title.trim(),
       caption: rawText.trim(),
       ...provenancePayload(provenance, provenanceDraft.sourceUrl),
+      ...targetPayload(destination.target, {
+        membersOnly: destination.isMembersOnly,
+        gallery: canEnterGallery && includeInGallery,
+      }),
     };
 
     try {
@@ -240,25 +252,26 @@ export function CreatePostContainer() {
         {
           ...content,
           category_slug: categorySlug,
-          clan_name: clanName,
           image_upload_id: submission.uploadId,
           is_spoiler: isSpoiler,
-          include_in_gallery: canEnterGallery && includeInGallery,
           spoiler_threshold: isSpoiler ? spoilerThreshold : "",
           poll_options: validPollOptions.length >= 2 ? validPollOptions : undefined,
           poll_duration: validPollOptions.length >= 2 ? pollDuration : undefined,
         },
         submission.key
       );
-      if (isEarlierVersion(created, content)) {
+      const published = { ...created, clan_slug: created.clan?.slug ?? null };
+      if (isEarlierVersion(published, content)) {
         toast.add({
           type: "info",
           title: "This post was already published",
-          description: "Your latest changes weren’t saved. You can still edit its title and text.",
+          description: earlierVersionText(published, content),
         });
       }
     } catch (err) {
       setIsSubmitting(false);
+      // They may have left the clan meanwhile: asking again makes the picker say so.
+      if (content.clan_slug) destination.retry();
       if (needsImageAgain(err)) {
         clearImage(); // keeps the gallery and provenance choices for the image they add next
         setSubmitError(IMAGE_AGAIN_MESSAGE);
@@ -394,45 +407,24 @@ export function CreatePostContainer() {
 
         {/* Writing & Metadata Column (First on mobile, Right on desktop) */}
         <div className="flex flex-col gap-5 min-w-0 order-1 lg:order-2">
+          {destination.hasClans && (
+            <PostTargetPicker
+              target={destination.target}
+              clan={destination.clan}
+              isKnown={destination.isKnown}
+              isSuspended={destination.isSuspended}
+              isError={destination.isError}
+              onRetry={destination.retry}
+              onPickPublic={destination.pickPublic}
+              onPickClan={destination.pickClan}
+              isMembersOnly={destination.isMembersOnly}
+              onMembersOnlyChange={destination.setMembersOnly}
+              disabled={isSubmitting}
+            />
+          )}
+
           {/* Pill Selectors Row */}
           <div className="flex items-center gap-2 flex-wrap">
-            <Popover open={openClanCombobox} onOpenChange={setOpenClanCombobox}>
-              <PopoverTrigger
-                className="inline-flex items-center gap-1.5 min-h-[36px] px-3.5 py-1.5 rounded-full bg-secondary/70 hover:bg-secondary text-xs font-medium text-foreground transition-colors cursor-pointer"
-              >
-                <span className="truncate max-w-[150px]">{selectedClan}</span>
-                <ChevronDown className="w-3.5 h-3.5 text-muted-foreground shrink-0" />
-              </PopoverTrigger>
-              <PopoverContent align="start" className="w-[230px] p-0 bg-card border-border/70 shadow-xl rounded-xl overflow-hidden">
-                <Command className="bg-transparent">
-                  <CommandInput placeholder="Search Clan..." className="h-9 text-xs" />
-                  <CommandList className="max-h-52 no-scrollbar p-1">
-                    <CommandEmpty className="text-xs text-muted-foreground py-3 text-center">
-                      No Clan found.
-                    </CommandEmpty>
-                      <CommandGroup>
-                        {["Public Feed (All Clans)"].map((clan) => (
-                          <CommandItem
-                            key={clan}
-                            value={clan}
-                            onSelect={() => {
-                              setSelectedClan(clan);
-                              setOpenClanCombobox(false);
-                            }}
-                            className="text-xs font-medium cursor-pointer rounded-lg px-2.5 py-1.5 hover:bg-secondary text-foreground flex items-center justify-between"
-                          >
-                            <span>{clan}</span>
-                            {selectedClan === clan && (
-                              <Check className="w-3.5 h-3.5 text-primary ml-auto" />
-                            )}
-                          </CommandItem>
-                        ))}
-                      </CommandGroup>
-                    </CommandList>
-                  </Command>
-                </PopoverContent>
-              </Popover>
-
               {/* Classification Combobox */}
               <Popover open={openCategoryCombobox} onOpenChange={setOpenCategoryCombobox}>
                 <PopoverTrigger
@@ -651,6 +643,11 @@ export function CreatePostContainer() {
             <ApexGallerySwitch
               checked={includeInGallery}
               onCheckedChange={setIncludeInGallery}
+              blockedReason={
+                destination.isMembersOnly
+                  ? "Members-only posts can’t enter the Apex Gallery."
+                  : undefined
+              }
               disabled={isSubmitting}
             />
           )}

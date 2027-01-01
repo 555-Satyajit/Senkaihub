@@ -8,21 +8,22 @@ import {
   PopoverContent,
   PopoverTrigger,
 } from "@/components/ui/popover";
-import { NotificationList } from "../components/NotificationList";
+import { bellLabel } from "../model/notification-view";
+import { NotificationsContainer } from "./NotificationsContainer";
 
 interface NotificationPopoverProps {
-  unreadCount?: number;
+  unreadCount: number;
 }
 
-export function NotificationPopover({ unreadCount = 3 }: NotificationPopoverProps) {
+export function NotificationPopover({ unreadCount }: NotificationPopoverProps) {
   const [open, setOpen] = useState(false);
 
   return (
     <Popover open={open} onOpenChange={setOpen}>
       <PopoverTrigger
         type="button"
-        aria-label="Notifications"
-        className="relative w-[50px] h-[50px] rounded-[18px] bg-card hover:bg-secondary border border-border/80 text-[#A6A9B6] hover:text-foreground shadow-sm transition-all flex items-center justify-center p-0 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+        aria-label={bellLabel(unreadCount)}
+        className="relative w-[50px] h-[50px] rounded-[18px] bg-card hover:bg-secondary border border-border/80 text-muted-foreground hover:text-foreground shadow-sm transition-all flex items-center justify-center p-0 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
       >
         <Bell aria-hidden="true" className="!size-6 stroke-[2]" />
         {unreadCount > 0 && (
@@ -54,7 +55,7 @@ export function NotificationPopover({ unreadCount = 3 }: NotificationPopoverProp
         </div>
 
         {/* Content List */}
-        <NotificationList maxHeight="380px" onClose={() => setOpen(false)} />
+        <NotificationsContainer onOpen={() => setOpen(false)} />
       </PopoverContent>
     </Popover>
   );

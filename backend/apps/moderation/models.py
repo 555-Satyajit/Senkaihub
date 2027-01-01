@@ -140,6 +140,50 @@ class Report(models.Model):
         return f"{self.reason} report #{self.pk} on post {self.post_id}"
 
 
+class ClanReport(models.Model):
+    """One user's report of a clan. Admins confirm or dismiss it here, apart from the post queue."""
+
+    class Reason(models.TextChoices):
+        OFFENSIVE = "offensive", "Offensive name, image or text"
+        IMPERSONATION = "impersonation", "Impersonation"
+        POLITICS_RELIGION = "politics_religion", "Politics or religion"
+        HARASSMENT = "harassment", "Harassment"
+        SPAM = "spam", "Spam"
+        OTHER = "other", "Other"
+
+    class Status(models.TextChoices):
+        OPEN = "open", "Open"
+        CONFIRMED = "confirmed", "Confirmed"
+        DISMISSED = "dismissed", "Dismissed"
+
+    reporter = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="clan_reports_made"
+    )
+    clan = models.ForeignKey("clans.Clan", on_delete=models.CASCADE, related_name="reports")
+    reason = models.CharField(max_length=20, choices=Reason)
+    note = models.CharField(max_length=500, blank=True)
+    status = models.CharField(max_length=10, choices=Status, default=Status.OPEN)
+    resolved_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True, related_name="+"
+    )
+    resolved_at = models.DateTimeField(null=True, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-created_at"]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["reporter", "clan"],
+                condition=models.Q(status="open"),
+                name="uq_clanreport_one_open",
+            ),
+        ]
+        indexes = [models.Index(fields=["reporter", "created_at"], name="idx_clanreport_quota")]
+
+    def __str__(self) -> str:
+        return f"{self.reason} report #{self.pk} on clan {self.clan_id}"
+
+
 class StrikeQuerySet(models.QuerySet):
     def active(self, now: datetime | None = None) -> "StrikeQuerySet":
         return self.filter(revoked_at__isnull=True, expires_at__gt=now or timezone.now())

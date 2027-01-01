@@ -13,10 +13,13 @@ from apps.clans.models import (
     ClanApplication,
     ClanBan,
     ClanEvent,
+    ClanInvite,
     ClanMembership,
     ClanRole,
 )
 from apps.media.services import discard_clan_uploads
+from apps.notifications.models import Notification
+from apps.notifications.services import notify
 from common.errors import RuleViolation
 
 
@@ -34,6 +37,20 @@ def check_has_room(clan: Clan) -> None:
 def check_has_no_clan(user) -> None:
     if ClanMembership.objects.filter(user=user).exists():
         raise access.already_in_clan()
+
+
+def close_direct_invites(clan: Clan, user) -> None:
+    """Withdraw the user's own unused invites to this clan. The caller has locked the clan."""
+    ClanInvite.objects.filter(clan=clan, invitee=user, revoked_at__isnull=True, uses=0).update(
+        revoked_at=timezone.now()
+    )
+
+
+def close_links_of(clan: Clan, user) -> None:
+    """Withdraw the links this person made, so that they can't come back with one of their own."""
+    ClanInvite.objects.filter(
+        clan=clan, created_by=user, invitee__isnull=True, revoked_at__isnull=True
+    ).update(revoked_at=timezone.now())
 
 
 def add_member(clan: Clan, user, *, actor=None) -> ClanMembership:
@@ -60,6 +77,7 @@ def add_member(clan: Clan, user, *, actor=None) -> ClanMembership:
         close_applications(
             ClanApplication.objects.filter(user=user), ClanApplication.Status.CANCELLED
         )
+        close_direct_invites(clan, user)
         record_event(clan, ClanEvent.Kind.JOINED, actor=actor or user, target=user)
     return membership
 
@@ -75,7 +93,9 @@ def leave_clan(user, slug: str) -> None:
     with transaction.atomic():
         clan, membership = access.lock_visible_clan(slug, user)
         access.require_member(membership)
-        access.require_active(clan)
+        if membership.role == ClanRole.LEADER:
+            # Everyone else may leave a suspended clan, so that they can join another one.
+            access.require_active(clan)
         # Not always the leader: a clan whose leader's account was deleted has none.
         if not ClanMembership.objects.filter(clan=clan).exclude(pk=membership.pk).exists():
             disband_clan(clan, actor=user)
@@ -140,7 +160,14 @@ def disband_clan(clan: Clan, *, actor=None) -> None:
             ]
         )
         discard_clan_uploads(uploads)
-        ClanMembership.objects.filter(clan=clan).delete()
+        members = ClanMembership.objects.filter(clan=clan)
+        notify(
+            members.values_list("user_id", flat=True),
+            Notification.Kind.CLAN_DISBANDED,
+            actor=actor,
+            clan=clan,
+        )
+        members.delete()
         close_applications(
             ClanApplication.objects.filter(clan=clan), ClanApplication.Status.CANCELLED
         )

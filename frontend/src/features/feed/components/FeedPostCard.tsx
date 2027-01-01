@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useRef, useState, type ReactNode } from "react";
 import Image from "next/image";
 import Link from "next/link";
 import {
@@ -45,6 +45,7 @@ import { useRecordApexShard } from "@/features/hall-of-fame";
 import { ReportPostDialogContainer, canReportPost } from "@/features/report";
 import { VerifyOcDialogContainer, canVerifyPost } from "@/features/verified-oc";
 import { PostBadges } from "./PostBadges";
+import { PostClanLabel } from "./PostClanLabel";
 
 interface FeedPostCardProps {
   post: PostItem;
@@ -52,6 +53,8 @@ interface FeedPostCardProps {
   priority?: boolean;
   /** Static preview (sample data): no API calls, no view tracking, actions disabled. */
   readOnly?: boolean;
+  /** More items for the post's menu, for the screen it is shown on. */
+  menuItems?: ReactNode;
   onPostUpdated?: (post: PostItem) => void;
   onPostRemoved?: (postId: string) => void;
 }
@@ -72,6 +75,7 @@ export function FeedPostCard({
   post,
   priority = false,
   readOnly = false,
+  menuItems,
   onPostUpdated,
   onPostRemoved,
 }: FeedPostCardProps) {
@@ -186,8 +190,12 @@ export function FeedPostCard({
               <PostBadges {...post} />
             </div>
             <div className="flex items-center gap-1.5 text-[11px] md:text-xs text-muted-foreground mt-0.5 truncate">
-              <span className="truncate">{post.author.clan || "Public Feed"}</span>
-              <span>•</span>
+              {(post.clan || post.isMembersOnly) && (
+                <>
+                  <PostClanLabel clan={post.clan} isMembersOnly={post.isMembersOnly} />
+                  <span aria-hidden="true">•</span>
+                </>
+              )}
               <span className="shrink-0">{post.timeAgo}</span>
             </div>
           </div>
@@ -273,11 +281,14 @@ export function FeedPostCard({
                   </DropdownMenuItem>
                 </>
               )}
-              <DropdownMenuSeparator className="bg-border/60" />
-              <DropdownMenuItem disabled className="cursor-not-allowed opacity-60">
-                <VolumeX className="w-4 h-4 mr-2 text-muted-foreground" />
-                <span>Mute {post.author.clan}</span>
-              </DropdownMenuItem>
+              {menuItems}
+              {(post.clan || canReport) && <DropdownMenuSeparator className="bg-border/60" />}
+              {post.clan && (
+                <DropdownMenuItem disabled className="cursor-not-allowed opacity-60">
+                  <VolumeX className="w-4 h-4 mr-2 text-muted-foreground" />
+                  <span className="truncate">Mute {post.clan.name}</span>
+                </DropdownMenuItem>
+              )}
               {canReport && (
                 <DropdownMenuItem
                   variant="destructive"

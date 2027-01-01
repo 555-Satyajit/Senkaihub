@@ -2,14 +2,21 @@
 
 from collections.abc import Callable, Iterator
 from concurrent.futures import ThreadPoolExecutor
+from datetime import timedelta
 from threading import Barrier
+from time import monotonic, sleep
 
 import pytest
-from django.db import connection
+from django.db import connection, transaction
+from django.http import HttpResponse
+from django.utils import timezone
 
-from apps.clans.models import Clan, ClanApplication, ClanMembership
+from apps.clans.models import Clan, ClanApplication, ClanInvite, ClanMembership
+from apps.clans.role_services import transfer_leadership
+from apps.clans.succession_services import replace_inactive_leaders
 from apps.clans.tests.api_client import Api
 from apps.clans.tests.factories import add_user, leader_of, make_clan
+from apps.posts.tests.factories import PostFactory
 from apps.users.tests.factories import UserFactory
 
 pytestmark = [
@@ -73,6 +80,21 @@ def _transfer(user, clan, target):
 def _promote(user, clan, target):
     api, path = Api(user), f"{clan.slug}/members/{target.username}"
     return lambda: api.patch(path, {"role": "co_leader"})
+
+
+def _pin(user, clan, post):
+    api = Api(user)
+    return lambda: api.put(f"{clan.slug}/posts/{post.public_id}/pin")
+
+
+def _use_invite(user, invite):
+    api = Api(user)
+    return lambda: api.post(f"invites/{invite.code}/accept")
+
+
+def _run_succession() -> HttpResponse:
+    replace_inactive_leaders()
+    return HttpResponse()
 
 
 def _check_consistent():
@@ -207,3 +229,81 @@ def test_two_promotions_for_the_last_seat(settings):
             "role_full",
         ]
         assert clan.memberships.filter(role="co_leader").count() == 1
+
+
+def test_two_pins_for_the_last_place():
+    for _ in _rounds():
+        clan = make_clan()
+        leader, officer = leader_of(clan), add_user(clan, "officer")
+        for _ in range(2):
+            PostFactory(author=leader, clan=clan, clan_pinned_at=timezone.now())
+        posts = [PostFactory(author=leader, clan=clan) for _ in range(2)]
+        results = _together(_pin(leader, clan, posts[0]), _pin(officer, clan, posts[1]))
+        assert results == ["204", "too_many_pins"]
+        assert clan.posts.filter(clan_pinned_at__isnull=False).count() == 3
+
+
+def test_two_people_on_a_one_use_invite():
+    for round_number, _ in enumerate(_rounds()):
+        clan = make_clan(join_policy="invite")
+        invite = ClanInvite.objects.create(
+            clan=clan,
+            code=f"code-{round_number}",
+            expires_at=timezone.now() + timedelta(days=1),
+            max_uses=1,
+        )
+        results = _together(*(_use_invite(user, invite) for user in UserFactory.create_batch(2)))
+        assert results == ["200", "invite_expired"]
+        invite.refresh_from_db()
+        assert invite.uses == 1
+        assert clan.memberships.count() == 2
+        _check_consistent()
+
+
+def test_replacing_an_inactive_leader_while_they_hand_over():
+    for _ in _rounds():
+        clan = make_clan(UserFactory(last_active_at=timezone.now() - timedelta(days=60)))
+        leader, target = leader_of(clan), add_user(clan)
+        add_user(clan, "co_leader")
+        results = _together(_transfer(leader, clan, target), _run_succession)
+        # Whoever is second finds that the clan already has another, active leader.
+        assert results in (["200", "200"], ["200", "insufficient_role"])
+        assert leader_of(clan) != leader
+        _check_consistent()
+
+
+def _wait_until_blocked_by_us(timeout: float = 10) -> None:
+    """Return once another connection waits for a lock that this one holds."""
+    deadline = monotonic() + timeout
+    while monotonic() < deadline:
+        with connection.cursor() as cursor:
+            cursor.execute(
+                "SELECT EXISTS (SELECT 1 FROM pg_locks"
+                " WHERE NOT granted AND pg_backend_pid() = ANY(pg_blocking_pids(pid)))"
+            )
+            if cursor.fetchone()[0]:
+                return
+        sleep(0.02)
+    raise AssertionError("Nothing waited for our lock")
+
+
+def test_replacing_a_leader_waits_for_a_handover_in_progress():
+    """Not a race: the job starts while the handover isn't committed yet, every time."""
+    clan = make_clan(UserFactory(last_active_at=timezone.now() - timedelta(days=60)))
+    target = add_user(clan, "co_leader")  # whom the job would pick too
+
+    def replace() -> int:
+        try:
+            return replace_inactive_leaders()
+        finally:
+            connection.close()
+
+    with ThreadPoolExecutor(1) as pool:
+        with transaction.atomic():
+            transfer_leadership(leader_of(clan), clan.slug, target.username)
+            job = pool.submit(replace)
+            _wait_until_blocked_by_us()
+        assert job.result(timeout=10) == 0
+    assert leader_of(clan) == target
+    assert clan.events.filter(kind="leader_changed").count() == 1
+    _check_consistent()

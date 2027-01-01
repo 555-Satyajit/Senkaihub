@@ -251,7 +251,7 @@ def _load_gallery_page(
         posts = (
             Post.objects.filter(id__in=page_ids)
             .filter(_live_gallery_post_q())
-            .select_related("author", "category")
+            .select_related("author", "category", "clan")
             .prefetch_related("poll_options")
         )
         by_id = {post.id: post for post in posts}
@@ -467,7 +467,7 @@ def get_hall_of_fame(
         posts = {
             post.id: post
             for post in with_viewer_state(Post.objects.filter(id__in=post_ids), viewer)
-            .select_related("author", "category")
+            .select_related("author", "category", "clan")
             .prefetch_related("poll_options")
         }
     private_ids = _private_author_ids(rows, posts)

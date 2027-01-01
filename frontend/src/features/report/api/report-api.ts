@@ -9,3 +9,13 @@ export async function createReport(payload: ReportPayload): Promise<void> {
   const { error, response } = await apiClient.POST("/api/moderation/reports", { body: payload });
   if (error) throw new ApiRequestError(response.status, error);
 }
+
+export type ClanReportPayload = components["schemas"]["ClanReportIn"];
+export type ClanReportReason = ClanReportPayload["reason"];
+
+export async function createClanReport(payload: ClanReportPayload): Promise<void> {
+  const { error, response } = await apiClient.POST("/api/moderation/clan-reports", {
+    body: payload,
+  });
+  if (error) throw new ApiRequestError(response.status, error);
+}

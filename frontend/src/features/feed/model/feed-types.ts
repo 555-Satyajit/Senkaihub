@@ -8,10 +8,10 @@ export interface PostAuthor {
   name: string;
   username: string;
   avatar: string;
-  clan: string;
-  clanBadgeColor: string;
   verified?: boolean;
 }
+
+export type PostClan = components["schemas"]["ClanMiniOut"];
 
 export type PostCategory =
   | "Fan Art"
@@ -39,6 +39,10 @@ export interface PostPoll {
 export interface PostItem {
   id: string;
   author: PostAuthor;
+  /** The clan it was posted to. Missing for the public feed and for clans that aren't active. */
+  clan?: PostClan | null;
+  /** Only the clan's members see it; only its author once it was taken out of the clan. */
+  isMembersOnly?: boolean;
   title?: string;
   animeTitle: string;
   animeEpisode?: string;
