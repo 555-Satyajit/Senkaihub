@@ -145,10 +145,11 @@ def _destination_vault(author, data: PostCreateIn) -> ClanVault | None:
 
 
 @transaction.atomic
-def create_post(author, data: PostCreateIn) -> Post:
+def create_post(author, data: PostCreateIn, *, sealed_for: Clan | None = None) -> Post:
     """Validate and atomically create a Post (and optional PollOptions).
 
     All of it is one transaction, so a post that fails validation doesn't use up its upload.
+    `sealed_for` is for war entries only: the clan that the caller has checked the author is in.
     """
     title = data.title.strip()
     if not title or len(title) > 120:
@@ -158,9 +159,12 @@ def create_post(author, data: PostCreateIn) -> Post:
     if len(caption) > 2000:
         raise HttpError(422, "Caption must be 2000 characters or fewer.")
 
-    vault = _destination_vault(author, data)
-    clan = vault.clan if vault else _destination_clan(author, data)
-    audience = Post.Audience.CLAN if vault else data.audience
+    if sealed_for is not None:
+        vault, clan, audience = None, sealed_for, Post.Audience.SEALED
+    else:
+        vault = _destination_vault(author, data)
+        clan = vault.clan if vault else _destination_clan(author, data)
+        audience = Post.Audience.CLAN if vault else data.audience
     if data.include_in_gallery and audience != Post.Audience.PUBLIC:
         raise _clan_only_not_in_gallery()
 

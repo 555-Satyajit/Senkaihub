@@ -50,6 +50,9 @@ def test_create_makes_the_caller_the_leader(user):
         "join_policy": "open",
         "member_count": 1,
         "max_members": 50,
+        "season_vp": None,
+        "season_rank": None,
+        "awards": [],
         "role_titles": {"leader": "Captain"},
         "leader": {"username": user.username, "display_name": "", "avatar_url": ""},
         "viewer": {

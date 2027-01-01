@@ -11,6 +11,8 @@ from django.core.cache import cache
 from django.db.models import Count, Q
 from django.utils import timezone
 
+from apps.clans.models import Clan
+from apps.clans.selectors import clan_mini
 from common.errors import RuleViolation
 
 from . import shard_store
@@ -424,9 +426,38 @@ def _hof_rows(period_type: PeriodType, period_key: str, scope: str) -> list[dict
         )
         .order_by("rank")
         .values(
-            "rank", "score", "shards", "comments", "snapshot", "post_id", "author_id", "awarded_at"
+            "rank",
+            "score",
+            "shards",
+            "comments",
+            "snapshot",
+            "post_id",
+            "author_id",
+            "awarded_at",
+            "clan_id",
+            "clan_name",
+            "clan_tag",
         )
     )
+
+
+def _clans_by_id(rows: list[dict]) -> dict[int, Clan]:
+    """The credited clans as they are now. Rows cached before there was a credit have no id."""
+    clan_ids = {row.get("clan_id") for row in rows} - {None}
+    return Clan.objects.in_bulk(clan_ids) if clan_ids else {}
+
+
+def _hof_clan_out(row: dict, clans: dict[int, Clan]) -> dict | None:
+    """The clan as it is now while it is active, and by its recorded name once it is gone. None
+    while an admin has suspended it."""
+    clan = clans.get(row.get("clan_id"))
+    if clan is not None and clan.status == Clan.Status.ACTIVE:
+        return clan_mini(clan)
+    if clan is not None and clan.status == Clan.Status.SUSPENDED:
+        return None
+    if not row.get("clan_name"):
+        return None
+    return {"slug": None, "name": row["clan_name"], "tag": row["clan_tag"], "crest_url": ""}
 
 
 def _private_author_ids(rows: list[dict], posts: dict[int, Post]) -> set[int]:
@@ -471,6 +502,7 @@ def get_hall_of_fame(
             .prefetch_related("poll_options")
         }
     private_ids = _private_author_ids(rows, posts)
+    clans = _clans_by_id(rows)
 
     visible = [post for post in posts.values() if post.author_id not in private_ids]
     sharded_ids, bookmarked_ids, vote_map = annotated_viewer_state(visible)
@@ -513,6 +545,7 @@ def get_hall_of_fame(
                 },
                 "post_removed": post is None,
                 "private_creator": is_private,
+                "clan": None if is_private else _hof_clan_out(row, clans),
             }
         )
     return {

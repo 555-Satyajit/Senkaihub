@@ -5,6 +5,7 @@ import { Badge } from "@/components/ui/badge";
 import type { ClanCardData } from "../model/clan";
 import { FOCUS_LABELS, JOIN_POLICY_LABELS, memberCountLabel } from "../model/clan-labels";
 import { ClanCrest } from "./ClanCrest";
+import { ClanSeasonPlace } from "./ClanSeason";
 
 /** One clan in the directory. The whole card opens the clan, through its single link. */
 export function ClanCard({ clan }: { clan: ClanCardData }) {
@@ -47,6 +48,7 @@ export function ClanCard({ clan }: { clan: ClanCardData }) {
 
         <div className="mt-auto flex flex-wrap items-center justify-between gap-2 border-t border-border/40 pt-3 text-xs text-muted-foreground">
           <span>{FOCUS_LABELS[clan.focus]}</span>
+          <ClanSeasonPlace clan={clan} />
           <span className="flex items-center gap-1.5">
             <Users aria-hidden="true" className="size-3.5" />
             {memberCountLabel(clan)}

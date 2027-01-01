@@ -922,6 +922,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/clans/{slug}/wars": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Wars
+         * @description The clan's record and its published wars, newest first.
+         */
+        get: operations["apps_clans_api_list_wars"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/clans/{slug}/join": {
         parameters: {
             query?: never;
@@ -1588,6 +1608,225 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/wars/schedule": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Schedule
+         * @description When the next war opens, and which one was published last.
+         */
+        get: operations["apps_wars_api_get_schedule"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/wars/current": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Current War */
+        get: operations["apps_wars_api_get_current_war"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/wars/current/registration": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Register
+         * @description Enter the caller's clan into this week's war.
+         */
+        post: operations["apps_wars_api_register"];
+        /** Withdraw */
+        delete: operations["apps_wars_api_withdraw"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/wars/current/entries": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Entries
+         * @description The clan's entries for those who choose its lineup; everybody else sees their own.
+         */
+        get: operations["apps_wars_api_list_entries"];
+        put?: never;
+        /**
+         * Enter War
+         * @description Submit a drawing. It stays sealed until the results are published.
+         */
+        post: operations["apps_wars_api_enter_war"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/wars/current/entries/mine": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Withdraw Entry
+         * @description Take the caller's entry back. Its post becomes theirs alone.
+         */
+        delete: operations["apps_wars_api_withdraw_entry"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/wars/current/lineup": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Set Lineup
+         * @description Choose the clan's one to three drawings, in the order of their duels.
+         */
+        put: operations["apps_wars_api_set_lineup"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/wars/current/ballot": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Ballot
+         * @description The next duel the caller can vote on, without the ones in `skip` (ids with commas).
+         */
+        get: operations["apps_wars_api_get_ballot"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/wars/duels/{duel_id}/vote": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Vote
+         * @description Vote once, for good. The answer says nothing about the score.
+         */
+        post: operations["apps_wars_api_vote"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/wars/leaderboard": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Leaderboard
+         * @description The table of a season, by default the newest one.
+         */
+        get: operations["apps_wars_api_get_leaderboard"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/wars/{war_id}/results": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Results
+         * @description Who drew what, the votes and the winners. 404 until the war is published.
+         */
+        get: operations["apps_wars_api_get_results"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/wars/{war_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get War */
+        get: operations["apps_wars_api_get_war"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -2013,6 +2252,11 @@ export interface components {
              * @default false
              */
             is_ai_category: boolean;
+            /**
+             * Is War Eligible
+             * @default false
+             */
+            is_war_eligible: boolean;
         };
         /** ClanMiniOut */
         ClanMiniOut: {
@@ -2044,7 +2288,7 @@ export interface components {
              * @default public
              * @enum {string}
              */
-            audience: "public" | "clan";
+            audience: "public" | "clan" | "sealed";
             /** Vault Id */
             vault_id?: number | null;
             /** Unlock Unit */
@@ -2176,7 +2420,7 @@ export interface components {
              * @default public
              * @enum {string}
              */
-            audience: "public" | "clan";
+            audience: "public" | "clan" | "sealed";
             /** Vault Id */
             vault_id?: number | null;
             /** Unlock Unit */
@@ -2320,6 +2564,7 @@ export interface components {
              * @default false
              */
             private_creator: boolean;
+            clan?: components["schemas"]["HofClanOut"] | null;
             /**
              * Awarded At
              * Format: date-time
@@ -2339,6 +2584,17 @@ export interface components {
             scope: string;
             /** Entries */
             entries: components["schemas"]["HallOfFameEntryOut"][];
+        };
+        /** HofClanOut */
+        HofClanOut: {
+            /** Slug */
+            slug: string | null;
+            /** Name */
+            name: string;
+            /** Tag */
+            tag: string;
+            /** Crest Url */
+            crest_url: string;
         };
         /** HofSnapshotOut */
         HofSnapshotOut: {
@@ -2464,7 +2720,7 @@ export interface components {
              * @default public
              * @enum {string}
              */
-            audience: "public" | "clan";
+            audience: "public" | "clan" | "sealed";
             /** Vault Id */
             vault_id?: number | null;
             /** Unlock Unit */
@@ -2693,6 +2949,13 @@ export interface components {
              */
             note: string;
         };
+        /** ClanAwardOut */
+        ClanAwardOut: {
+            /** Season */
+            season: number;
+            /** Rank */
+            rank: number;
+        };
         /** ClanDetailOut */
         ClanDetailOut: {
             /** Slug */
@@ -2721,6 +2984,10 @@ export interface components {
             member_count: number;
             /** Max Members */
             max_members: number;
+            /** Season Vp */
+            season_vp: number | null;
+            /** Season Rank */
+            season_rank: number | null;
             /** Description */
             description: string;
             /** Role Titles */
@@ -2735,6 +3002,8 @@ export interface components {
             /** Is Suspended */
             is_suspended: boolean;
             leader: components["schemas"]["ClanPersonOut"] | null;
+            /** Awards */
+            awards: components["schemas"]["ClanAwardOut"][];
             viewer: components["schemas"]["ClanViewerOut"];
         };
         /** ClanPersonOut */
@@ -2826,6 +3095,10 @@ export interface components {
             member_count: number;
             /** Max Members */
             max_members: number;
+            /** Season Vp */
+            season_vp: number | null;
+            /** Season Rank */
+            season_rank: number | null;
         };
         /** ClanPageOut */
         ClanPageOut: {
@@ -2913,6 +3186,73 @@ export interface components {
             joined_at: string;
             /** Muted Until */
             muted_until?: string | null;
+        };
+        /** ClanSeasonRecordOut */
+        ClanSeasonRecordOut: {
+            /** Wins */
+            wins: number;
+            /** Draws */
+            draws: number;
+            /** Losses */
+            losses: number;
+            /** Byes */
+            byes: number;
+            /** Number */
+            number: number;
+            /** Is Finished */
+            is_finished: boolean;
+            /** Vp */
+            vp: number;
+            /** Rank */
+            rank: number;
+        };
+        /** ClanWarOut */
+        ClanWarOut: {
+            /** War Id */
+            war_id: number;
+            /** Season */
+            season: number;
+            /** Number */
+            number: number;
+            /** Theme */
+            theme: string;
+            /**
+             * Results At
+             * Format: date-time
+             */
+            results_at: string;
+            opponent: components["schemas"]["ClanMiniOut"] | null;
+            /**
+             * Outcome
+             * @enum {string}
+             */
+            outcome: "win" | "loss" | "draw" | "bye";
+            /** Duels Won */
+            duels_won: number;
+            /** Duels Lost */
+            duels_lost: number;
+            /** Vp */
+            vp: number;
+        };
+        /** ClanWarPageOut */
+        ClanWarPageOut: {
+            record: components["schemas"]["WarRecordOut"];
+            season: components["schemas"]["ClanSeasonRecordOut"] | null;
+            /** Items */
+            items: components["schemas"]["ClanWarOut"][];
+            /** Next Cursor */
+            next_cursor: string | null;
+        };
+        /** WarRecordOut */
+        WarRecordOut: {
+            /** Wins */
+            wins: number;
+            /** Draws */
+            draws: number;
+            /** Losses */
+            losses: number;
+            /** Byes */
+            byes: number;
         };
         /** ClanJoinOut */
         ClanJoinOut: {
@@ -3276,7 +3616,7 @@ export interface components {
              * Kind
              * @enum {string}
              */
-            kind: "follow" | "comment" | "reply" | "clan_application" | "clan_accepted" | "clan_rejected" | "clan_invited" | "clan_role_changed" | "clan_kicked" | "clan_leader_changed" | "clan_disbanded";
+            kind: "follow" | "comment" | "reply" | "clan_application" | "clan_accepted" | "clan_rejected" | "clan_invited" | "clan_role_changed" | "clan_kicked" | "clan_leader_changed" | "clan_disbanded" | "war_matched" | "war_cancelled" | "war_result";
             actor: components["schemas"]["NotificationActorOut"] | null;
             clan: components["schemas"]["NotificationClanOut"] | null;
             post: components["schemas"]["NotificationPostOut"] | null;
@@ -3286,6 +3626,10 @@ export interface components {
             invite_code: string | null;
             /** Is New Leader */
             is_new_leader: boolean;
+            /** Has Bye */
+            has_bye: boolean;
+            /** War Outcome */
+            war_outcome: ("win" | "loss" | "draw" | "bye") | null;
             /** Is Read */
             is_read: boolean;
             /**
@@ -3439,6 +3783,318 @@ export interface components {
             entries: components["schemas"]["ImportEntryIn"][];
             /** Dry Run */
             dry_run: boolean;
+        };
+        /** WarScheduleOut */
+        WarScheduleOut: {
+            /**
+             * Server Time
+             * Format: date-time
+             */
+            server_time: string;
+            /**
+             * Next Opens At
+             * Format: date-time
+             */
+            next_opens_at: string;
+            /** Last Results War Id */
+            last_results_war_id: number | null;
+        };
+        /** WarMatchOut */
+        WarMatchOut: {
+            /** Id */
+            id: number;
+            clan_a: components["schemas"]["ClanMiniOut"] | null;
+            clan_b: components["schemas"]["ClanMiniOut"] | null;
+            /** Is Bye */
+            is_bye: boolean;
+            /** Result */
+            result: ("a" | "b" | "draw" | "bye") | null;
+        };
+        /** WarOut */
+        WarOut: {
+            /** Id */
+            id: number;
+            /** Season */
+            season: number;
+            /** Number */
+            number: number;
+            theme: components["schemas"]["WarThemeOut"];
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "registration" | "submission" | "voting" | "review" | "published" | "cancelled";
+            /**
+             * Starts At
+             * Format: date-time
+             */
+            starts_at: string;
+            /**
+             * Registration Closes At
+             * Format: date-time
+             */
+            registration_closes_at: string;
+            /**
+             * Submissions Close At
+             * Format: date-time
+             */
+            submissions_close_at: string;
+            /**
+             * Voting Closes At
+             * Format: date-time
+             */
+            voting_closes_at: string;
+            /**
+             * Results At
+             * Format: date-time
+             */
+            results_at: string;
+            /**
+             * Server Time
+             * Format: date-time
+             */
+            server_time: string;
+            /** Matches */
+            matches: components["schemas"]["WarMatchOut"][];
+            viewer: components["schemas"]["WarViewerOut"] | null;
+        };
+        /** WarThemeOut */
+        WarThemeOut: {
+            /** Title */
+            title: string;
+            /** Description */
+            description: string;
+        };
+        /**
+         * WarViewerOut
+         * @description What the caller's clan is in this war. The only source for which controls to show.
+         */
+        WarViewerOut: {
+            /** Clan Slug */
+            clan_slug: string;
+            /** Registered */
+            registered: boolean;
+            /** Match Id */
+            match_id: number | null;
+            /** Has Bye */
+            has_bye: boolean;
+            /** Can Manage */
+            can_manage: boolean;
+            /** Can Register */
+            can_register: boolean;
+            /** Can Withdraw */
+            can_withdraw: boolean;
+            /** Can Submit */
+            can_submit: boolean;
+            /** Can Set Lineup */
+            can_set_lineup: boolean;
+        };
+        /** WarEntryOut */
+        WarEntryOut: {
+            /** Id */
+            id: number;
+            artist: components["schemas"]["ClanPersonOut"];
+            /** Is Mine */
+            is_mine: boolean;
+            /**
+             * Post Id
+             * Format: uuid
+             */
+            post_id: string;
+            /** Title */
+            title: string;
+            /** Caption */
+            caption: string;
+            /** Image Url */
+            image_url: string;
+            /** Thumbnail Url */
+            thumbnail_url: string;
+            /** Blur Data Url */
+            blur_data_url: string;
+            /** Slot */
+            slot: number | null;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+        };
+        /** WarEntryIn */
+        WarEntryIn: {
+            /** Title */
+            title: string;
+            /**
+             * Caption
+             * @default
+             */
+            caption: string;
+            /** Category Slug */
+            category_slug: string;
+            /**
+             * Image Upload Id
+             * Format: uuid
+             */
+            image_upload_id: string;
+        };
+        /** WarLineupIn */
+        WarLineupIn: {
+            /** Entry Ids */
+            entry_ids: number[];
+        };
+        /**
+         * BallotDuelOut
+         * @description Two drawings. Never add anything that could tell whose they are or who is winning.
+         */
+        BallotDuelOut: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Theme */
+            theme: string;
+            left: components["schemas"]["BallotImageOut"];
+            right: components["schemas"]["BallotImageOut"];
+        };
+        /** BallotImageOut */
+        BallotImageOut: {
+            /** Image Url */
+            image_url: string;
+        };
+        /** BallotOut */
+        BallotOut: {
+            duel: components["schemas"]["BallotDuelOut"] | null;
+            /** Remaining */
+            remaining: number;
+        };
+        /** VoteIn */
+        VoteIn: {
+            /**
+             * Choice
+             * @enum {string}
+             */
+            choice: "left" | "right";
+        };
+        /** WarLeaderboardOut */
+        WarLeaderboardOut: {
+            season: components["schemas"]["WarSeasonOut"] | null;
+            /** Seasons */
+            seasons: number[];
+            /** Items */
+            items: components["schemas"]["WarStandingOut"][];
+            mine: components["schemas"]["WarStandingOut"] | null;
+        };
+        /** WarSeasonOut */
+        WarSeasonOut: {
+            /** Number */
+            number: number;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "active" | "finished";
+            /**
+             * Starts At
+             * Format: date-time
+             */
+            starts_at: string;
+            /**
+             * Ends At
+             * Format: date-time
+             */
+            ends_at: string;
+        };
+        /** WarStandingOut */
+        WarStandingOut: {
+            /** Rank */
+            rank: number;
+            clan: components["schemas"]["ClanMiniOut"] | null;
+            /** Vp */
+            vp: number;
+            /** Wins */
+            wins: number;
+            /** Draws */
+            draws: number;
+            /** Losses */
+            losses: number;
+            /** Byes */
+            byes: number;
+            /** Duels Won */
+            duels_won: number;
+        };
+        /** WarDuelOut */
+        WarDuelOut: {
+            /** Slot */
+            slot: number;
+            entry_a: components["schemas"]["WarResultEntryOut"] | null;
+            entry_b: components["schemas"]["WarResultEntryOut"] | null;
+            /**
+             * Result
+             * @enum {string}
+             */
+            result: "a" | "b" | "draw";
+            /** Is Walkover */
+            is_walkover: boolean;
+        };
+        /** WarResultEntryOut */
+        WarResultEntryOut: {
+            /** Votes */
+            votes: number;
+            artist: components["schemas"]["ClanPersonOut"] | null;
+            /** Private Creator */
+            private_creator: boolean;
+            post: components["schemas"]["WarResultPostOut"] | null;
+        };
+        /** WarResultMatchOut */
+        WarResultMatchOut: {
+            /** Id */
+            id: number;
+            clan_a: components["schemas"]["ClanMiniOut"] | null;
+            clan_b: components["schemas"]["ClanMiniOut"] | null;
+            /** Is Bye */
+            is_bye: boolean;
+            /**
+             * Result
+             * @enum {string}
+             */
+            result: "a" | "b" | "draw" | "bye";
+            /** Duels */
+            duels: components["schemas"]["WarDuelOut"][];
+        };
+        /** WarResultPostOut */
+        WarResultPostOut: {
+            /**
+             * Public Id
+             * Format: uuid
+             */
+            public_id: string;
+            /** Title */
+            title: string;
+            /** Image Url */
+            image_url: string;
+            /** Thumbnail Url */
+            thumbnail_url: string;
+            /** Blur Data Url */
+            blur_data_url: string;
+            /** Is Spoiler */
+            is_spoiler: boolean;
+        };
+        /** WarResultsOut */
+        WarResultsOut: {
+            /** War Id */
+            war_id: number;
+            /** Season */
+            season: number;
+            /** Number */
+            number: number;
+            theme: components["schemas"]["WarThemeOut"];
+            /**
+             * Results At
+             * Format: date-time
+             */
+            results_at: string;
+            /** Matches */
+            matches: components["schemas"]["WarResultMatchOut"][];
         };
     };
     responses: never;
@@ -5820,6 +6476,48 @@ export interface operations {
             };
         };
     };
+    apps_clans_api_list_wars: {
+        parameters: {
+            query?: {
+                cursor?: string | null;
+            };
+            header?: never;
+            path: {
+                slug: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ClanWarPageOut"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+        };
+    };
     apps_clans_api_join_clan: {
         parameters: {
             query?: never;
@@ -7062,6 +7760,15 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorOut"];
                 };
             };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
         };
     };
     apps_clans_api_remove_post: {
@@ -7112,6 +7819,15 @@ export interface operations {
             };
             /** @description Not Found */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+            /** @description Conflict */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -8592,6 +9308,753 @@ export interface operations {
             };
             /** @description Too Many Requests */
             429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+        };
+    };
+    apps_wars_api_get_schedule: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WarScheduleOut"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+        };
+    };
+    apps_wars_api_get_current_war: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WarOut"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+        };
+    };
+    apps_wars_api_register: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+        };
+    };
+    apps_wars_api_withdraw: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+        };
+    };
+    apps_wars_api_list_entries: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WarEntryOut"][];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+        };
+    };
+    apps_wars_api_enter_war: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["WarEntryIn"];
+            };
+        };
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+        };
+    };
+    apps_wars_api_withdraw_entry: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+        };
+    };
+    apps_wars_api_set_lineup: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["WarLineupIn"];
+            };
+        };
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+        };
+    };
+    apps_wars_api_get_ballot: {
+        parameters: {
+            query?: {
+                skip?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BallotOut"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+        };
+    };
+    apps_wars_api_vote: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                duel_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["VoteIn"];
+            };
+        };
+        responses: {
+            /** @description Created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+            /** @description Too Many Requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+        };
+    };
+    apps_wars_api_get_leaderboard: {
+        parameters: {
+            query?: {
+                season?: number | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WarLeaderboardOut"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+        };
+    };
+    apps_wars_api_get_results: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                war_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WarResultsOut"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+        };
+    };
+    apps_wars_api_get_war: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                war_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WarOut"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+            /** @description Not Found */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };

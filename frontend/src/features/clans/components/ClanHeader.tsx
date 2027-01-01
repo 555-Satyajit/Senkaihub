@@ -5,6 +5,7 @@ import { Crown, Users } from "lucide-react";
 import type { ClanDetails } from "../model/clan";
 import { displayName, FOCUS_LABELS, memberCountLabel, roleTitle } from "../model/clan-labels";
 import { ClanCrest } from "./ClanCrest";
+import { ClanAwards, ClanSeasonPlace } from "./ClanSeason";
 
 /** The top of a clan's page. `action` is the membership button. */
 export function ClanHeader({ clan, action }: { clan: ClanDetails; action: ReactNode }) {
@@ -53,7 +54,9 @@ export function ClanHeader({ clan, action }: { clan: ClanDetails; action: ReactN
               {memberCountLabel(clan)}
             </span>
             <span>{FOCUS_LABELS[clan.focus]}</span>
+            <ClanSeasonPlace clan={clan} />
           </div>
+          <ClanAwards awards={clan.awards} />
         </div>
       </div>
     </header>

@@ -21,6 +21,7 @@ from apps.media.services import discard_clan_uploads
 from apps.notifications.models import Notification
 from apps.notifications.services import notify
 from apps.realtime.publisher import publish_access_changed
+from apps.wars.withdrawals import withdraw_from_clan
 from common.errors import RuleViolation
 
 
@@ -88,6 +89,7 @@ def remove_member(membership: ClanMembership) -> None:
     """Take someone out. The caller has locked the clan and records why they left."""
     # First, so that their streams close before anything else goes out after the commit.
     publish_access_changed([membership.user_id])
+    withdraw_from_clan(membership.clan_id, [membership.user_id])
     membership.delete()
     Clan.objects.filter(pk=membership.clan_id).update(member_count=F("member_count") - 1)
 
@@ -172,6 +174,7 @@ def disband_clan(clan: Clan, *, actor=None) -> None:
             actor=actor,
             clan=clan,
         )
+        withdraw_from_clan(clan.pk)
         members.delete()
         close_applications(
             ClanApplication.objects.filter(clan=clan), ClanApplication.Status.CANCELLED

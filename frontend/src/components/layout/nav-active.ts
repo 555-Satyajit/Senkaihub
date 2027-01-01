@@ -3,6 +3,6 @@ export function isNavItemActive(href: string, pathname: string | null): boolean 
   if (!pathname) return false;
   if (pathname === href) return true;
   if (href === "/feed") return pathname === "/";
-  // A clan's own page belongs to the directory's link.
-  return href === "/clans" && pathname.startsWith("/clan/");
+  // A clan's own page and the clan wars belong to the directory's link.
+  return href === "/clans" && (pathname.startsWith("/clan/") || pathname === "/wars");
 }

@@ -190,9 +190,13 @@ export function FeedPostCard({
               <PostBadges {...post} />
             </div>
             <div className="flex items-center gap-1.5 text-[11px] md:text-xs text-muted-foreground mt-0.5 truncate">
-              {(post.clan || post.isMembersOnly) && (
+              {(post.clan || post.isMembersOnly || post.isSealed) && (
                 <>
-                  <PostClanLabel clan={post.clan} isMembersOnly={post.isMembersOnly} />
+                  <PostClanLabel
+                    clan={post.clan}
+                    isMembersOnly={post.isMembersOnly}
+                    isSealed={post.isSealed}
+                  />
                   <span aria-hidden="true">•</span>
                 </>
               )}

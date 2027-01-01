@@ -23481,6 +23481,2045 @@
       "startArrowhead": null,
       "endArrowhead": "arrow",
       "elbowed": false
+    },
+    {
+      "id": "war_frame",
+      "type": "rectangle",
+      "x": 280,
+      "y": 7230,
+      "width": 1900,
+      "height": 800,
+      "angle": 0,
+      "strokeColor": "#868e96",
+      "backgroundColor": "transparent",
+      "fillStyle": "solid",
+      "strokeWidth": 2,
+      "strokeStyle": "dashed",
+      "roughness": 1,
+      "opacity": 100,
+      "groupIds": [],
+      "frameId": null,
+      "roundness": {
+        "type": 3
+      },
+      "seed": 1034810088,
+      "version": 1,
+      "versionNonce": 420422439,
+      "isDeleted": false,
+      "boundElements": [],
+      "updated": 1798761600000,
+      "link": null,
+      "locked": false
+    },
+    {
+      "id": "war_title",
+      "type": "text",
+      "x": 300,
+      "y": 7245,
+      "width": 870,
+      "height": 35.0,
+      "angle": 0,
+      "strokeColor": "#1e1e1e",
+      "backgroundColor": "transparent",
+      "fillStyle": "solid",
+      "strokeWidth": 2,
+      "strokeStyle": "solid",
+      "roughness": 1,
+      "opacity": 100,
+      "groupIds": [],
+      "frameId": null,
+      "roundness": null,
+      "seed": 1444614514,
+      "version": 1,
+      "versionNonce": 1045713437,
+      "isDeleted": false,
+      "boundElements": [],
+      "updated": 1798761600000,
+      "link": null,
+      "locked": false,
+      "text": "SenkaiHub Clan Wars (Register, Draw in Secret, Vote Blind, Results)",
+      "originalText": "SenkaiHub Clan Wars (Register, Draw in Secret, Vote Blind, Results)",
+      "fontSize": 28,
+      "fontFamily": 5,
+      "autoResize": true,
+      "lineHeight": 1.25,
+      "textAlign": "left",
+      "verticalAlign": "top",
+      "containerId": null
+    },
+    {
+      "id": "war_beat",
+      "type": "rectangle",
+      "x": 330,
+      "y": 7330,
+      "width": 290,
+      "height": 100,
+      "angle": 0,
+      "strokeColor": "#e8590c",
+      "backgroundColor": "transparent",
+      "fillStyle": "solid",
+      "strokeWidth": 2,
+      "strokeStyle": "solid",
+      "roughness": 1,
+      "opacity": 100,
+      "groupIds": [],
+      "frameId": null,
+      "roundness": {
+        "type": 3
+      },
+      "seed": 204973011,
+      "version": 1,
+      "versionNonce": 659446427,
+      "isDeleted": false,
+      "boundElements": [
+        {
+          "type": "text",
+          "id": "war_beat_t"
+        },
+        {
+          "type": "arrow",
+          "id": "war_beat_to_war_sched"
+        }
+      ],
+      "updated": 1798761600000,
+      "link": null,
+      "locked": false
+    },
+    {
+      "id": "war_beat_t",
+      "type": "text",
+      "x": 340,
+      "y": 7350.0,
+      "width": 270,
+      "height": 60,
+      "angle": 0,
+      "strokeColor": "#1e1e1e",
+      "backgroundColor": "transparent",
+      "fillStyle": "solid",
+      "strokeWidth": 2,
+      "strokeStyle": "solid",
+      "roughness": 1,
+      "opacity": 100,
+      "groupIds": [],
+      "frameId": null,
+      "roundness": null,
+      "seed": 1263435007,
+      "version": 1,
+      "versionNonce": 273368187,
+      "isDeleted": false,
+      "boundElements": [],
+      "updated": 1798761600000,
+      "link": null,
+      "locked": false,
+      "text": "Celery Beat, every 5 min\nwars-advance\n(also catches up)",
+      "originalText": "Celery Beat, every 5 min\nwars-advance\n(also catches up)",
+      "fontSize": 16,
+      "fontFamily": 5,
+      "autoResize": true,
+      "lineHeight": 1.25,
+      "textAlign": "center",
+      "verticalAlign": "middle",
+      "containerId": "war_beat"
+    },
+    {
+      "id": "war_sched",
+      "type": "rectangle",
+      "x": 710,
+      "y": 7330,
+      "width": 290,
+      "height": 100,
+      "angle": 0,
+      "strokeColor": "#e8590c",
+      "backgroundColor": "transparent",
+      "fillStyle": "solid",
+      "strokeWidth": 2,
+      "strokeStyle": "solid",
+      "roughness": 1,
+      "opacity": 100,
+      "groupIds": [],
+      "frameId": null,
+      "roundness": {
+        "type": 3
+      },
+      "seed": 1599441936,
+      "version": 1,
+      "versionNonce": 1450692602,
+      "isDeleted": false,
+      "boundElements": [
+        {
+          "type": "text",
+          "id": "war_sched_t"
+        },
+        {
+          "type": "arrow",
+          "id": "war_beat_to_war_sched"
+        },
+        {
+          "type": "arrow",
+          "id": "war_sched_to_war_db"
+        }
+      ],
+      "updated": 1798761600000,
+      "link": null,
+      "locked": false
+    },
+    {
+      "id": "war_sched_t",
+      "type": "text",
+      "x": 720,
+      "y": 7350.0,
+      "width": 270,
+      "height": 60,
+      "angle": 0,
+      "strokeColor": "#1e1e1e",
+      "backgroundColor": "transparent",
+      "fillStyle": "solid",
+      "strokeWidth": 2,
+      "strokeStyle": "solid",
+      "roughness": 1,
+      "opacity": 100,
+      "groupIds": [],
+      "frameId": null,
+      "roundness": null,
+      "seed": 456588196,
+      "version": 1,
+      "versionNonce": 401410267,
+      "isDeleted": false,
+      "boundElements": [],
+      "updated": 1798761600000,
+      "link": null,
+      "locked": false,
+      "text": "schedule.py: each step once\nlock war, check status + time,\nsame transaction",
+      "originalText": "schedule.py: each step once\nlock war, check status + time,\nsame transaction",
+      "fontSize": 16,
+      "fontFamily": 5,
+      "autoResize": true,
+      "lineHeight": 1.25,
+      "textAlign": "center",
+      "verticalAlign": "middle",
+      "containerId": "war_sched"
+    },
+    {
+      "id": "war_db",
+      "type": "rectangle",
+      "x": 1090,
+      "y": 7330,
+      "width": 290,
+      "height": 100,
+      "angle": 0,
+      "strokeColor": "#e8590c",
+      "backgroundColor": "transparent",
+      "fillStyle": "solid",
+      "strokeWidth": 2,
+      "strokeStyle": "solid",
+      "roughness": 1,
+      "opacity": 100,
+      "groupIds": [],
+      "frameId": null,
+      "roundness": {
+        "type": 3
+      },
+      "seed": 1986291015,
+      "version": 1,
+      "versionNonce": 1697414749,
+      "isDeleted": false,
+      "boundElements": [
+        {
+          "type": "text",
+          "id": "war_db_t"
+        },
+        {
+          "type": "arrow",
+          "id": "war_sched_to_war_db"
+        },
+        {
+          "type": "arrow",
+          "id": "war_db_to_war_notify"
+        }
+      ],
+      "updated": 1798761600000,
+      "link": null,
+      "locked": false
+    },
+    {
+      "id": "war_db_t",
+      "type": "text",
+      "x": 1100,
+      "y": 7350.0,
+      "width": 270,
+      "height": 60,
+      "angle": 0,
+      "strokeColor": "#1e1e1e",
+      "backgroundColor": "transparent",
+      "fillStyle": "solid",
+      "strokeWidth": 2,
+      "strokeStyle": "solid",
+      "roughness": 1,
+      "opacity": 100,
+      "groupIds": [],
+      "frameId": null,
+      "roundness": null,
+      "seed": 474504732,
+      "version": 1,
+      "versionNonce": 1294661915,
+      "isDeleted": false,
+      "boundElements": [],
+      "updated": 1798761600000,
+      "link": null,
+      "locked": false,
+      "text": "wars_war, wars_warmatch,\nwars_warduel\n(season, theme, registration)",
+      "originalText": "wars_war, wars_warmatch,\nwars_warduel\n(season, theme, registration)",
+      "fontSize": 16,
+      "fontFamily": 5,
+      "autoResize": true,
+      "lineHeight": 1.25,
+      "textAlign": "center",
+      "verticalAlign": "middle",
+      "containerId": "war_db"
+    },
+    {
+      "id": "war_notify",
+      "type": "rectangle",
+      "x": 1470,
+      "y": 7330,
+      "width": 290,
+      "height": 100,
+      "angle": 0,
+      "strokeColor": "#e8590c",
+      "backgroundColor": "transparent",
+      "fillStyle": "solid",
+      "strokeWidth": 2,
+      "strokeStyle": "solid",
+      "roughness": 1,
+      "opacity": 100,
+      "groupIds": [],
+      "frameId": null,
+      "roundness": {
+        "type": 3
+      },
+      "seed": 1587353943,
+      "version": 1,
+      "versionNonce": 1869575876,
+      "isDeleted": false,
+      "boundElements": [
+        {
+          "type": "text",
+          "id": "war_notify_t"
+        },
+        {
+          "type": "arrow",
+          "id": "war_db_to_war_notify"
+        }
+      ],
+      "updated": 1798761600000,
+      "link": null,
+      "locked": false
+    },
+    {
+      "id": "war_notify_t",
+      "type": "text",
+      "x": 1480,
+      "y": 7350.0,
+      "width": 270,
+      "height": 60,
+      "angle": 0,
+      "strokeColor": "#1e1e1e",
+      "backgroundColor": "transparent",
+      "fillStyle": "solid",
+      "strokeWidth": 2,
+      "strokeStyle": "solid",
+      "roughness": 1,
+      "opacity": 100,
+      "groupIds": [],
+      "frameId": null,
+      "roundness": null,
+      "seed": 1975642622,
+      "version": 1,
+      "versionNonce": 991727089,
+      "isDeleted": false,
+      "boundElements": [],
+      "updated": 1798761600000,
+      "link": null,
+      "locked": false,
+      "text": "Notifications (frame above)\nwar_matched, war_cancelled,\nwar_result: once per war",
+      "originalText": "Notifications (frame above)\nwar_matched, war_cancelled,\nwar_result: once per war",
+      "fontSize": 16,
+      "fontFamily": 5,
+      "autoResize": true,
+      "lineHeight": 1.25,
+      "textAlign": "center",
+      "verticalAlign": "middle",
+      "containerId": "war_notify"
+    },
+    {
+      "id": "war_front",
+      "type": "rectangle",
+      "x": 330,
+      "y": 7510,
+      "width": 290,
+      "height": 100,
+      "angle": 0,
+      "strokeColor": "#e8590c",
+      "backgroundColor": "transparent",
+      "fillStyle": "solid",
+      "strokeWidth": 2,
+      "strokeStyle": "solid",
+      "roughness": 1,
+      "opacity": 100,
+      "groupIds": [],
+      "frameId": null,
+      "roundness": {
+        "type": 3
+      },
+      "seed": 2058503138,
+      "version": 1,
+      "versionNonce": 961286475,
+      "isDeleted": false,
+      "boundElements": [
+        {
+          "type": "text",
+          "id": "war_front_t"
+        },
+        {
+          "type": "arrow",
+          "id": "war_front_to_war_api"
+        }
+      ],
+      "updated": 1798761600000,
+      "link": null,
+      "locked": false
+    },
+    {
+      "id": "war_front_t",
+      "type": "text",
+      "x": 340,
+      "y": 7530.0,
+      "width": 270,
+      "height": 60,
+      "angle": 0,
+      "strokeColor": "#1e1e1e",
+      "backgroundColor": "transparent",
+      "fillStyle": "solid",
+      "strokeWidth": 2,
+      "strokeStyle": "solid",
+      "roughness": 1,
+      "opacity": 100,
+      "groupIds": [],
+      "frameId": null,
+      "roundness": null,
+      "seed": 1436889820,
+      "version": 1,
+      "versionNonce": 1302479667,
+      "isDeleted": false,
+      "boundElements": [],
+      "updated": 1798761600000,
+      "link": null,
+      "locked": false,
+      "text": "Wars tab: /clan/{slug}?tab=wars\nregister, enter, lineup,\nlast results, history",
+      "originalText": "Wars tab: /clan/{slug}?tab=wars\nregister, enter, lineup,\nlast results, history",
+      "fontSize": 16,
+      "fontFamily": 5,
+      "autoResize": true,
+      "lineHeight": 1.25,
+      "textAlign": "center",
+      "verticalAlign": "middle",
+      "containerId": "war_front"
+    },
+    {
+      "id": "war_api",
+      "type": "rectangle",
+      "x": 710,
+      "y": 7510,
+      "width": 290,
+      "height": 100,
+      "angle": 0,
+      "strokeColor": "#e8590c",
+      "backgroundColor": "transparent",
+      "fillStyle": "solid",
+      "strokeWidth": 2,
+      "strokeStyle": "solid",
+      "roughness": 1,
+      "opacity": 100,
+      "groupIds": [],
+      "frameId": null,
+      "roundness": {
+        "type": 3
+      },
+      "seed": 425804236,
+      "version": 1,
+      "versionNonce": 340618108,
+      "isDeleted": false,
+      "boundElements": [
+        {
+          "type": "text",
+          "id": "war_api_t"
+        },
+        {
+          "type": "arrow",
+          "id": "war_front_to_war_api"
+        },
+        {
+          "type": "arrow",
+          "id": "war_api_to_war_entry"
+        },
+        {
+          "type": "arrow",
+          "id": "war_api_to_war_ballot"
+        }
+      ],
+      "updated": 1798761600000,
+      "link": null,
+      "locked": false
+    },
+    {
+      "id": "war_api_t",
+      "type": "text",
+      "x": 720,
+      "y": 7540.0,
+      "width": 270,
+      "height": 40,
+      "angle": 0,
+      "strokeColor": "#1e1e1e",
+      "backgroundColor": "transparent",
+      "fillStyle": "solid",
+      "strokeWidth": 2,
+      "strokeStyle": "solid",
+      "roughness": 1,
+      "opacity": 100,
+      "groupIds": [],
+      "frameId": null,
+      "roundness": null,
+      "seed": 572385336,
+      "version": 1,
+      "versionNonce": 1077467526,
+      "isDeleted": false,
+      "boundElements": [],
+      "updated": 1798761600000,
+      "link": null,
+      "locked": false,
+      "text": "/api/wars/...\nclans.wars flag",
+      "originalText": "/api/wars/...\nclans.wars flag",
+      "fontSize": 16,
+      "fontFamily": 5,
+      "autoResize": true,
+      "lineHeight": 1.25,
+      "textAlign": "center",
+      "verticalAlign": "middle",
+      "containerId": "war_api"
+    },
+    {
+      "id": "war_entry",
+      "type": "rectangle",
+      "x": 1090,
+      "y": 7510,
+      "width": 290,
+      "height": 100,
+      "angle": 0,
+      "strokeColor": "#e8590c",
+      "backgroundColor": "transparent",
+      "fillStyle": "solid",
+      "strokeWidth": 2,
+      "strokeStyle": "solid",
+      "roughness": 1,
+      "opacity": 100,
+      "groupIds": [],
+      "frameId": null,
+      "roundness": {
+        "type": 3
+      },
+      "seed": 1483185189,
+      "version": 1,
+      "versionNonce": 719626440,
+      "isDeleted": false,
+      "boundElements": [
+        {
+          "type": "text",
+          "id": "war_entry_t"
+        },
+        {
+          "type": "arrow",
+          "id": "war_api_to_war_entry"
+        },
+        {
+          "type": "arrow",
+          "id": "war_entry_to_war_post"
+        },
+        {
+          "type": "arrow",
+          "id": "war_entry_to_war_copy"
+        }
+      ],
+      "updated": 1798761600000,
+      "link": null,
+      "locked": false
+    },
+    {
+      "id": "war_entry_t",
+      "type": "text",
+      "x": 1100,
+      "y": 7530.0,
+      "width": 270,
+      "height": 60,
+      "angle": 0,
+      "strokeColor": "#1e1e1e",
+      "backgroundColor": "transparent",
+      "fillStyle": "solid",
+      "strokeWidth": 2,
+      "strokeStyle": "solid",
+      "roughness": 1,
+      "opacity": 100,
+      "groupIds": [],
+      "frameId": null,
+      "roundness": null,
+      "seed": 826794056,
+      "version": 1,
+      "versionNonce": 2059342668,
+      "isDeleted": false,
+      "boundElements": [],
+      "updated": 1798761600000,
+      "link": null,
+      "locked": false,
+      "text": "entry_services.py\ncreate_post(sealed_for=clan)\nlineup of up to 3",
+      "originalText": "entry_services.py\ncreate_post(sealed_for=clan)\nlineup of up to 3",
+      "fontSize": 16,
+      "fontFamily": 5,
+      "autoResize": true,
+      "lineHeight": 1.25,
+      "textAlign": "center",
+      "verticalAlign": "middle",
+      "containerId": "war_entry"
+    },
+    {
+      "id": "war_post",
+      "type": "rectangle",
+      "x": 1470,
+      "y": 7510,
+      "width": 290,
+      "height": 100,
+      "angle": 0,
+      "strokeColor": "#e8590c",
+      "backgroundColor": "transparent",
+      "fillStyle": "solid",
+      "strokeWidth": 2,
+      "strokeStyle": "solid",
+      "roughness": 1,
+      "opacity": 100,
+      "groupIds": [],
+      "frameId": null,
+      "roundness": {
+        "type": 3
+      },
+      "seed": 1473623782,
+      "version": 1,
+      "versionNonce": 353549550,
+      "isDeleted": false,
+      "boundElements": [
+        {
+          "type": "text",
+          "id": "war_post_t"
+        },
+        {
+          "type": "arrow",
+          "id": "war_entry_to_war_post"
+        }
+      ],
+      "updated": 1798761600000,
+      "link": null,
+      "locked": false
+    },
+    {
+      "id": "war_post_t",
+      "type": "text",
+      "x": 1480,
+      "y": 7530.0,
+      "width": 270,
+      "height": 60,
+      "angle": 0,
+      "strokeColor": "#1e1e1e",
+      "backgroundColor": "transparent",
+      "fillStyle": "solid",
+      "strokeWidth": 2,
+      "strokeStyle": "solid",
+      "roughness": 1,
+      "opacity": 100,
+      "groupIds": [],
+      "frameId": null,
+      "roundness": null,
+      "seed": 599515369,
+      "version": 1,
+      "versionNonce": 429639595,
+      "isDeleted": false,
+      "boundElements": [],
+      "updated": 1798761600000,
+      "link": null,
+      "locked": false,
+      "text": "posts_post, audience = sealed\nonly artist + manage_war;\nin no list, otherwise 404",
+      "originalText": "posts_post, audience = sealed\nonly artist + manage_war;\nin no list, otherwise 404",
+      "fontSize": 16,
+      "fontFamily": 5,
+      "autoResize": true,
+      "lineHeight": 1.25,
+      "textAlign": "center",
+      "verticalAlign": "middle",
+      "containerId": "war_post"
+    },
+    {
+      "id": "war_page",
+      "type": "rectangle",
+      "x": 330,
+      "y": 7690,
+      "width": 290,
+      "height": 100,
+      "angle": 0,
+      "strokeColor": "#e8590c",
+      "backgroundColor": "transparent",
+      "fillStyle": "solid",
+      "strokeWidth": 2,
+      "strokeStyle": "solid",
+      "roughness": 1,
+      "opacity": 100,
+      "groupIds": [],
+      "frameId": null,
+      "roundness": {
+        "type": 3
+      },
+      "seed": 1285017158,
+      "version": 1,
+      "versionNonce": 1432014282,
+      "isDeleted": false,
+      "boundElements": [
+        {
+          "type": "text",
+          "id": "war_page_t"
+        },
+        {
+          "type": "arrow",
+          "id": "war_page_to_war_ballot"
+        },
+        {
+          "type": "arrow",
+          "id": "war_page_to_war_vote"
+        }
+      ],
+      "updated": 1798761600000,
+      "link": null,
+      "locked": false
+    },
+    {
+      "id": "war_page_t",
+      "type": "text",
+      "x": 340,
+      "y": 7710.0,
+      "width": 270,
+      "height": 60,
+      "angle": 0,
+      "strokeColor": "#1e1e1e",
+      "backgroundColor": "transparent",
+      "fillStyle": "solid",
+      "strokeWidth": 2,
+      "strokeStyle": "solid",
+      "roughness": 1,
+      "opacity": 100,
+      "groupIds": [],
+      "frameId": null,
+      "roundness": null,
+      "seed": 263505786,
+      "version": 1,
+      "versionNonce": 899338897,
+      "isDeleted": false,
+      "boundElements": [],
+      "updated": 1798761600000,
+      "link": null,
+      "locked": false,
+      "text": "/wars: Vote, Leaderboard\ntwo drawings + theme,\nshown once both loaded",
+      "originalText": "/wars: Vote, Leaderboard\ntwo drawings + theme,\nshown once both loaded",
+      "fontSize": 16,
+      "fontFamily": 5,
+      "autoResize": true,
+      "lineHeight": 1.25,
+      "textAlign": "center",
+      "verticalAlign": "middle",
+      "containerId": "war_page"
+    },
+    {
+      "id": "war_ballot",
+      "type": "rectangle",
+      "x": 710,
+      "y": 7690,
+      "width": 290,
+      "height": 100,
+      "angle": 0,
+      "strokeColor": "#e8590c",
+      "backgroundColor": "transparent",
+      "fillStyle": "solid",
+      "strokeWidth": 2,
+      "strokeStyle": "solid",
+      "roughness": 1,
+      "opacity": 100,
+      "groupIds": [],
+      "frameId": null,
+      "roundness": {
+        "type": 3
+      },
+      "seed": 1865707380,
+      "version": 1,
+      "versionNonce": 352805724,
+      "isDeleted": false,
+      "boundElements": [
+        {
+          "type": "text",
+          "id": "war_ballot_t"
+        },
+        {
+          "type": "arrow",
+          "id": "war_page_to_war_ballot"
+        },
+        {
+          "type": "arrow",
+          "id": "war_api_to_war_ballot"
+        }
+      ],
+      "updated": 1798761600000,
+      "link": null,
+      "locked": false
+    },
+    {
+      "id": "war_ballot_t",
+      "type": "text",
+      "x": 720,
+      "y": 7710.0,
+      "width": 270,
+      "height": 60,
+      "angle": 0,
+      "strokeColor": "#1e1e1e",
+      "backgroundColor": "transparent",
+      "fillStyle": "solid",
+      "strokeWidth": 2,
+      "strokeStyle": "solid",
+      "roughness": 1,
+      "opacity": 100,
+      "groupIds": [],
+      "frameId": null,
+      "roundness": null,
+      "seed": 1168322470,
+      "version": 1,
+      "versionNonce": 1459725745,
+      "isDeleted": false,
+      "boundElements": [],
+      "updated": 1798761600000,
+      "link": null,
+      "locked": false,
+      "text": "ballot.py\nsides by keyed hash;\nno clan, artist or count",
+      "originalText": "ballot.py\nsides by keyed hash;\nno clan, artist or count",
+      "fontSize": 16,
+      "fontFamily": 5,
+      "autoResize": true,
+      "lineHeight": 1.25,
+      "textAlign": "center",
+      "verticalAlign": "middle",
+      "containerId": "war_ballot"
+    },
+    {
+      "id": "war_copy",
+      "type": "rectangle",
+      "x": 1090,
+      "y": 7690,
+      "width": 290,
+      "height": 100,
+      "angle": 0,
+      "strokeColor": "#e8590c",
+      "backgroundColor": "transparent",
+      "fillStyle": "solid",
+      "strokeWidth": 2,
+      "strokeStyle": "solid",
+      "roughness": 1,
+      "opacity": 100,
+      "groupIds": [],
+      "frameId": null,
+      "roundness": {
+        "type": 3
+      },
+      "seed": 376195143,
+      "version": 1,
+      "versionNonce": 937987583,
+      "isDeleted": false,
+      "boundElements": [
+        {
+          "type": "text",
+          "id": "war_copy_t"
+        },
+        {
+          "type": "arrow",
+          "id": "war_entry_to_war_copy"
+        },
+        {
+          "type": "arrow",
+          "id": "war_copy_to_war_r2"
+        }
+      ],
+      "updated": 1798761600000,
+      "link": null,
+      "locked": false
+    },
+    {
+      "id": "war_copy_t",
+      "type": "text",
+      "x": 1100,
+      "y": 7710.0,
+      "width": 270,
+      "height": 60,
+      "angle": 0,
+      "strokeColor": "#1e1e1e",
+      "backgroundColor": "transparent",
+      "fillStyle": "solid",
+      "strokeWidth": 2,
+      "strokeStyle": "solid",
+      "roughness": 1,
+      "opacity": 100,
+      "groupIds": [],
+      "frameId": null,
+      "roundness": null,
+      "seed": 1012564349,
+      "version": 1,
+      "versionNonce": 885518710,
+      "isDeleted": false,
+      "boundElements": [],
+      "updated": 1798761600000,
+      "link": null,
+      "locked": false,
+      "text": "blind_copies.py\nnew pixels-only WebP,\nrandom order",
+      "originalText": "blind_copies.py\nnew pixels-only WebP,\nrandom order",
+      "fontSize": 16,
+      "fontFamily": 5,
+      "autoResize": true,
+      "lineHeight": 1.25,
+      "textAlign": "center",
+      "verticalAlign": "middle",
+      "containerId": "war_copy"
+    },
+    {
+      "id": "war_r2",
+      "type": "rectangle",
+      "x": 1470,
+      "y": 7690,
+      "width": 290,
+      "height": 100,
+      "angle": 0,
+      "strokeColor": "#e8590c",
+      "backgroundColor": "transparent",
+      "fillStyle": "solid",
+      "strokeWidth": 2,
+      "strokeStyle": "solid",
+      "roughness": 1,
+      "opacity": 100,
+      "groupIds": [],
+      "frameId": null,
+      "roundness": {
+        "type": 3
+      },
+      "seed": 1895376989,
+      "version": 1,
+      "versionNonce": 364283759,
+      "isDeleted": false,
+      "boundElements": [
+        {
+          "type": "text",
+          "id": "war_r2_t"
+        },
+        {
+          "type": "arrow",
+          "id": "war_copy_to_war_r2"
+        }
+      ],
+      "updated": 1798761600000,
+      "link": null,
+      "locked": false
+    },
+    {
+      "id": "war_r2_t",
+      "type": "text",
+      "x": 1480,
+      "y": 7710.0,
+      "width": 270,
+      "height": 60,
+      "angle": 0,
+      "strokeColor": "#1e1e1e",
+      "backgroundColor": "transparent",
+      "fillStyle": "solid",
+      "strokeWidth": 2,
+      "strokeStyle": "solid",
+      "roughness": 1,
+      "opacity": 100,
+      "groupIds": [],
+      "frameId": null,
+      "roundness": null,
+      "seed": 628038123,
+      "version": 1,
+      "versionNonce": 2031921805,
+      "isDeleted": false,
+      "boundElements": [],
+      "updated": 1798761600000,
+      "link": null,
+      "locked": false,
+      "text": "Cloudflare R2\nwars/{random}.webp\ndeleted after the war",
+      "originalText": "Cloudflare R2\nwars/{random}.webp\ndeleted after the war",
+      "fontSize": 16,
+      "fontFamily": 5,
+      "autoResize": true,
+      "lineHeight": 1.25,
+      "textAlign": "center",
+      "verticalAlign": "middle",
+      "containerId": "war_r2"
+    },
+    {
+      "id": "war_vote",
+      "type": "rectangle",
+      "x": 330,
+      "y": 7870,
+      "width": 290,
+      "height": 100,
+      "angle": 0,
+      "strokeColor": "#e8590c",
+      "backgroundColor": "transparent",
+      "fillStyle": "solid",
+      "strokeWidth": 2,
+      "strokeStyle": "solid",
+      "roughness": 1,
+      "opacity": 100,
+      "groupIds": [],
+      "frameId": null,
+      "roundness": {
+        "type": 3
+      },
+      "seed": 1781470020,
+      "version": 1,
+      "versionNonce": 1511861950,
+      "isDeleted": false,
+      "boundElements": [
+        {
+          "type": "text",
+          "id": "war_vote_t"
+        },
+        {
+          "type": "arrow",
+          "id": "war_page_to_war_vote"
+        },
+        {
+          "type": "arrow",
+          "id": "war_vote_to_war_res"
+        }
+      ],
+      "updated": 1798761600000,
+      "link": null,
+      "locked": false
+    },
+    {
+      "id": "war_vote_t",
+      "type": "text",
+      "x": 340,
+      "y": 7890.0,
+      "width": 270,
+      "height": 60,
+      "angle": 0,
+      "strokeColor": "#1e1e1e",
+      "backgroundColor": "transparent",
+      "fillStyle": "solid",
+      "strokeWidth": 2,
+      "strokeStyle": "solid",
+      "roughness": 1,
+      "opacity": 100,
+      "groupIds": [],
+      "frameId": null,
+      "roundness": null,
+      "seed": 1551272828,
+      "version": 1,
+      "versionNonce": 468329685,
+      "isDeleted": false,
+      "boundElements": [],
+      "updated": 1798761600000,
+      "link": null,
+      "locked": false,
+      "text": "vote_services.py\nwars_warvote: one per\nvoter and duel",
+      "originalText": "vote_services.py\nwars_warvote: one per\nvoter and duel",
+      "fontSize": 16,
+      "fontFamily": 5,
+      "autoResize": true,
+      "lineHeight": 1.25,
+      "textAlign": "center",
+      "verticalAlign": "middle",
+      "containerId": "war_vote"
+    },
+    {
+      "id": "war_res",
+      "type": "rectangle",
+      "x": 710,
+      "y": 7870,
+      "width": 290,
+      "height": 100,
+      "angle": 0,
+      "strokeColor": "#e8590c",
+      "backgroundColor": "transparent",
+      "fillStyle": "solid",
+      "strokeWidth": 2,
+      "strokeStyle": "solid",
+      "roughness": 1,
+      "opacity": 100,
+      "groupIds": [],
+      "frameId": null,
+      "roundness": {
+        "type": 3
+      },
+      "seed": 1485984200,
+      "version": 1,
+      "versionNonce": 1817424443,
+      "isDeleted": false,
+      "boundElements": [
+        {
+          "type": "text",
+          "id": "war_res_t"
+        },
+        {
+          "type": "arrow",
+          "id": "war_vote_to_war_res"
+        },
+        {
+          "type": "arrow",
+          "id": "war_res_to_war_stand"
+        }
+      ],
+      "updated": 1798761600000,
+      "link": null,
+      "locked": false
+    },
+    {
+      "id": "war_res_t",
+      "type": "text",
+      "x": 720,
+      "y": 7890.0,
+      "width": 270,
+      "height": 60,
+      "angle": 0,
+      "strokeColor": "#1e1e1e",
+      "backgroundColor": "transparent",
+      "fillStyle": "solid",
+      "strokeWidth": 2,
+      "strokeStyle": "solid",
+      "roughness": 1,
+      "opacity": 100,
+      "groupIds": [],
+      "frameId": null,
+      "roundness": null,
+      "seed": 322714279,
+      "version": 1,
+      "versionNonce": 578202700,
+      "isDeleted": false,
+      "boundElements": [],
+      "updated": 1798761600000,
+      "link": null,
+      "locked": false,
+      "text": "results.py\ncounted from votes each time,\nso repeating changes nothing",
+      "originalText": "results.py\ncounted from votes each time,\nso repeating changes nothing",
+      "fontSize": 16,
+      "fontFamily": 5,
+      "autoResize": true,
+      "lineHeight": 1.25,
+      "textAlign": "center",
+      "verticalAlign": "middle",
+      "containerId": "war_res"
+    },
+    {
+      "id": "war_stand",
+      "type": "rectangle",
+      "x": 1090,
+      "y": 7870,
+      "width": 290,
+      "height": 100,
+      "angle": 0,
+      "strokeColor": "#e8590c",
+      "backgroundColor": "transparent",
+      "fillStyle": "solid",
+      "strokeWidth": 2,
+      "strokeStyle": "solid",
+      "roughness": 1,
+      "opacity": 100,
+      "groupIds": [],
+      "frameId": null,
+      "roundness": {
+        "type": 3
+      },
+      "seed": 5984212,
+      "version": 1,
+      "versionNonce": 1124118948,
+      "isDeleted": false,
+      "boundElements": [
+        {
+          "type": "text",
+          "id": "war_stand_t"
+        },
+        {
+          "type": "arrow",
+          "id": "war_res_to_war_stand"
+        },
+        {
+          "type": "arrow",
+          "id": "war_admin_to_war_stand"
+        }
+      ],
+      "updated": 1798761600000,
+      "link": null,
+      "locked": false
+    },
+    {
+      "id": "war_stand_t",
+      "type": "text",
+      "x": 1100,
+      "y": 7890.0,
+      "width": 270,
+      "height": 60,
+      "angle": 0,
+      "strokeColor": "#1e1e1e",
+      "backgroundColor": "transparent",
+      "fillStyle": "solid",
+      "strokeWidth": 2,
+      "strokeStyle": "solid",
+      "roughness": 1,
+      "opacity": 100,
+      "groupIds": [],
+      "frameId": null,
+      "roundness": null,
+      "seed": 242195292,
+      "version": 1,
+      "versionNonce": 2091468598,
+      "isDeleted": false,
+      "boundElements": [],
+      "updated": 1798761600000,
+      "link": null,
+      "locked": false,
+      "text": "standings.py\nseason table rebuilt in full,\ntop 3 get wars_clanaward",
+      "originalText": "standings.py\nseason table rebuilt in full,\ntop 3 get wars_clanaward",
+      "fontSize": 16,
+      "fontFamily": 5,
+      "autoResize": true,
+      "lineHeight": 1.25,
+      "textAlign": "center",
+      "verticalAlign": "middle",
+      "containerId": "war_stand"
+    },
+    {
+      "id": "war_admin",
+      "type": "rectangle",
+      "x": 1470,
+      "y": 7870,
+      "width": 290,
+      "height": 100,
+      "angle": 0,
+      "strokeColor": "#e8590c",
+      "backgroundColor": "transparent",
+      "fillStyle": "solid",
+      "strokeWidth": 2,
+      "strokeStyle": "solid",
+      "roughness": 1,
+      "opacity": 100,
+      "groupIds": [],
+      "frameId": null,
+      "roundness": {
+        "type": 3
+      },
+      "seed": 160287453,
+      "version": 1,
+      "versionNonce": 60806478,
+      "isDeleted": false,
+      "boundElements": [
+        {
+          "type": "text",
+          "id": "war_admin_t"
+        },
+        {
+          "type": "arrow",
+          "id": "war_admin_to_war_stand"
+        }
+      ],
+      "updated": 1798761600000,
+      "link": null,
+      "locked": false
+    },
+    {
+      "id": "war_admin_t",
+      "type": "text",
+      "x": 1480,
+      "y": 7890.0,
+      "width": 270,
+      "height": 60,
+      "angle": 0,
+      "strokeColor": "#1e1e1e",
+      "backgroundColor": "transparent",
+      "fillStyle": "solid",
+      "strokeWidth": 2,
+      "strokeStyle": "solid",
+      "roughness": 1,
+      "opacity": 100,
+      "groupIds": [],
+      "frameId": null,
+      "roundness": null,
+      "seed": 1373135341,
+      "version": 1,
+      "versionNonce": 1526713649,
+      "isDeleted": false,
+      "boundElements": [],
+      "updated": 1798761600000,
+      "link": null,
+      "locked": false,
+      "text": "SenkaiHub admin\nvoid votes, recalculate,\nchoose theme, cancel",
+      "originalText": "SenkaiHub admin\nvoid votes, recalculate,\nchoose theme, cancel",
+      "fontSize": 16,
+      "fontFamily": 5,
+      "autoResize": true,
+      "lineHeight": 1.25,
+      "textAlign": "center",
+      "verticalAlign": "middle",
+      "containerId": "war_admin"
+    },
+    {
+      "id": "war_beat_to_war_sched",
+      "type": "arrow",
+      "x": 624,
+      "y": 7380.0,
+      "width": 82,
+      "height": 0,
+      "angle": 0,
+      "strokeColor": "#1e1e1e",
+      "backgroundColor": "transparent",
+      "fillStyle": "solid",
+      "strokeWidth": 2,
+      "strokeStyle": "solid",
+      "roughness": 1,
+      "opacity": 100,
+      "groupIds": [],
+      "frameId": null,
+      "roundness": {
+        "type": 2
+      },
+      "seed": 1154262428,
+      "version": 1,
+      "versionNonce": 160325371,
+      "isDeleted": false,
+      "boundElements": [],
+      "updated": 1798761600000,
+      "link": null,
+      "locked": false,
+      "points": [
+        [
+          0,
+          0
+        ],
+        [
+          82,
+          0
+        ]
+      ],
+      "lastCommittedPoint": null,
+      "startBinding": {
+        "elementId": "war_beat",
+        "focus": 0,
+        "gap": 4
+      },
+      "endBinding": {
+        "elementId": "war_sched",
+        "focus": 0,
+        "gap": 4
+      },
+      "startArrowhead": null,
+      "endArrowhead": "arrow",
+      "elbowed": false
+    },
+    {
+      "id": "war_sched_to_war_db",
+      "type": "arrow",
+      "x": 1004,
+      "y": 7380.0,
+      "width": 82,
+      "height": 0,
+      "angle": 0,
+      "strokeColor": "#1e1e1e",
+      "backgroundColor": "transparent",
+      "fillStyle": "solid",
+      "strokeWidth": 2,
+      "strokeStyle": "solid",
+      "roughness": 1,
+      "opacity": 100,
+      "groupIds": [],
+      "frameId": null,
+      "roundness": {
+        "type": 2
+      },
+      "seed": 2016368585,
+      "version": 1,
+      "versionNonce": 600676747,
+      "isDeleted": false,
+      "boundElements": [],
+      "updated": 1798761600000,
+      "link": null,
+      "locked": false,
+      "points": [
+        [
+          0,
+          0
+        ],
+        [
+          82,
+          0
+        ]
+      ],
+      "lastCommittedPoint": null,
+      "startBinding": {
+        "elementId": "war_sched",
+        "focus": 0,
+        "gap": 4
+      },
+      "endBinding": {
+        "elementId": "war_db",
+        "focus": 0,
+        "gap": 4
+      },
+      "startArrowhead": null,
+      "endArrowhead": "arrow",
+      "elbowed": false
+    },
+    {
+      "id": "war_db_to_war_notify",
+      "type": "arrow",
+      "x": 1384,
+      "y": 7380.0,
+      "width": 82,
+      "height": 0,
+      "angle": 0,
+      "strokeColor": "#1e1e1e",
+      "backgroundColor": "transparent",
+      "fillStyle": "solid",
+      "strokeWidth": 2,
+      "strokeStyle": "solid",
+      "roughness": 1,
+      "opacity": 100,
+      "groupIds": [],
+      "frameId": null,
+      "roundness": {
+        "type": 2
+      },
+      "seed": 1133494200,
+      "version": 1,
+      "versionNonce": 1131481327,
+      "isDeleted": false,
+      "boundElements": [],
+      "updated": 1798761600000,
+      "link": null,
+      "locked": false,
+      "points": [
+        [
+          0,
+          0
+        ],
+        [
+          82,
+          0
+        ]
+      ],
+      "lastCommittedPoint": null,
+      "startBinding": {
+        "elementId": "war_db",
+        "focus": 0,
+        "gap": 4
+      },
+      "endBinding": {
+        "elementId": "war_notify",
+        "focus": 0,
+        "gap": 4
+      },
+      "startArrowhead": null,
+      "endArrowhead": "arrow",
+      "elbowed": false
+    },
+    {
+      "id": "war_front_to_war_api",
+      "type": "arrow",
+      "x": 624,
+      "y": 7560.0,
+      "width": 82,
+      "height": 0,
+      "angle": 0,
+      "strokeColor": "#1e1e1e",
+      "backgroundColor": "transparent",
+      "fillStyle": "solid",
+      "strokeWidth": 2,
+      "strokeStyle": "solid",
+      "roughness": 1,
+      "opacity": 100,
+      "groupIds": [],
+      "frameId": null,
+      "roundness": {
+        "type": 2
+      },
+      "seed": 1923148787,
+      "version": 1,
+      "versionNonce": 1885424130,
+      "isDeleted": false,
+      "boundElements": [],
+      "updated": 1798761600000,
+      "link": null,
+      "locked": false,
+      "points": [
+        [
+          0,
+          0
+        ],
+        [
+          82,
+          0
+        ]
+      ],
+      "lastCommittedPoint": null,
+      "startBinding": {
+        "elementId": "war_front",
+        "focus": 0,
+        "gap": 4
+      },
+      "endBinding": {
+        "elementId": "war_api",
+        "focus": 0,
+        "gap": 4
+      },
+      "startArrowhead": null,
+      "endArrowhead": "arrow",
+      "elbowed": false
+    },
+    {
+      "id": "war_api_to_war_entry",
+      "type": "arrow",
+      "x": 1004,
+      "y": 7560.0,
+      "width": 82,
+      "height": 0,
+      "angle": 0,
+      "strokeColor": "#1e1e1e",
+      "backgroundColor": "transparent",
+      "fillStyle": "solid",
+      "strokeWidth": 2,
+      "strokeStyle": "solid",
+      "roughness": 1,
+      "opacity": 100,
+      "groupIds": [],
+      "frameId": null,
+      "roundness": {
+        "type": 2
+      },
+      "seed": 1134952354,
+      "version": 1,
+      "versionNonce": 1454877929,
+      "isDeleted": false,
+      "boundElements": [],
+      "updated": 1798761600000,
+      "link": null,
+      "locked": false,
+      "points": [
+        [
+          0,
+          0
+        ],
+        [
+          82,
+          0
+        ]
+      ],
+      "lastCommittedPoint": null,
+      "startBinding": {
+        "elementId": "war_api",
+        "focus": 0,
+        "gap": 4
+      },
+      "endBinding": {
+        "elementId": "war_entry",
+        "focus": 0,
+        "gap": 4
+      },
+      "startArrowhead": null,
+      "endArrowhead": "arrow",
+      "elbowed": false
+    },
+    {
+      "id": "war_entry_to_war_post",
+      "type": "arrow",
+      "x": 1384,
+      "y": 7560.0,
+      "width": 82,
+      "height": 0,
+      "angle": 0,
+      "strokeColor": "#1e1e1e",
+      "backgroundColor": "transparent",
+      "fillStyle": "solid",
+      "strokeWidth": 2,
+      "strokeStyle": "solid",
+      "roughness": 1,
+      "opacity": 100,
+      "groupIds": [],
+      "frameId": null,
+      "roundness": {
+        "type": 2
+      },
+      "seed": 148541696,
+      "version": 1,
+      "versionNonce": 501981031,
+      "isDeleted": false,
+      "boundElements": [],
+      "updated": 1798761600000,
+      "link": null,
+      "locked": false,
+      "points": [
+        [
+          0,
+          0
+        ],
+        [
+          82,
+          0
+        ]
+      ],
+      "lastCommittedPoint": null,
+      "startBinding": {
+        "elementId": "war_entry",
+        "focus": 0,
+        "gap": 4
+      },
+      "endBinding": {
+        "elementId": "war_post",
+        "focus": 0,
+        "gap": 4
+      },
+      "startArrowhead": null,
+      "endArrowhead": "arrow",
+      "elbowed": false
+    },
+    {
+      "id": "war_page_to_war_ballot",
+      "type": "arrow",
+      "x": 624,
+      "y": 7740.0,
+      "width": 82,
+      "height": 0,
+      "angle": 0,
+      "strokeColor": "#1e1e1e",
+      "backgroundColor": "transparent",
+      "fillStyle": "solid",
+      "strokeWidth": 2,
+      "strokeStyle": "solid",
+      "roughness": 1,
+      "opacity": 100,
+      "groupIds": [],
+      "frameId": null,
+      "roundness": {
+        "type": 2
+      },
+      "seed": 658775850,
+      "version": 1,
+      "versionNonce": 1169620930,
+      "isDeleted": false,
+      "boundElements": [],
+      "updated": 1798761600000,
+      "link": null,
+      "locked": false,
+      "points": [
+        [
+          0,
+          0
+        ],
+        [
+          82,
+          0
+        ]
+      ],
+      "lastCommittedPoint": null,
+      "startBinding": {
+        "elementId": "war_page",
+        "focus": 0,
+        "gap": 4
+      },
+      "endBinding": {
+        "elementId": "war_ballot",
+        "focus": 0,
+        "gap": 4
+      },
+      "startArrowhead": null,
+      "endArrowhead": "arrow",
+      "elbowed": false
+    },
+    {
+      "id": "war_api_to_war_ballot",
+      "type": "arrow",
+      "x": 855.0,
+      "y": 7614,
+      "width": 0,
+      "height": 72,
+      "angle": 0,
+      "strokeColor": "#1e1e1e",
+      "backgroundColor": "transparent",
+      "fillStyle": "solid",
+      "strokeWidth": 2,
+      "strokeStyle": "solid",
+      "roughness": 1,
+      "opacity": 100,
+      "groupIds": [],
+      "frameId": null,
+      "roundness": {
+        "type": 2
+      },
+      "seed": 1722847157,
+      "version": 1,
+      "versionNonce": 499022747,
+      "isDeleted": false,
+      "boundElements": [],
+      "updated": 1798761600000,
+      "link": null,
+      "locked": false,
+      "points": [
+        [
+          0,
+          0
+        ],
+        [
+          0,
+          72
+        ]
+      ],
+      "lastCommittedPoint": null,
+      "startBinding": {
+        "elementId": "war_api",
+        "focus": 0,
+        "gap": 4
+      },
+      "endBinding": {
+        "elementId": "war_ballot",
+        "focus": 0,
+        "gap": 4
+      },
+      "startArrowhead": null,
+      "endArrowhead": "arrow",
+      "elbowed": false
+    },
+    {
+      "id": "war_entry_to_war_copy",
+      "type": "arrow",
+      "x": 1235.0,
+      "y": 7614,
+      "width": 0,
+      "height": 72,
+      "angle": 0,
+      "strokeColor": "#1e1e1e",
+      "backgroundColor": "transparent",
+      "fillStyle": "solid",
+      "strokeWidth": 2,
+      "strokeStyle": "solid",
+      "roughness": 1,
+      "opacity": 100,
+      "groupIds": [],
+      "frameId": null,
+      "roundness": {
+        "type": 2
+      },
+      "seed": 1879417063,
+      "version": 1,
+      "versionNonce": 299589273,
+      "isDeleted": false,
+      "boundElements": [],
+      "updated": 1798761600000,
+      "link": null,
+      "locked": false,
+      "points": [
+        [
+          0,
+          0
+        ],
+        [
+          0,
+          72
+        ]
+      ],
+      "lastCommittedPoint": null,
+      "startBinding": {
+        "elementId": "war_entry",
+        "focus": 0,
+        "gap": 4
+      },
+      "endBinding": {
+        "elementId": "war_copy",
+        "focus": 0,
+        "gap": 4
+      },
+      "startArrowhead": null,
+      "endArrowhead": "arrow",
+      "elbowed": false
+    },
+    {
+      "id": "war_copy_to_war_r2",
+      "type": "arrow",
+      "x": 1384,
+      "y": 7740.0,
+      "width": 82,
+      "height": 0,
+      "angle": 0,
+      "strokeColor": "#1e1e1e",
+      "backgroundColor": "transparent",
+      "fillStyle": "solid",
+      "strokeWidth": 2,
+      "strokeStyle": "solid",
+      "roughness": 1,
+      "opacity": 100,
+      "groupIds": [],
+      "frameId": null,
+      "roundness": {
+        "type": 2
+      },
+      "seed": 1927321488,
+      "version": 1,
+      "versionNonce": 1844873235,
+      "isDeleted": false,
+      "boundElements": [],
+      "updated": 1798761600000,
+      "link": null,
+      "locked": false,
+      "points": [
+        [
+          0,
+          0
+        ],
+        [
+          82,
+          0
+        ]
+      ],
+      "lastCommittedPoint": null,
+      "startBinding": {
+        "elementId": "war_copy",
+        "focus": 0,
+        "gap": 4
+      },
+      "endBinding": {
+        "elementId": "war_r2",
+        "focus": 0,
+        "gap": 4
+      },
+      "startArrowhead": null,
+      "endArrowhead": "arrow",
+      "elbowed": false
+    },
+    {
+      "id": "war_page_to_war_vote",
+      "type": "arrow",
+      "x": 475.0,
+      "y": 7794,
+      "width": 0,
+      "height": 72,
+      "angle": 0,
+      "strokeColor": "#1e1e1e",
+      "backgroundColor": "transparent",
+      "fillStyle": "solid",
+      "strokeWidth": 2,
+      "strokeStyle": "solid",
+      "roughness": 1,
+      "opacity": 100,
+      "groupIds": [],
+      "frameId": null,
+      "roundness": {
+        "type": 2
+      },
+      "seed": 1775611735,
+      "version": 1,
+      "versionNonce": 918251400,
+      "isDeleted": false,
+      "boundElements": [],
+      "updated": 1798761600000,
+      "link": null,
+      "locked": false,
+      "points": [
+        [
+          0,
+          0
+        ],
+        [
+          0,
+          72
+        ]
+      ],
+      "lastCommittedPoint": null,
+      "startBinding": {
+        "elementId": "war_page",
+        "focus": 0,
+        "gap": 4
+      },
+      "endBinding": {
+        "elementId": "war_vote",
+        "focus": 0,
+        "gap": 4
+      },
+      "startArrowhead": null,
+      "endArrowhead": "arrow",
+      "elbowed": false
+    },
+    {
+      "id": "war_vote_to_war_res",
+      "type": "arrow",
+      "x": 624,
+      "y": 7920.0,
+      "width": 82,
+      "height": 0,
+      "angle": 0,
+      "strokeColor": "#1e1e1e",
+      "backgroundColor": "transparent",
+      "fillStyle": "solid",
+      "strokeWidth": 2,
+      "strokeStyle": "solid",
+      "roughness": 1,
+      "opacity": 100,
+      "groupIds": [],
+      "frameId": null,
+      "roundness": {
+        "type": 2
+      },
+      "seed": 1983274925,
+      "version": 1,
+      "versionNonce": 768738562,
+      "isDeleted": false,
+      "boundElements": [],
+      "updated": 1798761600000,
+      "link": null,
+      "locked": false,
+      "points": [
+        [
+          0,
+          0
+        ],
+        [
+          82,
+          0
+        ]
+      ],
+      "lastCommittedPoint": null,
+      "startBinding": {
+        "elementId": "war_vote",
+        "focus": 0,
+        "gap": 4
+      },
+      "endBinding": {
+        "elementId": "war_res",
+        "focus": 0,
+        "gap": 4
+      },
+      "startArrowhead": null,
+      "endArrowhead": "arrow",
+      "elbowed": false
+    },
+    {
+      "id": "war_res_to_war_stand",
+      "type": "arrow",
+      "x": 1004,
+      "y": 7920.0,
+      "width": 82,
+      "height": 0,
+      "angle": 0,
+      "strokeColor": "#1e1e1e",
+      "backgroundColor": "transparent",
+      "fillStyle": "solid",
+      "strokeWidth": 2,
+      "strokeStyle": "solid",
+      "roughness": 1,
+      "opacity": 100,
+      "groupIds": [],
+      "frameId": null,
+      "roundness": {
+        "type": 2
+      },
+      "seed": 768937070,
+      "version": 1,
+      "versionNonce": 1742593620,
+      "isDeleted": false,
+      "boundElements": [],
+      "updated": 1798761600000,
+      "link": null,
+      "locked": false,
+      "points": [
+        [
+          0,
+          0
+        ],
+        [
+          82,
+          0
+        ]
+      ],
+      "lastCommittedPoint": null,
+      "startBinding": {
+        "elementId": "war_res",
+        "focus": 0,
+        "gap": 4
+      },
+      "endBinding": {
+        "elementId": "war_stand",
+        "focus": 0,
+        "gap": 4
+      },
+      "startArrowhead": null,
+      "endArrowhead": "arrow",
+      "elbowed": false
+    },
+    {
+      "id": "war_admin_to_war_stand",
+      "type": "arrow",
+      "x": 1466,
+      "y": 7920.0,
+      "width": 82,
+      "height": 0,
+      "angle": 0,
+      "strokeColor": "#1e1e1e",
+      "backgroundColor": "transparent",
+      "fillStyle": "solid",
+      "strokeWidth": 2,
+      "strokeStyle": "solid",
+      "roughness": 1,
+      "opacity": 100,
+      "groupIds": [],
+      "frameId": null,
+      "roundness": {
+        "type": 2
+      },
+      "seed": 477735695,
+      "version": 1,
+      "versionNonce": 265388294,
+      "isDeleted": false,
+      "boundElements": [],
+      "updated": 1798761600000,
+      "link": null,
+      "locked": false,
+      "points": [
+        [
+          0,
+          0
+        ],
+        [
+          -82,
+          0
+        ]
+      ],
+      "lastCommittedPoint": null,
+      "startBinding": {
+        "elementId": "war_admin",
+        "focus": 0,
+        "gap": 4
+      },
+      "endBinding": {
+        "elementId": "war_stand",
+        "focus": 0,
+        "gap": 4
+      },
+      "startArrowhead": null,
+      "endArrowhead": "arrow",
+      "elbowed": false
     }
   ],
   "appState": {

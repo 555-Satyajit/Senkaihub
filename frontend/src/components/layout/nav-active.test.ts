@@ -5,6 +5,7 @@ describe("isNavItemActive", () => {
   it("marks Clans on the directory and on a clan's page", () => {
     expect(isNavItemActive("/clans", "/clans")).toBe(true);
     expect(isNavItemActive("/clans", "/clan/shadow-garden")).toBe(true);
+    expect(isNavItemActive("/clans", "/wars")).toBe(true);
     expect(isNavItemActive("/clans", "/feed")).toBe(false);
   });
 

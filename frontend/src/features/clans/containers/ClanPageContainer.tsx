@@ -1,5 +1,6 @@
 "use client";
 
+import type { ReactNode } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { ArrowLeft } from "lucide-react";
@@ -28,9 +29,11 @@ interface ClanPageContainerProps {
   slug: string;
   /** From the server; missing when the API didn't answer it. */
   initialClan?: ClanDetails;
+  /** The Wars tab. The page passes it in, because the wars feature builds on this one. */
+  wars: ReactNode;
 }
 
-export function ClanPageContainer({ slug, initialClan }: ClanPageContainerProps) {
+export function ClanPageContainer({ slug, initialClan, wars }: ClanPageContainerProps) {
   const tabParam = useSearchParams().get("tab");
   const { data: clan, error, isPending, refetch } = useClan(slug, initialClan);
   // It was there when the page opened, and has been disbanded or suspended since.
@@ -127,7 +130,7 @@ export function ClanPageContainer({ slug, initialClan }: ClanPageContainerProps)
         )}
         <TabsContent value="wars">
           <FeatureGate flag="clans.wars" fallback={<ClanMessage title="Clan wars aren't available" />}>
-            <ClanMessage title="Clan wars are coming soon" />
+            {wars}
           </FeatureGate>
         </TabsContent>
         <TabsContent value="members">

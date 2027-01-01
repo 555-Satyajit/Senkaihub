@@ -17,12 +17,21 @@ const ROLE_NAMES: Record<string, string> = {
   member: "a member",
 };
 
+const WAR_OUTCOMES: Record<string, string> = {
+  win: "won its clan war!",
+  loss: "lost its clan war",
+  draw: "drew its clan war",
+  bye: "got a point for its war without an opponent",
+};
+
 /** The sentence and link for a notification. Missing parts were hidden or deleted meanwhile. */
 export function notificationView(notification: AppNotification): NotificationView {
   const { kind, actor, clan, post } = notification;
   const person = actor ? actor.display_name || actor.username : "Someone";
   const clanName = clan?.name ?? "A clan";
   const clanHref = clan?.slug ? `/clan/${clan.slug}` : null;
+
+  const warHref = clanHref && `${clanHref}?tab=wars`;
 
   const aboutPost = (text: string): NotificationView => ({
     subject: person,
@@ -78,6 +87,17 @@ export function notificationView(notification: AppNotification): NotificationVie
       return fromClan(notification.is_new_leader ? "is yours to lead now" : "has a new leader");
     case "clan_disbanded":
       return fromClan("was disbanded", null);
+    case "war_matched":
+      return fromClan(
+        notification.has_bye
+          ? "has no opponent in this clan war and gets a point for it"
+          : "has an opponent in this clan war. Time to draw!",
+        warHref,
+      );
+    case "war_cancelled":
+      return fromClan("has no war this week: it was cancelled", warHref);
+    case "war_result":
+      return fromClan(WAR_OUTCOMES[notification.war_outcome ?? ""] ?? "finished its clan war", warHref);
   }
 }
 

@@ -149,6 +149,7 @@ export function PostDetailModal({ post, open, onOpenChange }: PostDetailModalPro
                   <PostClanLabel
                     clan={post.clan}
                     isMembersOnly={post.isMembersOnly}
+                    isSealed={post.isSealed}
                     className="text-xs text-muted-foreground"
                   />
                 </div>
