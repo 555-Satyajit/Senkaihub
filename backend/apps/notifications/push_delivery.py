@@ -1,0 +1,95 @@
+"""Sending one notification to one device, through the push service of its browser."""
+
+import json
+import logging
+from datetime import timedelta
+
+import requests
+from django.conf import settings
+from django.utils import timezone
+from pywebpush import WebPushException, webpush
+
+from apps.notifications.models import Notification, PushSubscription
+from apps.notifications.push_devices import is_push_on
+from apps.notifications.push_text import push_text
+from apps.notifications.selectors import unread_notification
+
+logger = logging.getLogger(__name__)
+
+# How long a push service keeps it for a device that is offline. Older ones aren't sent at all.
+EXPIRES_AFTER = timedelta(days=1)
+TIMEOUT_SECONDS = 10
+
+
+class PushServiceBusy(Exception):
+    """It didn't answer, or asked to be tried again later. Says nothing about the device."""
+
+
+class _NoRedirects(requests.Session):
+    """The address was checked when it was saved; where it redirects to was not."""
+
+    def get_redirect_target(self, resp):
+        return None
+
+
+def devices_to_notify(notification_ids: list[int]) -> list[tuple[int, int]]:
+    """(notification, device) for every device of the recipients. send_push checks the rest."""
+    found = Notification.objects.filter(
+        pk__in=notification_ids, recipient__push_subscriptions__isnull=False
+    )
+    return list(found.values_list("pk", "recipient__push_subscriptions"))
+
+
+def send_push(notification_id: int, device_id: int) -> None:
+    """Show it on the device, if its owner may still see it. Raises PushServiceBusy."""
+    if not is_push_on():
+        return
+    device = PushSubscription.objects.select_related("user").filter(pk=device_id).first()
+    if device is None or not device.user.is_active:
+        return
+    # Asked for as the device's owner of this moment: it may have moved to somebody else.
+    notification = unread_notification(
+        device.user, notification_id, since=timezone.now() - EXPIRES_AFTER
+    )
+    if notification is None:
+        return
+    payload = {"id": notification_id, **push_text(notification), "tag": f"n{notification_id}"}
+    headers = {"Urgency": "normal"}
+    post = notification["post"]
+    if post:
+        # News about one post replaces the last, on the device and while waiting for it. A topic
+        # has at most 32 characters, which is exactly the id without its dashes.
+        payload["tag"] = headers["Topic"] = post["public_id"].hex
+    _post(device, json.dumps(payload, ensure_ascii=False), headers)
+
+
+def _post(device: PushSubscription, payload: str, headers: dict[str, str]) -> None:
+    """Logs only status codes and error names: messages can contain the address."""
+    try:
+        with _NoRedirects() as session:
+            webpush(
+                {
+                    "endpoint": device.endpoint,
+                    "keys": {"p256dh": device.p256dh, "auth": device.auth},
+                },
+                payload,
+                vapid_private_key=settings.VAPID_PRIVATE_KEY,
+                vapid_claims={"sub": settings.VAPID_SUBJECT},  # new each time: it is changed
+                ttl=int(EXPIRES_AFTER.total_seconds()),
+                timeout=TIMEOUT_SECONDS,
+                headers=headers,
+                requests_session=session,
+            )
+    except requests.RequestException as error:
+        raise PushServiceBusy(type(error).__name__) from None
+    except WebPushException as error:
+        status = error.status_code
+        if status in (404, 410):
+            # The browser is gone. Unless it was saved again just now, so was its row.
+            PushSubscription.objects.filter(pk=device.pk, updated_at=device.updated_at).delete()
+        elif status == 429 or (status is not None and status >= 500):
+            raise PushServiceBusy(f"status {status}") from None
+        else:
+            logger.error("Push to device %s was refused with status %s", device.pk, status)
+    except Exception as error:
+        logger.error("Could not send a push to device %s: %s", device.pk, type(error).__name__)
