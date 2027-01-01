@@ -24,6 +24,8 @@ def application_not_found() -> RuleViolation:
 
 
 def _by_slug(slug: str, *, lock: bool) -> Clan:
+    if "\x00" in slug:  # Postgres refuses NUL characters
+        raise clan_not_found()
     clans = Clan.objects.select_for_update() if lock else Clan.objects
     # A disbanded clan can share its slug with a newer one once its names are released.
     clan = clans.filter(slug=slug).exclude(status=Clan.Status.DISBANDED).first()

@@ -603,7 +603,7 @@ cd frontend; pnpm test -- --run
   * `focus`: `art`, `cosplay`, `theory`, `watch_along`, `general`. `join_policy`: `open`, `approval` (default), `invite`. `role_titles`: up to 30 characters for each of `leader`, `co_leader`, `officer`, `member`.
 * **Status Codes:**
   * `201` create; `200` everything else
-  * `400`: `invalid_name` (3 to 40 characters, at least one letter or number), `invalid_tag` (2 to 5 letters or digits), `not_allowed` (blocked term), `invalid_image_upload` (Step 23), `invalid_cursor`, `FEATURE_DISABLED`
+  * `400`: `invalid_name` (3 to 40 characters, at least one letter or number; zero-width and other invisible characters are removed first, so they can't make a copy of a taken name), `invalid_tag` (2 to 5 letters or digits), `not_allowed` (blocked term), `invalid_image_upload` (Step 23), `invalid_cursor`, `FEATURE_DISABLED`
   * `401`; `403`: `onboarding_required`, `cannot_create_clan` (the account is too new; the message never mentions trust levels), `not_a_member`, `insufficient_role`, `clan_suspended`
   * `404` `clan_not_found`: missing, disbanded, or suspended and the caller isn't a member
   * `409`: `already_in_clan`, `name_taken`, `tag_taken`; `429` `create_cooldown` (created another clan within `CLAN_CREATE_COOLDOWN_DAYS`)
@@ -637,14 +637,15 @@ cd frontend; pnpm test -- --run
   * `404`: `clan_not_found`, `application_not_found`. People outside the clan get the second one for everything under `/applications`.
   * `409`: `already_in_clan`, `already_applied`, `clan_full`, `too_many_applications`, `leader_must_transfer`, `application_closed` (answered, withdrawn or expired)
   * `429` `reapply_too_soon`; `400` `invalid_cursor`; `422` `validation_error`
-* **Where it lives:** `backend/apps/clans/application_services.py` (join, apply, cancel, accept, reject, expire), `membership_services.py` (`add_member`, `leave_clan`, `disband_clan`), `applications.py`, `tasks.py`.
-* **Frontend:** `frontend/src/features/clans/`: `model/join-state.ts` (which button a visitor gets), `containers/ClanMembershipContainer.tsx` (join, apply, cancel, leave), `containers/ClanApplicationsContainer.tsx` (accept, reject), `hooks/use-clan-actions.ts`. Every change, and every refusal, fetches all clan data again (`clanKeys.all`), so a `409` or `404` caused by somebody else is explained and the page catches up.
+* **Where it lives:** `backend/apps/clans/application_services.py` (join, apply, cancel, accept, reject, expire), `membership_services.py` (`add_member`, `leave_clan`, `remove_deleted_user`, `disband_clan`), `applications.py`, `tasks.py`.
+* **Frontend:** `frontend/src/features/clans/`: `model/join-state.ts` (which button a visitor gets), `containers/ClanMembershipContainer.tsx` (join, apply, cancel, leave; when `GET /api/clans/me` fails, it and `CreateClanButtonContainer` show `components/ClanMembershipError.tsx` with a retry instead of a button), `containers/ClanApplicationsContainer.tsx` (accept, reject), `hooks/use-clan-actions.ts`. Every change, and every refusal, fetches all clan data again (`clanKeys.all`), so a `409` or `404` caused by somebody else is explained and the page catches up.
 * **How it works & Security (Interview-Grade):**
   * **One Way In:** `add_member` is the only code that adds someone to an existing clan. It locks the clan row, then checks status, ban, the one-clan rule and the member cap again, inserts the membership, updates `member_count` with `F()` and cancels the person's other applications. Two people taking the last place get one `200` and one `clan_full`.
   * **Lock Order:** Always the clan, then the user, then application rows by id, so requests about the same person in different clans wait for each other and can't deadlock. The user lock also keeps two applications to different clans from both passing the limit.
   * **Applications:** At most `CLAN_MAX_PENDING_APPLICATIONS` (3) open at once. After a rejection you wait `CLAN_REAPPLY_COOLDOWN_HOURS` (24) before applying to that clan again. After `CLAN_APPLICATION_TTL_DAYS` (14) one counts as expired everywhere; the Celery Beat job `clans-expire-applications` (daily, 03:30 UTC) updates its row. Applications to a suspended clan are hidden from the applicant and don't count towards the limit.
   * **Joined Elsewhere:** Accepting someone who meanwhile joined another clan answers `409 already_in_clan` and marks the application cancelled.
-  * **Leaving:** A leader with other members has to transfer the clan first. A leader who is alone disbands it.
+  * **Leaving:** A leader with other members has to transfer the clan first. Whoever is the last one there disbands it, leader or not.
+  * **Deleted Accounts:** Before a user is deleted, `remove_deleted_user` (connected to `pre_delete` in `backend/apps/clans/apps.py`) locks their clan, takes them out and corrects `member_count`, in the same transaction. If nobody is left, the clan is disbanded; a clan that only lost its leader stays open without one. In the admin, whoever may delete users may also delete what goes with them, but memberships, applications and bans can't be deleted there on their own.
 
 
 ---

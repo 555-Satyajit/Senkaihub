@@ -39,6 +39,8 @@ def username_taken(username: str, *, exclude: User | None = None) -> bool:
 
 
 def user_by_username(username: str) -> User | None:
+    if "\x00" in username:  # Postgres refuses NUL characters
+        return None
     return User.objects.filter(username__iexact=username).first()
 
 

@@ -70,22 +70,45 @@ def remove_member(membership: ClanMembership) -> None:
 
 
 def leave_clan(user, slug: str) -> None:
-    """Leave the clan. A leader who is the last one there disbands it."""
+    """Leave the clan. Whoever is the last one there disbands it."""
     with transaction.atomic():
         clan, membership = access.lock_visible_clan(slug, user)
         access.require_member(membership)
         access.require_active(clan)
-        if membership.role == ClanRole.LEADER:
-            if ClanMembership.objects.filter(clan=clan).exclude(pk=membership.pk).exists():
-                raise RuleViolation(
-                    "leader_must_transfer",
-                    "Hand the clan to someone else before you leave.",
-                    status=409,
-                )
+        # Not always the leader: a clan whose leader's account was deleted has none.
+        if not ClanMembership.objects.filter(clan=clan).exclude(pk=membership.pk).exists():
             disband_clan(clan, actor=user)
             return
+        if membership.role == ClanRole.LEADER:
+            raise RuleViolation(
+                "leader_must_transfer",
+                "Hand the clan to someone else before you leave.",
+                status=409,
+            )
         remove_member(membership)
         record_event(clan, ClanEvent.Kind.LEFT, actor=user, target=user)
+
+
+def remove_deleted_user(instance, **kwargs) -> None:
+    """Take someone out of their clan because their account is being deleted.
+
+    Runs before a user is deleted (see apps.py), in the same transaction, in a suspended clan too.
+    A deleted leader leaves the clan without one.
+    """
+    with transaction.atomic():
+        membership = ClanMembership.objects.filter(user=instance).first()
+        if membership is None:
+            return
+        clan = Clan.objects.select_for_update().get(pk=membership.clan_id)
+        # Read again: they may have left or been kicked while this waited for the clan.
+        membership = ClanMembership.objects.filter(clan=clan, user=instance).first()
+        if membership is None:
+            return
+        remove_member(membership)
+        # No actor or target: the event would point at an account that is about to be gone.
+        record_event(clan, ClanEvent.Kind.LEFT, details={"reason": "account_deleted"})
+        if not ClanMembership.objects.filter(clan=clan).exists():
+            disband_clan(clan)
 
 
 def disband_clan(clan: Clan, *, actor=None) -> None:

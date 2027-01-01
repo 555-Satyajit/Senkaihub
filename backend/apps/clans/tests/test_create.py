@@ -186,6 +186,12 @@ def _disbanded(days_ago):
     )
 
 
+def test_invisible_characters_dont_make_a_name_different(user):
+    make_clan(name="Akatsuki")
+    response = _create(user, name="Akatsu\u200bki", tag="AKA2")
+    assert error(response) == (409, "name_taken")
+
+
 def test_disbanded_names_stay_reserved_for_90_days(user):
     old = _disbanded(89)
     assert error(_create(user)) == (409, "name_taken")

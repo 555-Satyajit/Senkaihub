@@ -120,5 +120,6 @@ def test_me(clan):
 
 
 def test_a_clan_whose_leader_deleted_their_account_still_opens(clan):
+    add_user(clan)  # with nobody left, the clan would be disbanded
     leader_of(clan).delete()
     assert Api().get("alpha").json()["leader"] is None

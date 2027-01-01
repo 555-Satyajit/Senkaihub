@@ -53,3 +53,11 @@ def test_who_cannot_leave(clan):
     member = add_user(clan)
     Clan.objects.filter(pk=clan.pk).update(status="suspended")
     assert error(Api(member).post("alpha/leave")) == (403, "clan_suspended")
+
+
+def test_last_member_of_a_clan_without_a_leader_disbands_it(clan):
+    member = add_user(clan)
+    leader_of(clan).delete()
+    assert Api(member).post("alpha/leave").status_code == 204
+    clan.refresh_from_db()
+    assert (clan.status, clan.member_count) == ("disbanded", 0)

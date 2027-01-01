@@ -1,6 +1,7 @@
 """Cleans and checks the text people give a clan. Everything is stored as plain text."""
 
 import re
+import unicodedata
 
 from apps.clans.models import ClanRole
 from common.blocklist import contains_blocked_term
@@ -19,7 +20,10 @@ def _not_allowed(field: str) -> RuleViolation:
 
 
 def clean_name(value: str) -> str:
-    name = " ".join(plain_text(value).split())
+    # Characters that don't show (zero-width space and the like) would let a copy of another
+    # clan's name pass as a different one.
+    shown = "".join(ch for ch in plain_text(value) if unicodedata.category(ch) != "Cf")
+    name = " ".join(shown.split())
     # A name of only symbols, or of characters that don't show, can't be read or searched.
     if not NAME_MIN <= len(name) <= NAME_MAX or not any(ch.isalnum() for ch in name):
         raise RuleViolation(

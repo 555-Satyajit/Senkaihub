@@ -38,6 +38,8 @@ def _check_not_self(actor, user_id: int) -> None:
 
 
 def _member(clan: Clan, username: str) -> ClanMembership:
+    if "\x00" in username:  # Postgres refuses NUL characters
+        raise _member_not_found()
     membership = (
         ClanMembership.objects.select_related("user")
         .filter(clan=clan, user__username__iexact=username)
@@ -140,7 +142,8 @@ def unban_user(actor, slug: str, username: str) -> None:
         clan, _ = access.lock_clan_to_manage(slug, actor, "kick_members")
         ban = (
             ClanBan.objects.select_related("user")
-            .filter(clan=clan, user__username__iexact=username)
+            # Postgres refuses NUL characters, and no username has one.
+            .filter(clan=clan, user__username__iexact=username.replace("\x00", " "))
             .first()
         )
         if ban is None:
