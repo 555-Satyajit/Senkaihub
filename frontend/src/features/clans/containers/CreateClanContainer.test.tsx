@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
-import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { afterEach, expect, it, vi } from "vitest";
 import { createClan } from "../api/clans-api";
 import { CreateClanContainer } from "./CreateClanContainer";
 
@@ -11,19 +11,15 @@ vi.mock("../api/clans-api", async (original) => ({
   createClan: vi.fn(() => new Promise(() => {})),
 }));
 
-beforeEach(() => {
-  vi.useFakeTimers({ toFake: ["Date"], now: new Date("2027-01-01") });
-});
-
 afterEach(() => {
   cleanup();
-  vi.useRealTimers();
+  vi.clearAllMocks();
 });
 
-const click = (name: string) =>
+const click = (name: string | RegExp) =>
   act(async () => void fireEvent.click(screen.getByRole("button", { name })));
 
-it("doesn't create the clan when Continue is double-clicked", async () => {
+it("submits once from the single-screen form and disables while creating", async () => {
   render(
     <QueryClientProvider client={new QueryClient()}>
       <CreateClanContainer onCreated={() => {}} />
@@ -31,17 +27,20 @@ it("doesn't create the clan when Continue is double-clicked", async () => {
   );
   fireEvent.change(screen.getByLabelText(/name/i), { target: { value: "Night Owls" } });
   fireEvent.change(screen.getByLabelText(/tag/i), { target: { value: "OWL" } });
-  await click("Continue");
-  await screen.findByText(/step 2 of 3/i);
 
-  vi.advanceTimersByTime(2000);
-  await click("Continue");
-  await screen.findByText(/step 3 of 3/i);
-  vi.advanceTimersByTime(200);
-  await click("Create clan");
-  expect(createClan).not.toHaveBeenCalled();
-
-  vi.advanceTimersByTime(500);
   await click("Create clan");
   await vi.waitFor(() => expect(createClan).toHaveBeenCalledOnce());
+  expect((screen.getByRole("button", { name: /creating/i }) as HTMLButtonElement).disabled).toBe(true);
+});
+
+it("shows all four role title inputs directly without a toggle", () => {
+  render(
+    <QueryClientProvider client={new QueryClient()}>
+      <CreateClanContainer onCreated={() => {}} />
+    </QueryClientProvider>,
+  );
+  expect(screen.getByLabelText(/^leader title$/i)).toBeTruthy();
+  expect(screen.getByLabelText(/^co-leader title$/i)).toBeTruthy();
+  expect(screen.getByLabelText(/^officer title$/i)).toBeTruthy();
+  expect(screen.getByLabelText(/^member title$/i)).toBeTruthy();
 });
