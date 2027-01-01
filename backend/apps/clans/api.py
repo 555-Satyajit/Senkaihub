@@ -300,7 +300,7 @@ def list_invites(request: HttpRequest, slug: str):
 
 @router.post(
     "/{slug}/invites",
-    response={201: ClanInviteOut, **_errors(401, 403, 404, 409, 422)},
+    response={201: ClanInviteOut, **_errors(401, 403, 404, 409, 422, 429)},
     auth=onboarded_auth,
 )
 @require_feature("clans")

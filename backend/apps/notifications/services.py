@@ -13,6 +13,9 @@ from apps.notifications.models import Notification
 
 logger = logging.getLogger(__name__)
 
+# A replaced notification turns unread again, but no more often than this.
+REPLACE_UNREAD_AFTER = timedelta(days=1)
+
 
 def notify(
     recipients: Iterable[int],
@@ -23,9 +26,11 @@ def notify(
     post=None,
     data: dict | None = None,
     dedupe_key: str = "",
+    replace: bool = False,
 ) -> None:
     """Notify these users (by id) once the current transaction commits; nothing if it rolls back.
 
+    With `replace`, one they already have with the same key is updated instead of kept as it is.
     Nobody is told about their own action. A failure is logged and never reaches the caller.
     `recipients` is read right away, so it may be a query about rows the caller then deletes.
     """
@@ -40,11 +45,13 @@ def notify(
         "data": data or {},
         "dedupe_key": dedupe_key,
     }
-    transaction.on_commit(lambda: _deliver(user_ids, fields))
+    transaction.on_commit(lambda: _deliver(user_ids, fields, replace))
 
 
-def _deliver(user_ids: set[int], fields: dict) -> None:
+def _deliver(user_ids: set[int], fields: dict, replace: bool) -> None:
     try:
+        if replace:
+            _update_existing(user_ids, fields)
         # Accounts can be deleted between the action and now.
         existing = get_user_model().objects.filter(pk__in=user_ids).values_list("pk", flat=True)
         rows = [Notification(recipient_id=pk, **fields) for pk in sorted(existing)]
@@ -60,6 +67,16 @@ def _deliver(user_ids: set[int], fields: dict) -> None:
                     logger.info("Dropped a %s notification: its subject is gone", fields["kind"])
     except Exception:
         logger.exception("Could not create %s notifications", fields["kind"])
+
+
+def _update_existing(user_ids: set[int], fields: dict) -> None:
+    now = timezone.now()
+    with transaction.atomic():
+        same = Notification.objects.filter(
+            recipient_id__in=user_ids, dedupe_key=fields["dedupe_key"]
+        )
+        same.filter(created_at__lt=now - REPLACE_UNREAD_AFTER).update(read_at=None, created_at=now)
+        same.update(**fields)
 
 
 def _insert(rows: list[Notification]) -> None:

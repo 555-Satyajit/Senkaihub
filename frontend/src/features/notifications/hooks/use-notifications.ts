@@ -27,12 +27,20 @@ function useReader() {
   return { isOn, username: user?.username ?? "", isAsked: isOn && Boolean(user) };
 }
 
-/** Asks again every minute while the tab is visible. */
+/** Asks again every minute while the tab is visible. A new count means the lists are outdated. */
 export function useUnreadCount() {
+  const queryClient = useQueryClient();
   const { isOn, username, isAsked } = useReader();
   const query = useQuery({
     queryKey: notificationKeys.unread(username),
-    queryFn: fetchUnreadCount,
+    queryFn: async () => {
+      const count = await fetchUnreadCount();
+      const last = queryClient.getQueryData<number>(notificationKeys.unread(username));
+      if (last !== undefined && last !== count) {
+        void queryClient.invalidateQueries({ queryKey: notificationKeys.lists(username) });
+      }
+      return count;
+    },
     enabled: isAsked,
     refetchInterval: POLL_MS,
   });
@@ -47,6 +55,7 @@ export function useNotifications(filter: NotificationFilter) {
     initialPageParam: null as string | null,
     getNextPageParam: (lastPage) => lastPage.next_cursor,
     enabled: isAsked,
+    staleTime: 0, // opening the bell always asks for the newest
   });
   return {
     notifications: query.data?.pages.flatMap((page) => page.items) ?? [],

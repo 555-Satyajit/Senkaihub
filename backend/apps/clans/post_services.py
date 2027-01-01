@@ -35,19 +35,37 @@ def _record(clan: Clan, kind: str, post: Post, actor) -> None:
     record_event(clan, kind, actor=actor, target=post.author, details={"post": str(post.public_id)})
 
 
+def _make_room_for_pin(clan: Clan, actor) -> None:
+    """Refuse a pin beyond the limit, unless one of the others is hidden from the officer.
+
+    That happens when its author made their account private. The officer can't pick it to unpin,
+    so the oldest such pin gives way.
+    """
+    pinned = Post.objects.filter(clan=clan, clan_pinned_at__isnull=False)
+    pins = list(pinned.select_related("author").order_by("clan_pinned_at", "pk"))
+    if len(pins) < MAX_PINS:
+        return
+    seen = set(pinned.filter(_visibility_q(actor)).values_list("pk", flat=True))
+    hidden = next((post for post in pins if post.pk not in seen), None)
+    if hidden is None:
+        raise RuleViolation(
+            "too_many_pins", f"A clan can pin {MAX_PINS} posts. Unpin one first.", status=409
+        )
+    _unpin(clan, hidden, actor)
+
+
+def _unpin(clan: Clan, post: Post, actor) -> None:
+    Post.objects.filter(pk=post.pk).update(clan_pinned_at=None)
+    _record(clan, ClanEvent.Kind.POST_UNPINNED, post, actor)
+
+
 def pin_post(actor, slug: str, public_id: UUID) -> None:
     with transaction.atomic():
         clan, _ = access.lock_clan_to_manage(slug, actor, "moderate_content")
         post = _lock_post(clan, public_id, actor)
         if post.clan_pinned_at is not None:
             return
-        # Only pins the officer can see count. One whose author made their account private since
-        # would take up a place that nobody could free.
-        pinned = Post.objects.filter(_visibility_q(actor), clan=clan, clan_pinned_at__isnull=False)
-        if pinned.count() >= MAX_PINS:
-            raise RuleViolation(
-                "too_many_pins", f"A clan can pin {MAX_PINS} posts. Unpin one first.", status=409
-            )
+        _make_room_for_pin(clan, actor)
         Post.objects.filter(pk=post.pk).update(clan_pinned_at=timezone.now())
         _record(clan, ClanEvent.Kind.POST_PINNED, post, actor)
 
@@ -58,8 +76,7 @@ def unpin_post(actor, slug: str, public_id: UUID) -> None:
         post = _lock_post(clan, public_id, actor)
         if post.clan_pinned_at is None:
             return
-        Post.objects.filter(pk=post.pk).update(clan_pinned_at=None)
-        _record(clan, ClanEvent.Kind.POST_UNPINNED, post, actor)
+        _unpin(clan, post, actor)
 
 
 def remove_post(actor, slug: str, public_id: UUID) -> None:

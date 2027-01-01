@@ -46,6 +46,13 @@ def close_direct_invites(clan: Clan, user) -> None:
     )
 
 
+def close_links_of(clan: Clan, user) -> None:
+    """Withdraw the links this person made, so that they can't come back with one of their own."""
+    ClanInvite.objects.filter(
+        clan=clan, created_by=user, invitee__isnull=True, revoked_at__isnull=True
+    ).update(revoked_at=timezone.now())
+
+
 def add_member(clan: Clan, user, *, actor=None) -> ClanMembership:
     """Make `user` a member. The only way into a clan that already exists.
 

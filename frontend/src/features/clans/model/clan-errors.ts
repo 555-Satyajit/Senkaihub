@@ -29,6 +29,7 @@ const MESSAGES: Record<string, string> = {
   invite_not_found: "This invite no longer exists.",
   invite_expired: "This invite expired, was used up or was withdrawn.",
   already_invited: "They already have an open invite.",
+  reinvite_too_soon: "They turned down an invite recently. Wait a week before inviting them again.",
   too_many_invites: "There are too many open invites. Revoke one first.",
   cannot_target_self: "You can't do that to yourself.",
 };

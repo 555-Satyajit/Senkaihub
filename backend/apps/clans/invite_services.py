@@ -42,6 +42,16 @@ def _check_can_be_invited(clan: Clan, username: str):
         )
     if selectors.open_invites().filter(clan=clan, invitee=user).exists():
         raise RuleViolation("already_invited", "They already have an open invite.", status=409)
+    since = timezone.now() - timedelta(days=settings.CLAN_REINVITE_COOLDOWN_DAYS)
+    declined = ClanEvent.objects.filter(
+        clan=clan, kind=ClanEvent.Kind.INVITE_REVOKED, target=user, details__declined=True
+    )
+    if declined.filter(created_at__gt=since).exists():
+        raise RuleViolation(
+            "reinvite_too_soon",
+            "They turned down an invite recently. Wait a while before inviting them again.",
+            status=429,
+        )
     return user
 
 
@@ -80,6 +90,9 @@ def _create(actor, slug: str, *, username: str | None, days: int, max_uses: int)
                 actor=actor,
                 clan=clan,
                 data={"invite_code": invite.code},
+                # One per clan, for the newest invite: revoking and inviting again isn't a new one.
+                dedupe_key=f"invite:{clan.pk}",
+                replace=True,
             )
     return invite
 

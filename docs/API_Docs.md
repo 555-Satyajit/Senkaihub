@@ -621,7 +621,7 @@ cd frontend; pnpm test -- --run
   * **Text:** Tags are stripped and the result is stored as plain text, so `Tom & Jerry` comes back as typed; clients must render it as text. Name and tag are checked against the blocklist as a whole, the longer texts one word at a time, because the check ignores spaces and would refuse ordinary sentences.
   * **Directory:** Active clans only. Keyset pagination with the id as tie-break, one query per page. A cursor only works with the `sort` it came from.
   * **Suspended clans:** Hidden from outsiders. Members can still read, but `viewer.permissions` is empty and every write answers `403 clan_suspended`, except leaving (Step 27).
-* **Env vars (all optional):** `CLAN_MAX_MEMBERS`, `CLAN_MAX_CO_LEADERS`, `CLAN_MAX_OFFICERS`, `CLAN_MIN_CREATE_TRUST_LEVEL`, `CLAN_CREATE_COOLDOWN_DAYS`, `CLAN_NAME_RESERVE_DAYS`, `CLAN_MAX_PENDING_APPLICATIONS`, `CLAN_APPLICATION_TTL_DAYS`, `CLAN_REAPPLY_COOLDOWN_HOURS`, `CLAN_MAX_OPEN_INVITES`, `CLAN_DIRECT_INVITE_DAYS`, `CLAN_LEADER_INACTIVE_DAYS`.
+* **Env vars (all optional):** `CLAN_MAX_MEMBERS`, `CLAN_MAX_CO_LEADERS`, `CLAN_MAX_OFFICERS`, `CLAN_MIN_CREATE_TRUST_LEVEL`, `CLAN_CREATE_COOLDOWN_DAYS`, `CLAN_NAME_RESERVE_DAYS`, `CLAN_MAX_PENDING_APPLICATIONS`, `CLAN_APPLICATION_TTL_DAYS`, `CLAN_REAPPLY_COOLDOWN_HOURS`, `CLAN_MAX_OPEN_INVITES`, `CLAN_DIRECT_INVITE_DAYS`, `CLAN_REINVITE_COOLDOWN_DAYS`, `CLAN_LEADER_INACTIVE_DAYS`.
 
 
 ---
@@ -720,7 +720,7 @@ cd frontend; pnpm test -- --run
 * **Frontend:** `frontend/src/features/clans/containers/ClanFeedContainer.tsx` (pinned first and not repeated below, officer items in the post's menu), `api/clan-posts-api.ts`, `hooks/use-clan-posts.ts`, `model/clan-feed.ts`.
 * **How it works & Security (Interview-Grade):**
   * **Removing isn't deleting:** The post stays its author's. Its audience doesn't change either, so a members-only post becomes visible to its author alone. Removing a post never makes it public.
-  * **Three pins:** Counted while the clan row is locked, so two officers can't both take the last place. Pins the officer can't see (the author went private) don't count, because nobody could free them.
+  * **Three pins:** Counted while the clan row is locked, so two officers can't both take the last place. When all three are taken and the officer can't see one of them (its author went private), the oldest such pin is unpinned to make room, because the officer couldn't pick it themselves.
   * **History:** `post_pinned`, `post_unpinned` and `post_removed` events. They keep the post's id for admins, and the activity log doesn't show it.
 
 ---
@@ -739,15 +739,15 @@ cd frontend; pnpm test -- --run
   | `comment`, `reply` | the post's author, and the author of the comment replied to; only `reply` if they are the same person |
   | `clan_application` | members with `review_applications`, at most once a day per applicant |
   | `clan_accepted`, `clan_rejected` | the applicant |
-  | `clan_invited` | the person invited (Step 26) |
+  | `clan_invited` | the person invited, one per clan, updated by a newer invite (Step 26) |
   | `clan_role_changed`, `clan_kicked` | the member; a ban of a current member counts as a kick |
   | `clan_leader_changed`, `clan_disbanded` | all members |
 
 * **Where it lives:** `backend/apps/notifications/` (`services.notify`, `selectors.py`, `tasks.py`).
-* **Frontend:** `frontend/src/features/notifications/`: `model/notification-view.ts` (sentence and link for each kind), `hooks/use-notifications.ts` (the unread count, asked again every 60 seconds while the tab is visible and never when signed out), `containers/NotificationsContainer.tsx` (the page and the popover), used by `components/layout/top-header.tsx`.
+* **Frontend:** `frontend/src/features/notifications/`: `model/notification-view.ts` (sentence and link for each kind), `hooks/use-notifications.ts` (the unread count, asked again every 60 seconds while the tab is visible and never when signed out; a changed count reloads the lists, and opening the bell always does), `containers/NotificationsContainer.tsx` (the page and the popover), used by `components/layout/top-header.tsx`.
 * **How it works & Security (Interview-Grade):**
-  * **One function:** Any app calls `notify(recipient_ids, kind, actor=, clan=, post=, data=, dedupe_key=)`. Rows are written after the commit, so a rolled-back action notifies nobody, and a failure is logged without breaking the action. Nobody is told about their own action.
-  * **No duplicates:** `(recipient, dedupe_key)` is unique when the key isn't empty. That is how following, unfollowing and following again notifies once.
+  * **One function:** Any app calls `notify(recipient_ids, kind, actor=, clan=, post=, data=, dedupe_key=, replace=)`. Rows are written after the commit, so a rolled-back action notifies nobody, and a failure is logged without breaking the action. Nobody is told about their own action.
+  * **No duplicates:** `(recipient, dedupe_key)` is unique when the key isn't empty. That is how following, unfollowing and following again notifies once. With `replace=True` the existing one gets the new content instead, and turns unread again at most once a day.
   * **Nothing leaks:** Notifications about a post the reader can no longer see are left out of the list and the count (`_visibility_q`, Step 12). Comment text isn't stored. `clan` is `null` while the clan is suspended, except for its members, and its `slug` is `null` once it is disbanded. Rejections and removals don't name the officer.
   * **Clean-up:** Deleting a user, post or clan deletes its notifications. The daily job `notifications-purge` (03:45 UTC) deletes those older than 90 days.
 
@@ -764,13 +764,15 @@ cd frontend; pnpm test -- --run
 * **Errors:**
   * `403`: `insufficient_role`, `not_a_member`, `banned_from_clan`, `not_your_invite`, `clan_suspended`
   * `404`: `invite_not_found` (unknown, or its clan is disbanded or suspended), `member_not_found` (no such username)
-  * `409`: `already_in_clan`, `clan_full`, `already_invited`, `too_many_invites`; `410` `invite_expired` (expired, used up, withdrawn or declined)
+  * `409`: `already_in_clan`, `clan_full`, `already_invited`, `too_many_invites`; `410` `invite_expired` (expired, used up, withdrawn or declined); `429` `reinvite_too_soon` (they declined one recently)
 * **Where it lives:** `backend/apps/clans/invite_services.py`, `ClanInvite`.
 * **Frontend:** the Invites tool (`frontend/src/features/clans/containers/ClanInvitesContainer.tsx`) and the page `/invite/{code}` (`app/invite/[code]/page.tsx`, `containers/InviteContainer.tsx`, `model/invite-state.ts`). Signed-out visitors go through login and onboarding and come back to it (`?next=`).
 * **How it works & Security (Interview-Grade):**
   * **What an invite skips:** the join policy. Joining still goes through `add_member` (Step 21), so bans, the member cap and the one-clan rule apply.
   * **Counting uses:** The use is counted in the same transaction as joining, under the clan lock. Two people on a one-use link get one `200` and one `410`, and a refused attempt uses nothing up.
   * **Direct invites** last `CLAN_DIRECT_INVITE_DAYS` (7), work once, and close when the person joins another way or is banned. Somebody in another clan can be invited, but has to leave it before accepting.
+  * **No flooding:** After somebody declines, the clan can't invite them by name for `CLAN_REINVITE_COOLDOWN_DAYS` (7). Revoking and inviting again updates their one `clan_invited` notification with the newest code (Step 25).
+  * **Kicked or banned:** The links that person made are withdrawn, so they can't come back with their own. Links of members who leave by themselves stay open.
   * **Limits:** `CLAN_MAX_OPEN_INVITES` (20) per clan. Codes are 96 random bits and never appear in the history.
 
 ---

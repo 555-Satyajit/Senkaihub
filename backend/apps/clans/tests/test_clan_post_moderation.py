@@ -86,7 +86,7 @@ def test_a_fourth_pin_is_refused(new_post, officer):
     assert api.put(_path(posts[3], "pin")).status_code == 204
 
 
-def test_a_pin_nobody_can_see_does_not_take_a_place(new_post, officer, author):
+def test_a_pin_the_officer_cannot_see_gives_way(new_post, officer, author):
     api = Api(officer)
     hidden = new_post()
     for post in (hidden, new_post(), new_post()):
@@ -94,11 +94,14 @@ def test_a_pin_nobody_can_see_does_not_take_a_place(new_post, officer, author):
     other = add_user(hidden.clan)
     author.is_private = True
     author.save()
-    for _ in range(3):
-        assert api.put(_path(new_post(author=other), "pin")).status_code == 204
-    author.is_private = False
-    author.save()
-    assert len(_pinned(api)) == 3
+    posts = [new_post(author=other) for _ in range(4)]
+    for post in posts[:3]:
+        assert api.put(_path(post, "pin")).status_code == 204
+        assert Post.objects.filter(clan_pinned_at__isnull=False).count() == 3
+    assert error(api.put(_path(posts[3], "pin"))) == (409, "too_many_pins")
+    hidden.refresh_from_db()
+    assert hidden.clan_pinned_at is None
+    assert ClanEvent.objects.filter(kind="post_unpinned", actor=officer).count() == 3
 
 
 def test_removing_a_public_post_leaves_a_normal_public_post(new_post, officer):

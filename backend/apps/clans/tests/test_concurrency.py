@@ -4,13 +4,15 @@ from collections.abc import Callable, Iterator
 from concurrent.futures import ThreadPoolExecutor
 from datetime import timedelta
 from threading import Barrier
+from time import monotonic, sleep
 
 import pytest
-from django.db import connection
+from django.db import connection, transaction
 from django.http import HttpResponse
 from django.utils import timezone
 
 from apps.clans.models import Clan, ClanApplication, ClanInvite, ClanMembership
+from apps.clans.role_services import transfer_leadership
 from apps.clans.succession_services import replace_inactive_leaders
 from apps.clans.tests.api_client import Api
 from apps.clans.tests.factories import add_user, leader_of, make_clan
@@ -268,3 +270,40 @@ def test_replacing_an_inactive_leader_while_they_hand_over():
         assert results in (["200", "200"], ["200", "insufficient_role"])
         assert leader_of(clan) != leader
         _check_consistent()
+
+
+def _wait_until_blocked_by_us(timeout: float = 10) -> None:
+    """Return once another connection waits for a lock that this one holds."""
+    deadline = monotonic() + timeout
+    while monotonic() < deadline:
+        with connection.cursor() as cursor:
+            cursor.execute(
+                "SELECT EXISTS (SELECT 1 FROM pg_locks"
+                " WHERE NOT granted AND pg_backend_pid() = ANY(pg_blocking_pids(pid)))"
+            )
+            if cursor.fetchone()[0]:
+                return
+        sleep(0.02)
+    raise AssertionError("Nothing waited for our lock")
+
+
+def test_replacing_a_leader_waits_for_a_handover_in_progress():
+    """Not a race: the job starts while the handover isn't committed yet, every time."""
+    clan = make_clan(UserFactory(last_active_at=timezone.now() - timedelta(days=60)))
+    target = add_user(clan, "co_leader")  # whom the job would pick too
+
+    def replace() -> int:
+        try:
+            return replace_inactive_leaders()
+        finally:
+            connection.close()
+
+    with ThreadPoolExecutor(1) as pool:
+        with transaction.atomic():
+            transfer_leadership(leader_of(clan), clan.slug, target.username)
+            job = pool.submit(replace)
+            _wait_until_blocked_by_us()
+        assert job.result(timeout=10) == 0
+    assert leader_of(clan) == target
+    assert clan.events.filter(kind="leader_changed").count() == 1
+    _check_consistent()

@@ -132,6 +132,55 @@ def test_someone_can_be_invited_again_after_the_first_one_ran_out(clan, leader):
     assert accept(user, code).status_code == 200
 
 
+def test_declining_stops_new_invites_for_a_week(clan, leader):
+    user = UserFactory()
+    for _ in range(2):  # again once the week is over
+        code = invite(leader, {"username": user.username})["code"]
+        assert Api(user).post(f"invites/{code}/decline").status_code == 204
+        response = leader.post("alpha/invites", {"username": user.username})
+        assert error(response) == (429, "reinvite_too_soon")
+        ClanEvent.objects.update(created_at=timezone.now() - timedelta(days=7, seconds=1))
+    other = make_clan(slug="beta")  # another clan may still ask
+    response = Api(leader_of(other)).post("beta/invites", {"username": user.username})
+    assert response.status_code == 201
+
+
+def test_inviting_again_updates_the_one_notification(
+    clan, leader, django_capture_on_commit_callbacks
+):
+    user = UserFactory()
+
+    def invite_again() -> Notification:
+        """Invite, check there is one notification with the newest code, and revoke."""
+        with django_capture_on_commit_callbacks(execute=True):
+            made = invite(leader, {"username": user.username})
+        assert leader.delete(f"alpha/invites/{made['id']}").status_code == 204
+        notification = Notification.objects.get(recipient=user)
+        assert notification.data == {"invite_code": made["code"]}
+        return notification
+
+    invite_again()
+    Notification.objects.update(read_at=timezone.now())
+    assert invite_again().read_at is not None  # already told today
+    Notification.objects.update(created_at=timezone.now() - timedelta(days=2))
+    shown = invite_again()
+    assert shown.read_at is None
+    assert timezone.now() - shown.created_at < timedelta(minutes=1)
+
+
+@pytest.mark.parametrize("ban", [False, True])
+def test_kicked_officers_cannot_return_with_their_own_link(clan, leader, ban):
+    officer = add_user(clan, ClanRole.OFFICER)
+    own, kept = invite(Api(officer), LINK)["code"], invite(leader, LINK)["code"]
+    if ban:
+        response = leader.post("alpha/bans", {"username": officer.username})
+    else:
+        response = leader.delete(f"alpha/members/{officer.username}")
+    assert response.status_code < 300
+    assert error(accept(UserFactory(), own)) == (410, "invite_expired")
+    assert accept(UserFactory(), kept).status_code == 200
+
+
 def test_open_invites_are_limited(clan, leader, settings):
     settings.CLAN_MAX_OPEN_INVITES = 2
     first = invite(leader, LINK)

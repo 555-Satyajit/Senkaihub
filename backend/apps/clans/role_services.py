@@ -9,7 +9,12 @@ from django.db import transaction
 from apps.clans import access
 from apps.clans.applications import close_applications
 from apps.clans.events import record_event
-from apps.clans.membership_services import close_direct_invites, disband_clan, remove_member
+from apps.clans.membership_services import (
+    close_direct_invites,
+    close_links_of,
+    disband_clan,
+    remove_member,
+)
 from apps.clans.models import (
     Clan,
     ClanApplication,
@@ -116,6 +121,7 @@ def kick_member(actor, slug: str, username: str) -> None:
         clan, membership = access.lock_clan_to_manage(slug, actor, "kick_members")
         target = _target(clan, membership, username)
         remove_member(target)
+        close_links_of(clan, target.user)
         record_event(clan, ClanEvent.Kind.KICKED, actor=actor, target=target.user)
         _notify_removed(clan, target.user_id)
 
@@ -144,6 +150,7 @@ def ban_user(actor, slug: str, username: str, *, reason: str = "") -> ClanBan:
             by=actor,
         )
         close_direct_invites(clan, user)
+        close_links_of(clan, user)
         record_event(
             clan,
             ClanEvent.Kind.BANNED,
