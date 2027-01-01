@@ -1,13 +1,14 @@
 from datetime import datetime, timedelta
 
 from django.conf import settings
-from django.db.models import Case, IntegerField, Q, QuerySet, Value, When
+from django.db.models import Case, F, IntegerField, Q, QuerySet, Value, When
 from django.utils import timezone
 
 from apps.clans import access
-from apps.clans.models import Clan, ClanApplication, ClanBan, ClanMembership, ClanRole
+from apps.clans.models import Clan, ClanApplication, ClanBan, ClanInvite, ClanMembership, ClanRole
 from apps.clans.permissions import ROLE_ORDER, permissions_for
 from common.cursors import decode_count_cursor, decode_time_cursor, encode_cursor
+from common.errors import RuleViolation
 
 
 def membership_of(user) -> ClanMembership | None:
@@ -213,3 +214,68 @@ def list_bans(slug: str, viewer) -> list[dict]:
     access.require_permission(membership, "kick_members")
     bans = ClanBan.objects.filter(clan=clan).select_related("user", "banned_by")
     return [ban_out(ban) for ban in bans.order_by("-created_at", "-id")]
+
+
+def invite_not_found() -> RuleViolation:
+    return RuleViolation("invite_not_found", "Invite not found.", status=404)
+
+
+def open_invites() -> QuerySet[ClanInvite]:
+    """Invites that still work. ClanInvite.is_open says the same about one."""
+    return ClanInvite.objects.filter(
+        revoked_at__isnull=True, expires_at__gt=timezone.now(), uses__lt=F("max_uses")
+    )
+
+
+def visible_invite(code: str, viewer) -> ClanInvite:
+    """The invite, working or not, if `viewer` may see its clan."""
+    if "\x00" in code:  # Postgres refuses NUL characters
+        raise invite_not_found()
+    invite = (
+        ClanInvite.objects.select_related("clan", "created_by", "invitee").filter(code=code).first()
+    )
+    if invite is None or invite.clan.status == Clan.Status.DISBANDED:
+        raise invite_not_found()
+    if invite.clan.status == Clan.Status.SUSPENDED:
+        membership = membership_of(viewer)
+        if membership is None or membership.clan_id != invite.clan_id:
+            raise invite_not_found()
+    return invite
+
+
+def invite_preview(code: str, viewer) -> dict:
+    """What somebody who opens an invite sees before answering it."""
+    invite = visible_invite(code, viewer)
+    is_direct = invite.invitee_id is not None
+    if not is_direct:
+        for_you = True
+    elif viewer.is_authenticated:
+        for_you = invite.invitee_id == viewer.pk
+    else:
+        for_you = None
+    return {
+        "clan": clan_card(invite.clan),
+        "valid": invite.is_open,
+        "is_direct": is_direct,
+        "for_you": for_you,
+    }
+
+
+def invite_out(invite: ClanInvite) -> dict:
+    return {
+        "id": invite.pk,
+        "code": invite.code,
+        "invitee": _person(invite.invitee) if invite.invitee else None,
+        "created_by": invite.created_by.username if invite.created_by else None,
+        "expires_at": invite.expires_at,
+        "max_uses": invite.max_uses,
+        "uses": invite.uses,
+    }
+
+
+def list_invites(slug: str, actor) -> list[dict]:
+    """The clan's open invites, newest first, for members who may invite."""
+    clan, membership = access.visible_clan(slug, actor)
+    access.require_permission(membership, "invite")
+    invites = open_invites().filter(clan=clan).select_related("invitee", "created_by")
+    return [invite_out(invite) for invite in invites.order_by("-created_at", "-pk")]

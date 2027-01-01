@@ -45,6 +45,7 @@ def _notification_out(notification: Notification, own_clan_id: int | None) -> di
         "clan": _clan_out(notification.clan, own_clan_id),
         "post": post and {"public_id": post.public_id, "title": post.title},
         "role": data.get("role"),
+        "invite_code": data.get("invite_code"),
         "is_new_leader": data.get("leader_id") == notification.recipient_id,
         "is_read": notification.read_at is not None,
         "created_at": notification.created_at,

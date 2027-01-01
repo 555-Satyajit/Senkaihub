@@ -45,6 +45,7 @@ class NotificationOut(Schema):
     clan: NotificationClanOut | None
     post: NotificationPostOut | None
     role: str | None  # clan_role_changed: the new role
+    invite_code: str | None  # clan_invited
     is_new_leader: bool  # clan_leader_changed: the reader is the new leader
     is_read: bool
     created_at: datetime

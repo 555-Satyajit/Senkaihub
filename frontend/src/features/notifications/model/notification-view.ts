@@ -60,7 +60,10 @@ export function notificationView(notification: AppNotification): NotificationVie
       return {
         subject: person,
         text: `invited you to join ${clan?.name ?? "a clan"}`,
-        href: clanHref,
+        href:
+          clan && notification.invite_code
+            ? `/invite/${encodeURIComponent(notification.invite_code)}`
+            : null,
         picture: "person",
       };
     case "clan_accepted":

@@ -8,10 +8,12 @@ import { clanTools, type ClanTool } from "../model/clan-tabs";
 import { ClanApplicationsContainer } from "./ClanApplicationsContainer";
 import { ClanBansContainer } from "./ClanBansContainer";
 import { ClanDangerContainer } from "./ClanDangerContainer";
+import { ClanInvitesContainer } from "./ClanInvitesContainer";
 import { ClanProfileContainer } from "./ClanProfileContainer";
 
 const TOOL_LABELS: Record<ClanTool, string> = {
   applications: "Applications",
+  invites: "Invites",
   profile: "Profile",
   bans: "Bans",
   danger: "Danger zone",
@@ -38,6 +40,9 @@ export function ClanToolsContainer({ clan }: { clan: ClanDetails }) {
       </ScrollArea>
       <TabsContent value="applications">
         <ClanApplicationsContainer slug={clan.slug} />
+      </TabsContent>
+      <TabsContent value="invites">
+        <ClanInvitesContainer slug={clan.slug} />
       </TabsContent>
       <TabsContent value="profile">
         <ClanProfileContainer clan={clan} />

@@ -13,6 +13,7 @@ from apps.clans.models import (
     ClanApplication,
     ClanBan,
     ClanEvent,
+    ClanInvite,
     ClanMembership,
     ClanRole,
 )
@@ -36,6 +37,13 @@ def check_has_room(clan: Clan) -> None:
 def check_has_no_clan(user) -> None:
     if ClanMembership.objects.filter(user=user).exists():
         raise access.already_in_clan()
+
+
+def close_direct_invites(clan: Clan, user) -> None:
+    """Withdraw the user's own unused invites to this clan. The caller has locked the clan."""
+    ClanInvite.objects.filter(clan=clan, invitee=user, revoked_at__isnull=True, uses=0).update(
+        revoked_at=timezone.now()
+    )
 
 
 def add_member(clan: Clan, user, *, actor=None) -> ClanMembership:
@@ -62,6 +70,7 @@ def add_member(clan: Clan, user, *, actor=None) -> ClanMembership:
         close_applications(
             ClanApplication.objects.filter(user=user), ClanApplication.Status.CANCELLED
         )
+        close_direct_invites(clan, user)
         record_event(clan, ClanEvent.Kind.JOINED, actor=actor or user, target=user)
     return membership
 

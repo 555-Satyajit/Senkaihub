@@ -9,6 +9,7 @@ const base: AppNotification = {
   clan: { slug: "alpha", name: "Alpha", tag: "ALP", crest_url: "" },
   post: { public_id: "p1", title: "Dragon" },
   role: null,
+  invite_code: null,
   is_new_leader: false,
   is_read: false,
   created_at: "2027-01-01T00:00:00Z",
@@ -33,6 +34,12 @@ describe("notificationView", () => {
   ])("%s", (kind, text, link) => {
     expect(sentence({ kind })).toBe(text);
     expect(href({ kind })).toBe(link);
+  });
+
+  it("links an invite to its own page", () => {
+    const invited = { kind: "clan_invited", invite_code: "abc" } as const;
+    expect(sentence(invited)).toBe("Aki invited you to join Alpha");
+    expect(href(invited)).toBe("/invite/abc");
   });
 
   it("names the new role", () => {

@@ -9,7 +9,7 @@ from django.db import transaction
 from apps.clans import access
 from apps.clans.applications import close_applications
 from apps.clans.events import record_event
-from apps.clans.membership_services import disband_clan, remove_member
+from apps.clans.membership_services import close_direct_invites, disband_clan, remove_member
 from apps.clans.models import (
     Clan,
     ClanApplication,
@@ -143,6 +143,7 @@ def ban_user(actor, slug: str, username: str, *, reason: str = "") -> ClanBan:
             ClanApplication.Status.CANCELLED,
             by=actor,
         )
+        close_direct_invites(clan, user)
         record_event(
             clan,
             ClanEvent.Kind.BANNED,
