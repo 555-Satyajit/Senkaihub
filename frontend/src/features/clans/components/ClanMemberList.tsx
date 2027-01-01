@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, type ReactNode } from "react";
+import { useEffect, useMemo, useState, type ReactNode } from "react";
 import Link from "next/link";
 import { Search } from "lucide-react";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
@@ -26,7 +26,7 @@ function roleOrder(role: ClanRole): number {
   return index === -1 ? CLAN_ROLES.length : index;
 }
 
-/** Searchable, role-filterable clan member directory styled with grouped cards. */
+/** Searchable, role-filterable borderless clan member directory with debounced search. */
 export function ClanMemberList({
   members,
   maxMembers,
@@ -34,22 +34,36 @@ export function ClanMemberList({
   renderActions,
 }: ClanMemberListProps) {
   const [query, setQuery] = useState("");
+  const [debouncedQuery, setDebouncedQuery] = useState("");
   const [filter, setFilter] = useState<MemberFilter>("all");
 
-  const sorted = [...members].sort((a, b) => roleOrder(a.role) - roleOrder(b.role));
-  const leaderCount = sorted.filter((member) => LEADERSHIP_ROLES.has(member.role)).length;
-  const needle = query.trim().toLowerCase();
+  useEffect(() => {
+    const timer = setTimeout(() => setDebouncedQuery(query), 200);
+    return () => clearTimeout(timer);
+  }, [query]);
 
-  const visible = sorted.filter((member) => {
-    if (filter === "leaders" && !LEADERSHIP_ROLES.has(member.role)) return false;
-    if (!needle) return true;
-    const label = roleTitle(member.role, titles).toLowerCase();
-    return (
-      displayName(member).toLowerCase().includes(needle) ||
-      member.username.toLowerCase().includes(needle) ||
-      label.includes(needle)
-    );
-  });
+  const sorted = useMemo(
+    () => [...members].sort((a, b) => roleOrder(a.role) - roleOrder(b.role)),
+    [members],
+  );
+  const leaderCount = useMemo(
+    () => sorted.filter((member) => LEADERSHIP_ROLES.has(member.role)).length,
+    [sorted],
+  );
+
+  const visible = useMemo(() => {
+    const needle = debouncedQuery.trim().toLowerCase();
+    return sorted.filter((member) => {
+      if (filter === "leaders" && !LEADERSHIP_ROLES.has(member.role)) return false;
+      if (!needle) return true;
+      const label = roleTitle(member.role, titles).toLowerCase();
+      return (
+        displayName(member).toLowerCase().includes(needle) ||
+        member.username.toLowerCase().includes(needle) ||
+        label.includes(needle)
+      );
+    });
+  }, [sorted, filter, debouncedQuery, titles]);
 
   const countLabel = maxMembers ? `${members.length} / ${maxMembers}` : `${members.length}`;
 
@@ -108,7 +122,7 @@ export function ClanMemberList({
       {visible.length === 0 ? (
         <p className="py-10 text-center text-sm text-muted-foreground">No matching members</p>
       ) : (
-        <ul className="divide-y divide-border/40 overflow-hidden rounded-[14px] border border-border/60 bg-card">
+        <ul className="divide-y divide-border/40">
           {visible.map((member) => {
             const name = displayName(member);
             const showHandle = name.toLowerCase() !== member.username.toLowerCase();
@@ -120,7 +134,7 @@ export function ClanMemberList({
             return (
               <li
                 key={member.username}
-                className="flex items-center gap-3 px-3.5 py-3 transition-colors hover:bg-secondary/35 sm:px-4"
+                className="flex items-center gap-3 px-1 py-3 transition-colors hover:bg-secondary/25"
               >
                 <Link
                   href={`/profile/${member.username}`}

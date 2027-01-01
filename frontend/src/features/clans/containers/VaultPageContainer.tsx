@@ -10,13 +10,14 @@ import { ClanConfirmDialog } from "../components/ClanConfirmDialog";
 import { ClanListSkeleton } from "../components/ClanListSkeleton";
 import { ClanMessage } from "../components/ClanMessage";
 import { ClanSuspendedNotice } from "../components/ClanSuspendedNotice";
+import { ClanBottomNav } from "../components/ClanTabs";
 import { runClanAction } from "../hooks/use-clan-actions";
 import { useArchiveVault, useClanVault } from "../hooks/use-clan-vaults";
 import { useClan } from "../hooks/use-clans";
 import type { ClanDetails } from "../model/clan";
 import type { ClanConfirmation } from "../model/clan-confirmation";
 import { clanErrorMessage } from "../model/clan-errors";
-import { clanTabHref } from "../model/clan-tabs";
+import { clanTabHref, clanTabs, clanTools } from "../model/clan-tabs";
 import { postInVaultHref } from "../model/vault-view";
 import { VaultDiscussionContainer } from "./VaultDiscussionContainer";
 
@@ -35,30 +36,53 @@ export function VaultPageContainer({ slug, vaultId, initialClan }: VaultPageCont
   const archive = useArchiveVault(slug);
   const [confirmation, setConfirmation] = useState<ClanConfirmation | null>(null);
   const vaultsHref = clanTabHref(slug, "vaults");
+  const isMember = clan ? clan.viewer.role !== null : true;
+  const canManage = clan ? clanTools(clan.viewer.permissions).length > 0 : false;
+  const navTabs = clanTabs({ isMember, canManage });
+  const bottomNav = (
+    <ClanBottomNav
+      tab="vaults"
+      tabs={navTabs}
+      onTabChange={(next) => router.push(clanTabHref(slug, next))}
+    />
+  );
 
   if (isMissing) {
     return (
-      <ClanMessage
-        title="You can't open this vault"
-        text="It was archived, or it belongs to a clan you aren't in."
-        action={
-          <Button variant="outline" nativeButton={false} render={<Link href={`/clan/${slug}`} />}>
-            Go to the clan
-          </Button>
-        }
-      />
+      <>
+        <ClanMessage
+          title="You can't open this vault"
+          text="It was archived, or it belongs to a clan you aren't in."
+          action={
+            <Button variant="outline" nativeButton={false} render={<Link href={`/clan/${slug}`} />}>
+              Go to the clan
+            </Button>
+          }
+        />
+        {bottomNav}
+      </>
     );
   }
   if (error) {
     return (
-      <ClanMessage
-        title="We couldn't load this vault"
-        text={clanErrorMessage(error)}
-        onRetry={retry}
-      />
+      <>
+        <ClanMessage
+          title="We couldn't load this vault"
+          text={clanErrorMessage(error)}
+          onRetry={retry}
+        />
+        {bottomNav}
+      </>
     );
   }
-  if (!vault) return <ClanListSkeleton label="Loading the vault" />;
+  if (!vault) {
+    return (
+      <>
+        <ClanListSkeleton label="Loading the vault" />
+        {bottomNav}
+      </>
+    );
+  }
 
   const isSuspended = Boolean(clan?.is_suspended);
   const canArchive = !isSuspended && clan?.viewer.permissions.includes("manage_vaults");
@@ -115,6 +139,7 @@ export function VaultPageContainer({ slug, vaultId, initialClan }: VaultPageCont
       </VaultDiscussionContainer>
 
       <ClanConfirmDialog confirmation={confirmation} onClose={() => setConfirmation(null)} />
+      {bottomNav}
     </div>
   );
 }
