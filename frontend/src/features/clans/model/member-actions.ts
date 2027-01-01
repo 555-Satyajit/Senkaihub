@@ -6,6 +6,8 @@ export interface MemberActions {
   roles: AssignableRole[];
   canKick: boolean;
   canBan: boolean;
+  /** Keep them from writing in the chat for a while, or allow it again. */
+  canMute: boolean;
   canTransfer: boolean;
 }
 
@@ -18,7 +20,7 @@ const rank = (role: ClanRole) => CLAN_ROLES.indexOf(role);
 export function memberActions(viewer: ClanViewer, target: { role: ClanRole }): MemberActions {
   const own = viewer.role;
   if (!own || rank(target.role) <= rank(own)) {
-    return { roles: [], canKick: false, canBan: false, canTransfer: false };
+    return { roles: [], canKick: false, canBan: false, canMute: false, canTransfer: false };
   }
   const can = (permission: string) => viewer.permissions.includes(permission);
   const canRemove = can("kick_members");
@@ -31,6 +33,7 @@ export function memberActions(viewer: ClanViewer, target: { role: ClanRole }): M
       : [],
     canKick: canRemove,
     canBan: canRemove,
+    canMute: canRemove,
     canTransfer: can("transfer_leadership"),
   };
 }

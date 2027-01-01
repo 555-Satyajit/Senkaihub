@@ -10,33 +10,6 @@ export interface ClanMember {
   joinedAt: string;
 }
 
-export interface ChatMessage {
-  id: string;
-  roomId: string;
-  sender: {
-    username: string;
-    name: string;
-    avatar: string;
-    role: string;
-  };
-  content: string;
-  timestamp: string;
-}
-
-export interface ClanChatRoom {
-  id: string;
-  clanId: string;
-  name: string;
-  description: string;
-  topic?: string;
-  isPrivate?: boolean;
-  minRankLevel?: number; // Permission level to view/chat
-  createdByName: string;
-  createdAt: string;
-  activeMembersCount: number;
-  messages: ChatMessage[];
-}
-
 export interface WarMatchParticipant {
   id: string;
   name: string;
@@ -105,6 +78,5 @@ export interface ClanDetail {
     activeMatches: WarDisciplineMatch[];
     seasonHistory: SeasonWarHistoryItem[];
   };
-  chatRooms: ClanChatRoom[];
   members: ClanMember[];
 }

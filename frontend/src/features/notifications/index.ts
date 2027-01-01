@@ -1,3 +1,4 @@
+export { NotificationListener } from "./containers/NotificationListener";
 export { NotificationPopover } from "./containers/NotificationPopover";
 export { NotificationsContainer } from "./containers/NotificationsContainer";
 export { allNotificationsKey, useUnreadCount } from "./hooks/use-notifications";

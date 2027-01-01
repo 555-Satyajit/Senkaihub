@@ -1,6 +1,12 @@
 "use client";
 
-import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import {
+  useInfiniteQuery,
+  useMutation,
+  useQuery,
+  useQueryClient,
+  type QueryClient,
+} from "@tanstack/react-query";
 import { toast } from "@/components/ui/toast";
 import {
   acceptClanApplication,
@@ -59,13 +65,27 @@ export const useUnbanMember = (slug: string) =>
   useClanMutation((username: string) => unbanFromClan(slug, username));
 export const useTransferClan = (slug: string) =>
   useClanMutation((username: string) => transferClan(slug, username));
-export const useLeaveClan = (slug: string) => useClanMutation<void, void>(() => leaveClan(slug));
+
+/** What somebody could read as a member must not stay in memory once they aren't one. */
+function forgetChat(queryClient: QueryClient) {
+  queryClient.removeQueries({ queryKey: clanKeys.allChatRooms });
+  queryClient.removeQueries({ queryKey: clanKeys.allChatMessages });
+}
+
+export function useLeaveClan(slug: string) {
+  const queryClient = useQueryClient();
+  return useClanMutation<void, void>(async () => {
+    await leaveClan(slug);
+    forgetChat(queryClient);
+  });
+}
 
 /** The clan is gone afterwards, so its open page isn't asked for again. */
 export function useDisbandClan(slug: string) {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: (confirmName: string) => disbandClan(slug, confirmName),
+    onSuccess: () => forgetChat(queryClient),
     onSettled: (_data, error) =>
       queryClient.invalidateQueries({
         queryKey: clanKeys.all,

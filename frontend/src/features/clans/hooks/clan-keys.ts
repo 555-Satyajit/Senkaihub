@@ -19,5 +19,13 @@ export const clanKeys = {
   allVaultPosts: ["clans", "vault-posts"] as const,
   vaultPosts: (slug: string, vaultId: number, username: string) =>
     ["clans", "vault-posts", username, slug, vaultId] as const,
+  allChatRooms: ["clans", "chat-rooms"] as const,
+  /** The chat's rooms, with the viewer's own unread counts. */
+  chatRooms: (slug: string, username: string) => ["clans", "chat-rooms", username, slug] as const,
+  /** Messages stay out of `all`: a change to the clan shouldn't load every open page again. */
+  allChatMessages: ["clan-chat"] as const,
+  chatMessages: (slug: string, username: string) => ["clan-chat", username, slug] as const,
+  chatRoomLog: (slug: string, username: string, roomId: number) =>
+    ["clan-chat", username, slug, roomId] as const,
   bans: (slug: string) => ["clans", "bans", slug] as const,
 };

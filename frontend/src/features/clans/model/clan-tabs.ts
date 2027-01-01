@@ -27,7 +27,7 @@ export interface ClanTabViewer {
 /** The tabs this viewer has. Some of them can still be switched off by a feature flag. */
 export function clanTabs({ isMember, canManage }: ClanTabViewer): ClanTab[] {
   return CLAN_TABS.filter((tab) =>
-    tab === "manage" ? canManage : tab === "vaults" ? isMember : true,
+    tab === "manage" ? canManage : tab === "vaults" || tab === "chat" ? isMember : true,
   );
 }
 

@@ -24,6 +24,9 @@ SUBSCRIBE_TIMEOUT = 5  # seconds
 # Streams of one process that may use the database at once while they open. After a deploy
 # everybody reconnects together, and PostgreSQL allows about 100 connections in total.
 OPENING_AT_ONCE = 10
+# A comment keeps proxies happy but is invisible to the page, which needs the event to tell a
+# dead connection from a quiet one.
+KEEP_ALIVE = b": keep-alive\nevent: ping\ndata: {}\n\n"
 
 _random = random.SystemRandom()
 
@@ -79,7 +82,7 @@ class Stream:
             try:
                 await asyncio.wait_for(self._wake.wait(), settings.REALTIME_KEEPALIVE_SECONDS)
             except TimeoutError:
-                return b": keep-alive\n\n"
+                return KEEP_ALIVE
         return self._pending.popleft()
 
 

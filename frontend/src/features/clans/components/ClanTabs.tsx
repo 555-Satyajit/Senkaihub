@@ -59,7 +59,7 @@ export function ClanTabs({ tab, onTabChange, tabs, children }: ClanTabsProps) {
 
       <nav
         aria-label="Clan"
-        className="fixed inset-x-0 bottom-0 z-50 border-t border-border/60 bg-card pb-[env(safe-area-inset-bottom)] md:hidden"
+        className="fixed inset-x-0 bottom-0 z-40 border-t border-border/60 bg-card pb-[env(safe-area-inset-bottom)] md:hidden"
       >
         <div className="mx-auto flex h-16 max-w-lg items-stretch justify-around px-2">
           {each((name) => {

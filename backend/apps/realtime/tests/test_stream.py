@@ -182,7 +182,7 @@ class StreamTests(TestCase):
     @override_settings(REALTIME_KEEPALIVE_SECONDS=0.01)
     async def test_keep_alive_when_quiet(self):
         tab = await self.open(self.member)
-        assert await tab.next() == ": keep-alive"
+        assert await tab.next() == ": keep-alive\nevent: ping\ndata: {}"
 
     @override_settings(REALTIME_STREAM_SECONDS=0.05, REALTIME_STREAM_JITTER_SECONDS=0)
     async def test_closes_by_itself(self):

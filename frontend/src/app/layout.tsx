@@ -4,6 +4,9 @@ import { QueryProvider } from "@/providers/query-provider";
 import { Toaster } from "@/components/ui/toast";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { OnboardingGuard } from "@/features/auth";
+import { ClanRealtimeListener } from "@/features/clans/containers/ClanRealtimeListener";
+import { NotificationListener } from "@/features/notifications";
+import { RealtimeProvider } from "@/features/realtime";
 
 export const metadata: Metadata = {
   title: "SenkaiHub — Anime Clan Social Platform",
@@ -28,9 +31,13 @@ export default function RootLayout({
       <body className="antialiased min-h-screen bg-background text-foreground font-sans">
         <QueryProvider>
           <OnboardingGuard />
-          <TooltipProvider delay={200}>
-            <Toaster>{children}</Toaster>
-          </TooltipProvider>
+          <RealtimeProvider>
+            <NotificationListener />
+            <ClanRealtimeListener />
+            <TooltipProvider delay={200}>
+              <Toaster>{children}</Toaster>
+            </TooltipProvider>
+          </RealtimeProvider>
         </QueryProvider>
       </body>
     </html>
