@@ -11,6 +11,7 @@ from django.db.models import BooleanField, Case, Count, Q, QuerySet, Value, When
 from apps.clans import access
 from apps.clans.models import Clan, ClanVault
 from apps.clans.vault_access import open_vault, vault_not_found
+from apps.flags.services import is_feature_enabled
 from apps.posts.models import Post
 from apps.posts.selectors import _visibility_q, feed_query, serialize_feed
 from apps.tracker.models import UserProgress
@@ -97,3 +98,11 @@ def vault_posts(slug: str, vault_id: int, viewer, cursor: str | None) -> dict:
             locked.order_by("unlock_unit").values("unlock_unit").annotate(count=Count("pk"))
         ),
     }
+
+
+def open_vault_post_count(viewer) -> int:
+    """How many vault posts of other people are open for the viewer."""
+    if not is_feature_enabled("clans.vaults"):
+        return 0
+    posts = Post.objects.filter(_visibility_q(viewer), vault__isnull=False)
+    return posts.exclude(author=viewer).count()

@@ -1404,6 +1404,46 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/tracker/me/import/read": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Read Import
+         * @description What a list file holds and which series it means. The file isn't kept, nothing is saved.
+         */
+        post: operations["apps_tracker_api_read_import"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/tracker/me/import": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Apply Import
+         * @description Raise progress to what the caller picked from a list. A dry run only counts.
+         */
+        post: operations["apps_tracker_api_apply_import"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -3027,6 +3067,89 @@ export interface components {
         ProgressIn: {
             /** Unit */
             unit: number;
+        };
+        /** ListColumnsOut */
+        ListColumnsOut: {
+            /** Title */
+            title: number | null;
+            /** Unit */
+            unit: number | null;
+            /** Kind */
+            kind: number | null;
+        };
+        /** ListMatchOut */
+        ListMatchOut: {
+            series: components["schemas"]["SeriesOut"];
+            /** Unit */
+            unit: number;
+            /** Current Unit */
+            current_unit: number;
+        };
+        /** ListReadOut */
+        ListReadOut: {
+            /** Column Names */
+            column_names: string[];
+            columns: components["schemas"]["ListColumnsOut"];
+            /** Matches */
+            matches: components["schemas"]["ListMatchOut"][];
+            /** Already Count */
+            already_count: number;
+            /** Unmatched Count */
+            unmatched_count: number;
+            /** Unmatched */
+            unmatched: components["schemas"]["ListUnmatchedOut"][];
+        };
+        /** ListUnmatchedOut */
+        ListUnmatchedOut: {
+            /** Title */
+            title: string;
+            /**
+             * Reason
+             * @enum {string}
+             */
+            reason: "not_found" | "several_series" | "repeated" | "unclear_progress";
+        };
+        /**
+         * ListColumnsIn
+         * @description Which columns of a spreadsheet hold what, counted from 0. Without a title and a unit column
+         *     the usual names are recognised.
+         */
+        ListColumnsIn: {
+            /** Title */
+            title?: number | null;
+            /** Unit */
+            unit?: number | null;
+            /** Kind */
+            kind?: number | null;
+            /**
+             * Default Kind
+             * @default anime
+             * @enum {string}
+             */
+            default_kind: "anime" | "manga";
+        };
+        /** ListImportOut */
+        ListImportOut: {
+            /** Updated */
+            updated: number;
+            /** Unchanged */
+            unchanged: number;
+            /** Unlocks */
+            unlocks: number;
+        };
+        /** ImportEntryIn */
+        ImportEntryIn: {
+            /** Series Id */
+            series_id: number;
+            /** Unit */
+            unit: number;
+        };
+        /** ListImportIn */
+        ListImportIn: {
+            /** Entries */
+            entries: components["schemas"]["ImportEntryIn"][];
+            /** Dry Run */
+            dry_run: boolean;
         };
     };
     responses: never;
@@ -7258,6 +7381,180 @@ export interface operations {
             };
             /** @description Not Found */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+        };
+    };
+    apps_tracker_api_read_import: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": {
+                    /**
+                     * File
+                     * Format: binary
+                     */
+                    file: string;
+                    /** Title */
+                    title?: number | null;
+                    /** Unit */
+                    unit?: number | null;
+                    /** Kind */
+                    kind?: number | null;
+                    /**
+                     * Default Kind
+                     * @default anime
+                     * @enum {string}
+                     */
+                    default_kind?: "anime" | "manga";
+                };
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ListReadOut"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+            /** @description Request Entity Too Large */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+            /** @description Too Many Requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+        };
+    };
+    apps_tracker_api_apply_import: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ListImportIn"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ListImportOut"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+            /** @description Too Many Requests */
+            429: {
                 headers: {
                     [name: string]: unknown;
                 };

@@ -1,11 +1,21 @@
 from typing import Annotated
 
 from django.http import HttpRequest
-from ninja import Query, Router, Status
+from ninja import File, Form, Query, Router, Status, UploadedFile
 from ninja.security import django_auth
 
-from apps.tracker import selectors, services
-from apps.tracker.schemas import ProgressIn, ProgressOut, SeriesKindName, SeriesPageOut
+from apps.tracker import import_services, selectors, services
+from apps.tracker.list_files import Columns
+from apps.tracker.schemas import (
+    ListColumnsIn,
+    ListImportIn,
+    ListImportOut,
+    ListReadOut,
+    ProgressIn,
+    ProgressOut,
+    SeriesKindName,
+    SeriesPageOut,
+)
 from common.auth import onboarded_auth
 from common.errors import ErrorOut
 
@@ -47,3 +57,30 @@ def set_progress(request: HttpRequest, series_id: int, payload: ProgressIn):
 def delete_progress(request: HttpRequest, series_id: int):
     services.delete_progress(request.auth, series_id)
     return Status(204, None)
+
+
+@router.post(
+    "/me/import/read",
+    response={200: ListReadOut, **dict.fromkeys((400, 401, 403, 413, 422, 429), ErrorOut)},
+    auth=onboarded_auth,
+)
+def read_import(request: HttpRequest, file: File[UploadedFile], options: Form[ListColumnsIn]):
+    """What a list file holds and which series it means. The file isn't kept, nothing is saved."""
+    chosen = Columns(title=options.title, unit=options.unit, kind=options.kind)
+    return import_services.read_import(
+        request.auth,
+        file,
+        columns=None if chosen == Columns() else chosen,
+        default_kind=options.default_kind,
+    )
+
+
+@router.post(
+    "/me/import",
+    response={200: ListImportOut, **dict.fromkeys((400, 401, 403, 404, 422, 429), ErrorOut)},
+    auth=onboarded_auth,
+)
+def apply_import(request: HttpRequest, payload: ListImportIn):
+    """Raise progress to what the caller picked from a list. A dry run only counts."""
+    entries = [(entry.series_id, entry.unit) for entry in payload.entries]
+    return import_services.apply_import(request.auth, entries, dry_run=payload.dry_run)

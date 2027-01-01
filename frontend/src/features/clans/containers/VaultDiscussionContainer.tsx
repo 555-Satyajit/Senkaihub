@@ -2,11 +2,12 @@
 
 import { useState, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
+import { ImportListContainer } from "@/features/tracker";
 import { ClanConfirmDialog } from "../components/ClanConfirmDialog";
 import { LockedPostGroups } from "../components/LockedPostGroups";
 import { VaultProgressForm } from "../components/VaultProgressForm";
 import { runClanAction } from "../hooks/use-clan-actions";
-import { useVaultProgress } from "../hooks/use-clan-vaults";
+import { useRefreshAfterImport, useVaultProgress } from "../hooks/use-clan-vaults";
 import { useVaultPosts } from "../hooks/use-vault-posts";
 import type { ClanVault } from "../model/clan";
 import type { ClanConfirmation } from "../model/clan-confirmation";
@@ -31,15 +32,18 @@ export function VaultDiscussionContainer({ slug, vault, children }: VaultDiscuss
   const router = useRouter();
   const list = useVaultPosts(slug, vault.id);
   const progress = useVaultProgress(unit);
+  const refreshAfterImport = useRefreshAfterImport();
   const [confirmation, setConfirmation] = useState<ClanConfirmation | null>(null);
   const [reveal, setReveal] = useState<Reveal | null>(null);
 
+  // Set before the new posts arrive, so they are known as new when they first show up.
+  const revealFromHere = () =>
+    setReveal({ fromUnit: unit, shownIds: new Set(list.posts.map(({ id }) => id)) });
+
   const save = async (next: number) => {
     const { locked } = list;
-    // Set before the answer arrives, so the posts are known as new when they first show up.
-    setReveal(
-      next > unit ? { fromUnit: unit, shownIds: new Set(list.posts.map(({ id }) => id)) } : null,
-    );
+    if (next > unit) revealFromHere();
+    else setReveal(null);
     // The toast is also what a screen reader reads out.
     await runClanAction(
       () => progress.mutateAsync({ seriesId: series.id, unit: next }),
@@ -70,7 +74,16 @@ export function VaultDiscussionContainer({ slug, vault, children }: VaultDiscuss
         isSaving={progress.isPending}
         onSave={askOrSave}
       />
-      <div className="flex flex-wrap gap-2">{children}</div>
+      <div className="flex flex-wrap gap-2">
+        {children}
+        <ImportListContainer
+          onChanged={async () => {
+            revealFromHere();
+            await refreshAfterImport();
+            router.refresh();
+          }}
+        />
+      </div>
       <LockedPostGroups kind={series.kind} locked={list.locked ?? []} />
       <VaultPostList kind={series.kind} list={list} reveal={reveal} />
       <ClanConfirmDialog confirmation={confirmation} onClose={() => setConfirmation(null)} />

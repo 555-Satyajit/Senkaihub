@@ -846,3 +846,30 @@ cd frontend; pnpm test -- --run
   * **Progress may go down:** Then posts lock again at once. Nothing is cached per viewer.
   * **Officers:** Vault posts can't be pinned. Taking one out of the clan takes it out of the vault too, and the activity log doesn't name its author, because officers who are behind read the log.
   * **Nothing is deleted by accident:** A series with vaults can't be deleted, and the admin offers no way to delete a vault, because its posts would go with it.
+
+---
+
+## Step 30: Import a List File
+* **What it is:** Sets progress (Step 28) in many series at once from a list kept elsewhere. Today it reads spreadsheets saved as CSV, from any site or program. Every source goes through the same matching and the same rules; only the reader differs.
+* **Endpoints** (session + CSRF + onboarding):
+  * `POST /api/tracker/me/import/read` (`multipart/form-data`): says what the file would change and saves nothing.
+    * `file`: the list. Optional `title`, `unit`, `kind`: the positions of those columns, counted from 0. Without them the usual names are recognised ("Title", "Progress", "Episodes watched"). `default_kind` (`anime` or `manga`, default `anime`) is for rows that don't say.
+    * `200`:
+      ```json
+      { "column_names": ["Title", "Progress"], "columns": { "title": 0, "unit": 1, "kind": null },
+        "matches": [{ "series": { "...": "as in Step 28" }, "unit": 12, "current_unit": 5 }],
+        "already_count": 3, "unmatched_count": 1, "unmatched": [{ "title": "Some Show", "reason": "not_found" }] }
+      ```
+      `matches` has only what would raise progress. `columns.title` or `columns.unit` is null when it wasn't recognised: ask the user and send the file again. `unmatched` has the first 50; `reason` is `not_found`, `several_series`, `repeated` (one series with different progress in several rows) or `unclear_progress` (not a plain number, such as "S2 E5").
+  * `POST /api/tracker/me/import` with `{ "entries": [{ "series_id", "unit" }], "dry_run" }`: raises progress to what the user picked and answers `{ "updated", "unchanged", "unlocks" }`. `unlocks` is the number of vault posts (Step 29) it opens, 0 while `clans.vaults` is off. With `dry_run: true` nothing is saved.
+* **Limits:** 5 MB, 5,000 rows, 50 columns, and 30 requests per hour and user for both endpoints together (Valkey key `list_import:{user_id}`, 1 hour).
+* **Status Codes:** `400` `invalid_file` (empty, not UTF-8 or UTF-16 text, or no row of column names), `unsupported_file` (another format, such as `.xlsx`, XML or JSON), `too_many_entries`, `invalid_columns`, `duplicate_series`; `401`; `403` `onboarding_required`; `404` `series_not_found`; `413` `file_too_large`; `422` `validation_error`; `429` `too_many_imports`
+* **Adding a source:** write a reader in `list_files.py` that returns a `ListFile`, and recognise the format by its contents in `read_list`. MyAnimeList and AniList exports have no reader yet.
+* **Frontend:** "Import a list" on a vault's page opens `ImportListContainer` in `frontend/src/features/tracker/`. The user ticks the matches, sees what changes (the dry run), then confirms. The template is `frontend/public/senkaihub-list-template.csv`.
+* **Where it lives:** `backend/apps/tracker/`: `list_files.py` (formats), `import_services.py` (matching and saving). The unlock count is `open_vault_post_count` in `backend/apps/clans/vault_selectors.py`.
+* **How it works & Security (Interview-Grade):**
+  * **The user decides:** Titles are compared without case, spaces and punctuation, and that can still be the wrong series. So a match is only a suggestion, and none is ticked at first.
+  * **Progress only goes up:** An import never lowers anything, so an old file can't lock posts again. Units above a series' limit are cut to it.
+  * **The dry run is the real thing:** It runs the same code in a transaction and rolls it back, so its numbers can't come from different rules.
+  * **One change at a time:** It locks the user's row first, as every change of progress does, so an import and a change by hand can't overwrite each other.
+  * **Files are hostile:** The format is recognised by its contents, not its name. The file is never stored, and nothing from it is logged or repeated in an error.

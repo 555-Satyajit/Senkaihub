@@ -100,6 +100,11 @@ def _save_progress(user, series, unit):
     return lambda: api.save(series.pk, unit)
 
 
+def _import_list(user, series, unit):
+    api = TrackerApi(user)
+    return lambda: api.import_list({series.pk: unit})
+
+
 def _open_vault(user, clan, series):
     api = Api(user)
     return lambda: api.post(f"{clan.slug}/vaults", {"series_id": series.pk})
@@ -279,6 +284,16 @@ def test_two_first_saves_of_progress():
         results = _together(_save_progress(user, series, 3), _save_progress(user, series, 5))
         assert results == ["200", "200"]
         assert UserProgress.objects.get(user=user, series=series).unit in (3, 5)
+
+
+def test_an_import_beside_a_change_by_hand():
+    for _ in _rounds():
+        user, series = UserFactory(), SeriesFactory()
+        UserProgress.objects.create(user=user, series=series, unit=1)
+        results = _together(_import_list(user, series, 5), _save_progress(user, series, 8))
+        assert results == ["200", "200"]
+        # Whoever is first, the import must not take it below what was entered by hand.
+        assert UserProgress.objects.get(user=user, series=series).unit == 8
 
 
 def test_two_people_opening_the_same_vault():

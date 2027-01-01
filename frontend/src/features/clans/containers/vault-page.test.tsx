@@ -11,7 +11,15 @@ import { VaultPageContainer } from "./VaultPageContainer";
 
 /** A small stand-in for the API: what it answers depends on the progress saved in it. */
 const api = vi.hoisted(() => {
-  const state = { unit: 5, vaults: [7], isPostsDown: false, requests: [] as string[], clan: {} };
+  const state = {
+    unit: 5,
+    vaults: [7],
+    isPostsDown: false,
+    requests: [] as string[],
+    clan: {},
+    uploadType: "",
+    imports: [] as { entries: unknown[]; dry_run: boolean }[],
+  };
   const posts = [
     { id: "p3", title: "About three", unlock: 3 },
     { id: "p8", title: "Marker eight", unlock: 8 },
@@ -57,6 +65,24 @@ const api = vi.hoisted(() => {
     if (method === "PUT" && path === "/api/tracker/me/progress/1") {
       state.unit = (await request.json()).unit;
       return Response.json({ series: series(1), unit: state.unit, source: "self", updated_at: "" });
+    }
+    if (path === "/api/tracker/me/import/read") {
+      state.uploadType = request.headers.get("content-type") ?? "";
+      const match = { series: series(1), unit: 9, current_unit: state.unit };
+      return Response.json({
+        column_names: ["Title", "Progress"],
+        columns: { title: 0, unit: 1, kind: null },
+        matches: [match, { series: series(2), unit: 4, current_unit: 0 }],
+        already_count: 1,
+        unmatched_count: 1,
+        unmatched: [{ title: "Nothing we know", reason: "not_found" }],
+      });
+    }
+    if (path === "/api/tracker/me/import") {
+      const body = await request.json();
+      state.imports.push(body);
+      if (!body.dry_run) state.unit = 9;
+      return Response.json({ updated: body.entries.length, unchanged: 0, unlocks: 2 });
     }
     if (path === "/api/clans/alpha/vaults" && method === "POST") {
       state.vaults.push(8);
@@ -127,7 +153,7 @@ beforeEach(() => {
     },
   );
   document.cookie = "csrftoken=token";
-  Object.assign(api, { unit: 5, vaults: [7], isPostsDown: false, requests: [], clan });
+  Object.assign(api, { unit: 5, vaults: [7], isPostsDown: false, requests: [], clan, imports: [] });
   router.push.mockClear();
   queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
 });
@@ -255,4 +281,34 @@ it("doesn't offer members without the permission to open or archive one", async 
   show(<ClanVaultsContainer clan={member} />);
   await screen.findByRole("link", { name: "Open the Frieren vault" });
   expect(screen.queryByRole("button", { name: "Open a vault" })).toBeNull();
+});
+
+it("imports only what was ticked, after a dry run, and shows what opened", async () => {
+  await showVault();
+  fireEvent.click(screen.getByRole("button", { name: "Import a list" }));
+  const file = new File(["Title,Progress"], "list.csv", { type: "text/csv" });
+  fireEvent.change(await screen.findByLabelText("Your list"), { target: { files: [file] } });
+  // Not a click: happy-dom takes a required file field for empty here.
+  fireEvent.submit(screen.getByRole<HTMLButtonElement>("button", { name: "Read the list" }).form!);
+
+  const match = await screen.findByRole("checkbox", { name: /Frieren/ });
+  expect(api.uploadType).toMatch(/^multipart\/form-data; boundary=/);
+  expect(screen.getByText(/Nothing we know: not in our catalogue/)).toBeTruthy();
+  const next = screen.getByRole<HTMLButtonElement>("button", { name: "See what changes" });
+  fireEvent.click(next);
+  expect(api.imports).toEqual([]);
+
+  fireEvent.click(match);
+  fireEvent.click(next);
+  expect(await screen.findByText("1 series will be updated. This unlocks 2 posts.")).toBeTruthy();
+  expect(api.unit).toBe(5);
+
+  fireEvent.click(screen.getByRole("button", { name: "Confirm import" }));
+  expect(await screen.findByText("Marker nine")).toBeTruthy();
+  const entries = [{ series_id: 1, unit: 9 }];
+  expect(api.imports).toEqual([
+    { entries, dry_run: true },
+    { entries, dry_run: false },
+  ]);
+  await waitFor(() => expect(screen.queryByRole("dialog", { name: "Import a list" })).toBeNull());
 });

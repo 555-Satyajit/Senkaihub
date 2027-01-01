@@ -73,3 +73,13 @@ export function useVaultProgress(fromUnit: number) {
     ]);
   });
 }
+
+/** After a list import. Progress only goes up in one, so nothing has to leave the cache. */
+export function useRefreshAfterImport() {
+  const queryClient = useQueryClient();
+  return () =>
+    Promise.all([
+      queryClient.invalidateQueries({ queryKey: clanKeys.all }),
+      queryClient.invalidateQueries({ queryKey: allNotificationsKey }),
+    ]);
+}
