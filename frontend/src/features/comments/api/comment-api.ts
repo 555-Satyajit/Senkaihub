@@ -45,6 +45,20 @@ export async function fetchPostComments(
   return res.json();
 }
 
+async function readCommentError(res: Response, fallback: string): Promise<Error> {
+  const body: unknown = await res.json().catch(() => null);
+  if (body && typeof body === "object") {
+    const record = body as { message?: unknown; detail?: unknown };
+    if (typeof record.message === "string" && record.message.trim()) {
+      return new Error(record.message);
+    }
+    if (typeof record.detail === "string" && record.detail.trim()) {
+      return new Error(record.detail);
+    }
+  }
+  return new Error(`${fallback} (${res.status})`);
+}
+
 export async function createPostComment(
   postId: string,
   content: string,
@@ -64,10 +78,7 @@ export async function createPostComment(
       reply_to_id: replyToId ?? null,
     }),
   });
-  if (!res.ok) {
-    const err = await res.json().catch(() => ({}));
-    throw new Error(err.detail || `Failed to post comment (${res.status})`);
-  }
+  if (!res.ok) throw await readCommentError(res, "Failed to post comment");
   return res.json();
 }
 
@@ -84,10 +95,7 @@ export async function updatePostComment(
     },
     body: JSON.stringify({ content }),
   });
-  if (!res.ok) {
-    const err = await res.json().catch(() => ({}));
-    throw new Error(err.detail || `Failed to update comment (${res.status})`);
-  }
+  if (!res.ok) throw await readCommentError(res, "Failed to update comment");
   return res.json();
 }
 
@@ -97,10 +105,7 @@ export async function deletePostComment(commentId: number): Promise<void> {
     credentials: "include",
     headers: await csrfHeaders(),
   });
-  if (!res.ok) {
-    const err = await res.json().catch(() => ({}));
-    throw new Error(err.detail || `Failed to delete comment (${res.status})`);
-  }
+  if (!res.ok) throw await readCommentError(res, "Failed to delete comment");
 }
 
 export async function toggleCommentShard(
@@ -111,9 +116,6 @@ export async function toggleCommentShard(
     credentials: "include",
     headers: await csrfHeaders(),
   });
-  if (!res.ok) {
-    const err = await res.json().catch(() => ({}));
-    throw new Error(err.detail || `Failed to toggle comment shard (${res.status})`);
-  }
+  if (!res.ok) throw await readCommentError(res, "Failed to toggle comment shard");
   return res.json();
 }
