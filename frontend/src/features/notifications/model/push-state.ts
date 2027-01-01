@@ -1,7 +1,9 @@
 /** What the on/off control can be. */
-export type PushState = "unsupported" | "blocked" | "off" | "on";
+export type PushState = "needs-install" | "unsupported" | "blocked" | "off" | "on";
 
 export interface PushBrowser {
+  /** A browser tab on an iPhone or iPad, where only the installed site may ask for permission. */
+  needsInstall: boolean;
   isSupported: boolean;
   permission: NotificationPermission;
   /** This person turned it on here, and it still holds. */
@@ -9,9 +11,21 @@ export interface PushBrowser {
 }
 
 export function pushState(browser: PushBrowser): PushState {
+  if (browser.needsInstall) return "needs-install";
   if (!browser.isSupported) return "unsupported";
   if (browser.permission === "denied") return "blocked";
   return browser.permission === "granted" && browser.isSubscribed ? "on" : "off";
+}
+
+export interface DeviceTraits {
+  userAgent: string;
+  platform: string;
+  maxTouchPoints: number;
+}
+
+/** An iPad says it is a Mac, but no Mac has a touch screen. */
+export function isAppleMobile({ userAgent, platform, maxTouchPoints }: DeviceTraits): boolean {
+  return /iPhone|iPad|iPod/.test(userAgent) || (platform === "MacIntel" && maxTouchPoints > 1);
 }
 
 /** What public/sw.js adds to the address it opens, so that the page can mark it as read. */

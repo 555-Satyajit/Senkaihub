@@ -4,6 +4,8 @@ import { Switch } from "@/components/ui/switch";
 import type { PushState } from "../model/push-state";
 
 const HELP: Record<PushState, string> = {
+  "needs-install":
+    "On iPhone and iPad this needs the app. Tap Share, then Add to Home Screen. Open SenkaiHub from there and turn on notifications here.",
   off: "Turn on notifications to get popups here, even when SenkaiHub is closed.",
   on: "On. You get popups here, even when SenkaiHub is closed.",
   blocked:

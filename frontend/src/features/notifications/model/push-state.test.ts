@@ -1,12 +1,18 @@
 import { describe, expect, it } from "vitest";
 import {
+  isAppleMobile,
   openedNotificationId,
   pushState,
   withoutOpenedParam,
   type PushBrowser,
 } from "./push-state";
 
-const browser: PushBrowser = { isSupported: true, permission: "default", isSubscribed: false };
+const browser: PushBrowser = {
+  needsInstall: false,
+  isSupported: true,
+  permission: "default",
+  isSubscribed: false,
+};
 
 describe("pushState", () => {
   it.each<[string, Partial<PushBrowser>, string]>([
@@ -16,9 +22,20 @@ describe("pushState", () => {
     ["permission taken back", { permission: "default", isSubscribed: true }, "off"],
     ["refused", { permission: "denied", isSubscribed: true }, "blocked"],
     ["an old browser", { isSupported: false }, "unsupported"],
+    ["a tab on an iPhone", { needsInstall: true, isSupported: false }, "needs-install"],
   ])("%s", (_, fields, state) => {
     expect(pushState({ ...browser, ...fields })).toBe(state);
   });
+});
+
+it("knows an iPad from a Mac", () => {
+  const mac = { userAgent: "Macintosh; Intel Mac OS X 10_15_7", platform: "MacIntel" };
+  expect(isAppleMobile({ ...mac, maxTouchPoints: 5 })).toBe(true);
+  expect(isAppleMobile({ ...mac, maxTouchPoints: 0 })).toBe(false);
+  const iphone = { userAgent: "iPhone; CPU iPhone OS 18_0", platform: "iPhone" };
+  expect(isAppleMobile({ ...iphone, maxTouchPoints: 5 })).toBe(true);
+  const android = { userAgent: "Linux; Android 15; Pixel 9", platform: "Linux armv81" };
+  expect(isAppleMobile({ ...android, maxTouchPoints: 5 })).toBe(false);
 });
 
 it("reads only real ids from the address", () => {

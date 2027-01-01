@@ -23,6 +23,11 @@ export function isPushSupported(): boolean {
   );
 }
 
+/** Opened from the home screen or the dock, without the browser's own bars. */
+export function isInstalledApp(): boolean {
+  return window.matchMedia("(display-mode: standalone)").matches;
+}
+
 /** The subscription in this browser, if this person turned it on with the server's current key. */
 export async function ownSubscription(
   userId: number,

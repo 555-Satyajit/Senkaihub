@@ -30,6 +30,7 @@ it("can't be changed again while it is changing", () => {
 });
 
 it.each([
+  ["needs-install", /Add to Home Screen/],
   ["blocked", /allow notifications for SenkaiHub/],
   ["unsupported", /can't show notifications/],
 ] as const)("explains itself instead of a switch when %s", (state, text) => {

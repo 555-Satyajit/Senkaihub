@@ -6,6 +6,7 @@ import { useCurrentUser } from "@/features/auth";
 import { useFeatureFlag } from "@/features/flags/hooks/useFeatureFlags";
 import {
   dropOthersSubscription,
+  isInstalledApp,
   isPushSupported,
   ownSubscription,
   pushKeys,
@@ -13,7 +14,7 @@ import {
   unsubscribeThisBrowser,
 } from "@/lib/push/this-browser";
 import { fetchPushConfig, removePushDevice, savePushDevice } from "../api/push-api";
-import { pushState, type PushState } from "../model/push-state";
+import { isAppleMobile, pushState, type PushState } from "../model/push-state";
 
 const pushConfigKey = ["push-config"] as const;
 const pushDeviceKey = (userId: number | undefined) => ["push-device", userId] as const;
@@ -35,6 +36,7 @@ function usePushServer() {
 async function readState(userId: number, publicKey: string): Promise<PushState> {
   const isSupported = isPushSupported();
   return pushState({
+    needsInstall: isAppleMobile(navigator) && !isInstalledApp(),
     isSupported,
     permission: isSupported ? Notification.permission : "default",
     isSubscribed: isSupported && (await ownSubscription(userId, publicKey)) !== null,
