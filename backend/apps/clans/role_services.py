@@ -20,6 +20,8 @@ from apps.clans.models import (
 )
 from apps.clans.permissions import outranks
 from apps.clans.text import clean_text
+from apps.notifications.models import Notification
+from apps.notifications.services import notify
 from apps.users.selectors import user_by_username
 from common.errors import RuleViolation
 
@@ -93,7 +95,19 @@ def change_role(actor, slug: str, username: str, role: str) -> ClanMembership:
             target=target.user,
             details={"from": old_role, "to": role},
         )
+        notify(
+            [target.user_id],
+            Notification.Kind.CLAN_ROLE_CHANGED,
+            actor=actor,
+            clan=clan,
+            data={"role": role},
+        )
     return target
+
+
+def _notify_removed(clan: Clan, user_id: int) -> None:
+    # Without the officer's name, and a ban reads like a kick.
+    notify([user_id], Notification.Kind.CLAN_KICKED, clan=clan)
 
 
 def kick_member(actor, slug: str, username: str) -> None:
@@ -103,6 +117,7 @@ def kick_member(actor, slug: str, username: str) -> None:
         target = _target(clan, membership, username)
         remove_member(target)
         record_event(clan, ClanEvent.Kind.KICKED, actor=actor, target=target.user)
+        _notify_removed(clan, target.user_id)
 
 
 def ban_user(actor, slug: str, username: str, *, reason: str = "") -> ClanBan:
@@ -121,6 +136,7 @@ def ban_user(actor, slug: str, username: str, *, reason: str = "") -> ClanBan:
             if not outranks(membership.role, target.role):
                 raise access.insufficient_role()
             remove_member(target)
+            _notify_removed(clan, user.pk)
         ban = ClanBan.objects.create(clan=clan, user=user, banned_by=actor, reason=reason)
         close_applications(
             ClanApplication.objects.filter(clan=clan, user=user),
@@ -152,6 +168,16 @@ def unban_user(actor, slug: str, username: str) -> None:
         record_event(clan, ClanEvent.Kind.UNBANNED, actor=actor, target=ban.user)
 
 
+def notify_leader_changed(clan: Clan, new_leader: ClanMembership, *, actor=None) -> None:
+    notify(
+        ClanMembership.objects.filter(clan=clan).values_list("user_id", flat=True),
+        Notification.Kind.CLAN_LEADER_CHANGED,
+        actor=actor,
+        clan=clan,
+        data={"leader_id": new_leader.user_id},
+    )
+
+
 def transfer_leadership(actor, slug: str, username: str) -> None:
     """Hand the clan to another member. The old leader becomes a co-leader if there is a seat."""
     with transaction.atomic():
@@ -171,6 +197,7 @@ def transfer_leadership(actor, slug: str, username: str) -> None:
             target=new_leader.user,
             details={"old_leader_role": old_leader.role},
         )
+        notify_leader_changed(clan, new_leader, actor=actor)
 
 
 def disband(actor, slug: str, *, confirm_name: str) -> None:

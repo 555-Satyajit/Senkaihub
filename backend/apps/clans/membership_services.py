@@ -17,6 +17,8 @@ from apps.clans.models import (
     ClanRole,
 )
 from apps.media.services import discard_clan_uploads
+from apps.notifications.models import Notification
+from apps.notifications.services import notify
 from common.errors import RuleViolation
 
 
@@ -140,7 +142,14 @@ def disband_clan(clan: Clan, *, actor=None) -> None:
             ]
         )
         discard_clan_uploads(uploads)
-        ClanMembership.objects.filter(clan=clan).delete()
+        members = ClanMembership.objects.filter(clan=clan)
+        notify(
+            members.values_list("user_id", flat=True),
+            Notification.Kind.CLAN_DISBANDED,
+            actor=actor,
+            clan=clan,
+        )
+        members.delete()
         close_applications(
             ClanApplication.objects.filter(clan=clan), ClanApplication.Status.CANCELLED
         )

@@ -16,6 +16,8 @@ from apps.clans.models import Clan
 from apps.media.services import claim_post_upload, post_image_urls
 from apps.moderation.models import IntegritySignal
 from apps.moderation.services import attach_upload_signals, record_signal
+from apps.notifications.models import Notification
+from apps.notifications.services import notify
 from apps.users.services import recompute_shards_earned
 from common.errors import RuleViolation
 from common.external_url import validate_external_url
@@ -405,6 +407,15 @@ def _bump_post_comments_cache_version(post_id: int) -> None:
         cache.set(ver_key, 2, timeout=None)
 
 
+def _notify_of_comment(post: Post, comment: PostComment, replied_to_id: int | None) -> None:
+    """Tell the post's author and whoever was replied to; once if that is the same person."""
+    author = comment.author
+    if replied_to_id is not None:
+        notify([replied_to_id], Notification.Kind.REPLY, actor=author, post=post)
+    if post.author_id != replied_to_id:
+        notify([post.author_id], Notification.Kind.COMMENT, actor=author, post=post)
+
+
 def add_comment(
     user,
     public_id: UUID,
@@ -435,10 +446,11 @@ def add_comment(
                 if existing is not None:
                     return existing
 
+            replied_to_id = None
             if reply_to_id is not None:
                 parent = (
                     PostComment.objects.select_for_update()
-                    .only("id", "post_id", "is_deleted")
+                    .only("id", "post_id", "is_deleted", "author_id")
                     .filter(id=reply_to_id, post_id=post.id)
                     .first()
                 )
@@ -446,6 +458,7 @@ def add_comment(
                     raise HttpError(404, "Parent comment not found on this post.")
                 if parent.is_deleted:
                     raise HttpError(409, "Cannot reply to a deleted comment.")
+                replied_to_id = parent.author_id
 
             # After parent validation, so a rejected reply doesn't block a corrected retry.
             check_duplicate_comment_content(user.id, post.id, text)
@@ -462,6 +475,7 @@ def add_comment(
                 PostComment.objects.filter(pk=reply_to_id).update(reply_count=F("reply_count") + 1)
 
             Post.objects.filter(pk=post.pk).update(comments_count=F("comments_count") + 1)
+            _notify_of_comment(post, comment, replied_to_id)
     except IntegrityError:
         if idempotency_key is not None:
             existing = PostComment.objects.filter(

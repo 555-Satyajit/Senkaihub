@@ -46,6 +46,7 @@ INSTALLED_APPS = [
     "apps.posts",
     "apps.moderation",
     "apps.clans",
+    "apps.notifications",
 ]
 
 MIDDLEWARE = [
@@ -210,6 +211,11 @@ CELERY_BEAT_SCHEDULE = {
         "task": "apps.clans.tasks.expire_applications_task",
         "schedule": crontab(minute=30, hour=3),
     },
+    # Notifications older than NOTIFICATION_RETENTION_DAYS.
+    "notifications-purge": {
+        "task": "apps.notifications.tasks.purge_old_notifications_task",
+        "schedule": crontab(minute=45, hour=3),
+    },
     # The Apex: Hall of Fame periodic snapshots (UTC).
     "apex-hof-weekly": {
         "task": "apps.posts.tasks.compute_hall_of_fame_task",
@@ -342,6 +348,9 @@ CLAN_NAME_RESERVE_DAYS = env.int("CLAN_NAME_RESERVE_DAYS", default=90)
 CLAN_MAX_PENDING_APPLICATIONS = env.int("CLAN_MAX_PENDING_APPLICATIONS", default=3)
 CLAN_APPLICATION_TTL_DAYS = env.int("CLAN_APPLICATION_TTL_DAYS", default=14)
 CLAN_REAPPLY_COOLDOWN_HOURS = env.int("CLAN_REAPPLY_COOLDOWN_HOURS", default=24)
+
+# How long notifications are kept, read or not.
+NOTIFICATION_RETENTION_DAYS = 90
 
 LOGGING = {
     "version": 1,

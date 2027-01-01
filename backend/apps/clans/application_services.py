@@ -17,7 +17,10 @@ from apps.clans.membership_services import (
     check_not_banned,
 )
 from apps.clans.models import Clan, ClanApplication, ClanEvent, ClanMembership
+from apps.clans.permissions import roles_with
 from apps.clans.text import clean_text
+from apps.notifications.models import Notification
+from apps.notifications.services import notify
 from common.errors import RuleViolation
 
 MESSAGE_MAX = 300
@@ -64,6 +67,15 @@ def _apply(clan: Clan, user, message: str) -> None:
     # An old one the daily job hasn't closed yet would block the new one.
     close_applications(mine, ClanApplication.Status.EXPIRED)
     ClanApplication.objects.create(clan=clan, user=user, message=message)
+    reviewers = ClanMembership.objects.filter(clan=clan, role__in=roles_with("review_applications"))
+    notify(
+        reviewers.values_list("user_id", flat=True),
+        Notification.Kind.CLAN_APPLICATION,
+        actor=user,
+        clan=clan,
+        # Once a day, so applying and cancelling over and over doesn't flood the officers.
+        dedupe_key=f"application:{clan.pk}:{user.pk}:{timezone.now():%Y-%m-%d}",
+    )
 
 
 def cancel_application(user, slug: str) -> None:
@@ -117,6 +129,7 @@ def accept_application(actor, slug: str, application_id: int) -> ClanMembership:
             record_event(
                 clan, ClanEvent.Kind.APPLICATION_ACCEPTED, actor=actor, target=application.user
             )
+            notify([application.user_id], Notification.Kind.CLAN_ACCEPTED, actor=actor, clan=clan)
             return membership
     raise RuleViolation("already_in_clan", "They have joined another clan.", status=409)
 
@@ -130,6 +143,8 @@ def reject_application(actor, slug: str, application_id: int) -> None:
         record_event(
             clan, ClanEvent.Kind.APPLICATION_REJECTED, actor=actor, target=application.user
         )
+        # Without the officer's name: the answer is the clan's.
+        notify([application.user_id], Notification.Kind.CLAN_REJECTED, clan=clan)
 
 
 def expire_applications() -> int:

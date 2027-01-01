@@ -10,6 +10,8 @@ from django.utils import timezone
 
 from apps.media import selectors as media_selectors
 from apps.media import services as media_services
+from apps.notifications.models import Notification
+from apps.notifications.services import notify
 from apps.users import selectors
 from apps.users.models import Follow, User
 from apps.users.trust import compute_trust_level
@@ -162,7 +164,15 @@ def follow(follower: User, username: str) -> None:
     # Follow requests do not exist yet, so private accounts cannot be followed at all.
     if target.is_private:
         raise RuleViolation("private_profile", "This profile is private.", status=403)
-    Follow.objects.get_or_create(follower=follower, following=target)
+    _, is_new = Follow.objects.get_or_create(follower=follower, following=target)
+    if is_new:
+        # The key outlives the follow, so following again later doesn't notify again.
+        notify(
+            [target.pk],
+            Notification.Kind.FOLLOW,
+            actor=follower,
+            dedupe_key=f"follow:{follower.pk}",
+        )
 
 
 def unfollow(follower: User, username: str) -> None:

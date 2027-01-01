@@ -5,9 +5,9 @@ from django.db.models import Case, IntegerField, Q, QuerySet, Value, When
 from django.utils import timezone
 
 from apps.clans import access
-from apps.clans.cursors import decode_count_cursor, decode_time_cursor, encode_cursor
 from apps.clans.models import Clan, ClanApplication, ClanBan, ClanMembership, ClanRole
 from apps.clans.permissions import ROLE_ORDER, permissions_for
+from common.cursors import decode_count_cursor, decode_time_cursor, encode_cursor
 
 
 def membership_of(user) -> ClanMembership | None:

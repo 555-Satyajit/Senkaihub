@@ -1,0 +1,72 @@
+from datetime import datetime
+from typing import Annotated, Literal
+from uuid import UUID
+
+from ninja import Schema
+from pydantic import Field, model_validator
+
+NotificationKind = Literal[
+    "follow",
+    "comment",
+    "reply",
+    "clan_application",
+    "clan_accepted",
+    "clan_rejected",
+    "clan_invited",
+    "clan_role_changed",
+    "clan_kicked",
+    "clan_leader_changed",
+    "clan_disbanded",
+]
+
+
+class NotificationActorOut(Schema):
+    username: str
+    display_name: str
+    avatar_url: str
+
+
+class NotificationClanOut(Schema):
+    slug: str | None  # null when the clan has no page any more
+    name: str
+    tag: str
+    crest_url: str
+
+
+class NotificationPostOut(Schema):
+    public_id: UUID
+    title: str
+
+
+class NotificationOut(Schema):
+    id: int
+    kind: NotificationKind
+    actor: NotificationActorOut | None
+    clan: NotificationClanOut | None
+    post: NotificationPostOut | None
+    role: str | None  # clan_role_changed: the new role
+    is_new_leader: bool  # clan_leader_changed: the reader is the new leader
+    is_read: bool
+    created_at: datetime
+
+
+class NotificationPageOut(Schema):
+    items: list[NotificationOut]
+    next_cursor: str | None
+
+
+class UnreadCountOut(Schema):
+    count: int
+
+
+class NotificationReadIn(Schema):
+    """Either `ids` or `all: true`."""
+
+    ids: Annotated[list[int], Field(max_length=100)] | None = None
+    all: bool = False
+
+    @model_validator(mode="after")
+    def one_of_them(self):
+        if self.all == (self.ids is not None):
+            raise ValueError("Send either ids or all.")
+        return self

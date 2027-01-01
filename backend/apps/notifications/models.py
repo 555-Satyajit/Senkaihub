@@ -1,0 +1,58 @@
+from django.conf import settings
+from django.db import models
+
+
+class Notification(models.Model):
+    """Something one person should know about. Written by services.notify only."""
+
+    class Kind(models.TextChoices):
+        FOLLOW = "follow", "Follow"
+        COMMENT = "comment", "Comment"
+        REPLY = "reply", "Reply"
+        CLAN_APPLICATION = "clan_application", "Clan application"
+        CLAN_ACCEPTED = "clan_accepted", "Clan application accepted"
+        CLAN_REJECTED = "clan_rejected", "Clan application rejected"
+        CLAN_INVITED = "clan_invited", "Invited to a clan"
+        CLAN_ROLE_CHANGED = "clan_role_changed", "Clan role changed"
+        CLAN_KICKED = "clan_kicked", "Removed from a clan"
+        CLAN_LEADER_CHANGED = "clan_leader_changed", "Clan leader changed"
+        CLAN_DISBANDED = "clan_disbanded", "Clan disbanded"
+
+    recipient = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="notifications"
+    )
+    kind = models.CharField(max_length=30, choices=Kind)
+    # What it is about. Deleting any of these deletes the notification, so none is ever broken.
+    actor = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.CASCADE,
+        null=True,
+        blank=True,
+        related_name="+",
+    )
+    clan = models.ForeignKey(
+        "clans.Clan", on_delete=models.CASCADE, null=True, blank=True, related_name="+"
+    )
+    post = models.ForeignKey(
+        "posts.Post", on_delete=models.CASCADE, null=True, blank=True, related_name="+"
+    )
+    data = models.JSONField(default=dict, blank=True)
+    # A second notification with the same key for the same person is dropped.
+    dedupe_key = models.CharField(max_length=100, blank=True)
+    read_at = models.DateTimeField(null=True, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(
+                fields=["recipient", "dedupe_key"],
+                condition=~models.Q(dedupe_key=""),
+                name="notifications_dedupe_unique",
+            ),
+        ]
+        indexes = [
+            models.Index(fields=["recipient", "-created_at"], name="notifications_recipient_idx"),
+        ]
+
+    def __str__(self) -> str:
+        return f"{self.kind} for {self.recipient_id}"

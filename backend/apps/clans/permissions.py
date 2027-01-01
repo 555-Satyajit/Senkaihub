@@ -30,6 +30,10 @@ def has_permission(role: str | None, permission: str) -> bool:
     return permission in _PERMISSIONS.get(role, ())
 
 
+def roles_with(permission: str) -> list[str]:
+    return [role for role in ROLE_ORDER if has_permission(role, permission)]
+
+
 def permissions_for(role: str | None) -> list[str]:
     return list(_PERMISSIONS.get(role, ()))
 
