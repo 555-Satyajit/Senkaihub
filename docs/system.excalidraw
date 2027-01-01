@@ -18345,9 +18345,9 @@
       "id": "notif_svc_t",
       "type": "text",
       "x": 710,
-      "y": 4490.0,
+      "y": 4480.0,
       "width": 270,
-      "height": 60.0,
+      "height": 80.0,
       "angle": 0,
       "strokeColor": "#1e1e1e",
       "backgroundColor": "transparent",
@@ -18367,8 +18367,8 @@
       "updated": 1798761600000,
       "link": null,
       "locked": false,
-      "text": "notifications.services.notify\nafter commit, never the actor,\nfailures only logged",
-      "originalText": "notifications.services.notify\nafter commit, never the actor,\nfailures only logged",
+      "text": "notifications.services.notify\nafter commit, never the actor or\nwho turned the group off,\nfailures only logged",
+      "originalText": "notifications.services.notify\nafter commit, never the actor or\nwho turned the group off,\nfailures only logged",
       "fontSize": 16,
       "fontFamily": 5,
       "autoResize": true,
@@ -18495,6 +18495,10 @@
         {
           "type": "arrow",
           "id": "notif_ui_to_notif_api"
+        },
+        {
+          "type": "arrow",
+          "id": "notif_api_to_notif_prefs"
         }
       ],
       "updated": 1798761600000,
@@ -18605,8 +18609,8 @@
       "updated": 1798761600000,
       "link": null,
       "locked": false,
-      "text": "Bell and /notifications\nunread count every 60 s\nwhile the tab is visible",
-      "originalText": "Bell and /notifications\nunread count every 60 s\nwhile the tab is visible",
+      "text": "Bell, /notifications, /settings\nunread count every 60 s\nwhile the tab is visible",
+      "originalText": "Bell, /notifications, /settings\nunread count every 60 s\nwhile the tab is visible",
       "fontSize": 16,
       "fontFamily": 5,
       "autoResize": true,
@@ -19022,8 +19026,8 @@
       "updated": 1798761600000,
       "link": null,
       "locked": false,
-      "text": "Celery queue \"push\": one per\ndevice. Checks flag, owner,\nsession not expired, unread and\nvisible again just before",
-      "originalText": "Celery queue \"push\": one per\ndevice. Checks flag, owner,\nsession not expired, unread and\nvisible again just before",
+      "text": "Celery queue \"push\": one per device\nChecks again just before: flag,\nowner, session, unread, visible,\nsettings (group, pause, quiet hours)",
+      "originalText": "Celery queue \"push\": one per device\nChecks again just before: flag,\nowner, session, unread, visible,\nsettings (group, pause, quiet hours)",
       "fontSize": 16,
       "fontFamily": 5,
       "autoResize": true,
@@ -25976,6 +25980,133 @@
       },
       "endBinding": {
         "elementId": "war_stand",
+        "focus": 0,
+        "gap": 4
+      },
+      "startArrowhead": null,
+      "endArrowhead": "arrow",
+      "elbowed": false
+    },
+    {
+      "id": "notif_prefs",
+      "type": "rectangle",
+      "x": 1460,
+      "y": 4640,
+      "width": 290,
+      "height": 100,
+      "angle": 0,
+      "strokeColor": "#e8590c",
+      "backgroundColor": "transparent",
+      "fillStyle": "solid",
+      "strokeWidth": 2,
+      "strokeStyle": "solid",
+      "roughness": 1,
+      "opacity": 100,
+      "groupIds": [],
+      "frameId": null,
+      "roundness": {
+        "type": 3
+      },
+      "seed": 50901,
+      "version": 1,
+      "versionNonce": 60901,
+      "isDeleted": false,
+      "boundElements": [
+        {
+          "type": "text",
+          "id": "notif_prefs_t"
+        },
+        {
+          "type": "arrow",
+          "id": "notif_api_to_notif_prefs"
+        }
+      ],
+      "updated": 1798761600000,
+      "link": null,
+      "locked": false
+    },
+    {
+      "id": "notif_prefs_t",
+      "type": "text",
+      "x": 1470,
+      "y": 4650.0,
+      "width": 270,
+      "height": 80.0,
+      "angle": 0,
+      "strokeColor": "#1e1e1e",
+      "backgroundColor": "transparent",
+      "fillStyle": "solid",
+      "strokeWidth": 2,
+      "strokeStyle": "solid",
+      "roughness": 1,
+      "opacity": 100,
+      "groupIds": [],
+      "frameId": null,
+      "roundness": null,
+      "seed": 50902,
+      "version": 1,
+      "versionNonce": 60902,
+      "isDeleted": false,
+      "boundElements": [],
+      "updated": 1798761600000,
+      "link": null,
+      "locked": false,
+      "text": "notifications_notificationchoice\nnotifications_popupsettings\nread by notify and, before each\npopup, by the push queue",
+      "originalText": "notifications_notificationchoice\nnotifications_popupsettings\nread by notify and, before each\npopup, by the push queue",
+      "fontSize": 16,
+      "fontFamily": 5,
+      "autoResize": true,
+      "lineHeight": 1.25,
+      "textAlign": "center",
+      "verticalAlign": "middle",
+      "containerId": "notif_prefs"
+    },
+    {
+      "id": "notif_api_to_notif_prefs",
+      "type": "arrow",
+      "x": 1605,
+      "y": 4574,
+      "width": 0,
+      "height": 62,
+      "angle": 0,
+      "strokeColor": "#1e1e1e",
+      "backgroundColor": "transparent",
+      "fillStyle": "solid",
+      "strokeWidth": 2,
+      "strokeStyle": "solid",
+      "roughness": 1,
+      "opacity": 100,
+      "groupIds": [],
+      "frameId": null,
+      "roundness": {
+        "type": 2
+      },
+      "seed": 50903,
+      "version": 1,
+      "versionNonce": 60903,
+      "isDeleted": false,
+      "boundElements": [],
+      "updated": 1798761600000,
+      "link": null,
+      "locked": false,
+      "points": [
+        [
+          0,
+          0
+        ],
+        [
+          0,
+          62
+        ]
+      ],
+      "lastCommittedPoint": null,
+      "startBinding": {
+        "elementId": "notif_api",
+        "focus": 0,
+        "gap": 4
+      },
+      "endBinding": {
+        "elementId": "notif_prefs",
         "focus": 0,
         "gap": 4
       },

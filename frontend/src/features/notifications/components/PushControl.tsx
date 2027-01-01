@@ -16,23 +16,31 @@ const HELP: Record<PushState, string> = {
 interface PushControlProps {
   state: PushState;
   isBusy: boolean;
+  /** A row of a settings card, which draws the lines and has bolder names. */
+  isInCard?: boolean;
   onChange: (isOn: boolean) => void;
 }
 
 /** Popups on this device: a switch, or why there is none. */
-export function PushControl({ state, isBusy, onChange }: PushControlProps) {
+export function PushControl({ state, isBusy, isInCard = false, onChange }: PushControlProps) {
   const id = useId();
   const hasSwitch = state === "on" || state === "off";
 
   return (
-    <div className="flex items-start justify-between gap-4 border-b border-border/40 px-4 py-3">
-      <div className="flex min-w-0 flex-col gap-1">
+    <div
+      className={
+        isInCard
+          ? "flex items-center justify-between gap-4 px-3.5 py-3"
+          : "flex items-start justify-between gap-4 border-b border-border/40 px-4 py-3"
+      }
+    >
+      <div className={isInCard ? "min-w-0" : "flex min-w-0 flex-col gap-1"}>
         {hasSwitch ? (
-          <Label htmlFor={id} className="cursor-pointer leading-normal">
+          <Label htmlFor={id} className={`cursor-pointer leading-normal ${isInCard ? "font-semibold" : ""}`}>
             Notifications on this device
           </Label>
         ) : (
-          <p className="text-sm font-medium">Notifications on this device</p>
+          <p className={`text-sm ${isInCard ? "font-semibold" : "font-medium"}`}>Notifications on this device</p>
         )}
         <p
           id={`${id}-help`}
@@ -51,7 +59,7 @@ export function PushControl({ state, isBusy, onChange }: PushControlProps) {
           readOnly={isBusy}
           aria-busy={isBusy}
           aria-describedby={`${id}-help`}
-          className="mt-0.5 cursor-pointer"
+          className={`cursor-pointer ${isInCard ? "" : "mt-0.5"}`}
         />
       )}
     </div>

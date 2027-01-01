@@ -1,3 +1,5 @@
+from datetime import time
+
 from django.conf import settings
 from django.db import models
 
@@ -59,6 +61,58 @@ class Notification(models.Model):
 
     def __str__(self) -> str:
         return f"{self.kind} for {self.recipient_id}"
+
+
+class NotificationChoice(models.Model):
+    """What somebody chose for one group. Without a row the group's default holds (groups.py)."""
+
+    class Group(models.TextChoices):
+        COMMENTS = "comments", "Comments and replies"
+        FOLLOWERS = "followers", "Followers"
+        CLAN_REQUESTS = "clan_requests", "Clan invites and applications"
+        CLAN_CHANGES = "clan_changes", "Important clan changes"
+        CLAN_WARS = "clan_wars", "Clan wars"
+
+    class Choice(models.TextChoices):
+        POPUP = "popup", "Bell and popup"
+        BELL = "bell", "Bell only"
+        OFF = "off", "Off"
+
+    user = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="notification_choices"
+    )
+    group = models.CharField(max_length=20, choices=Group)
+    choice = models.CharField(max_length=10, choices=Choice)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=["user", "group"], name="notifications_choice_unique"),
+        ]
+
+    def __str__(self) -> str:
+        return f"{self.group}: {self.choice} for {self.user_id}"
+
+
+class PopupSettings(models.Model):
+    """When somebody's popups may appear, on all their devices. Without a row, the defaults."""
+
+    user = models.OneToOneField(
+        settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="popup_settings"
+    )
+    is_paused = models.BooleanField(default=False)
+    paused_until = models.DateTimeField(null=True, blank=True)  # null: until turned back on
+    has_quiet_hours = models.BooleanField(default=False)
+    # On the clock of the time zone below. An end before the start is on the next day.
+    quiet_start = models.TimeField(default=time(23))
+    quiet_end = models.TimeField(default=time(7))
+    time_zone = models.CharField(max_length=64, default="UTC")
+    hides_details = models.BooleanField(default=False)
+
+    class Meta:
+        verbose_name_plural = "popup settings"
+
+    def __str__(self) -> str:
+        return f"Popup settings of {self.user_id}"
 
 
 class PushSubscription(models.Model):

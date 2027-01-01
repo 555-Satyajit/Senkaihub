@@ -24,6 +24,16 @@ export async function fetchNotifications(
   return data;
 }
 
+/** One of the reader's own; null when it is gone or they may not see it any more. */
+export async function fetchNotification(id: number): Promise<AppNotification | null> {
+  const { data, error, response } = await apiClient.GET("/api/notifications/{notification_id}", {
+    params: { path: { notification_id: id } },
+  });
+  if (response.status === 404) return null;
+  if (error) throw new ApiRequestError(response.status, error);
+  return data;
+}
+
 export async function fetchUnreadCount(): Promise<number> {
   const { data, error, response } = await apiClient.GET("/api/notifications/unread-count");
   if (error) throw new ApiRequestError(response.status, error);

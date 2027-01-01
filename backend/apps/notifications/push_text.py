@@ -23,6 +23,16 @@ WAR_OUTCOMES = {
 }
 
 
+def hidden_push_text(notification_id: int) -> dict:
+    """The same for somebody who hides details. Even a link to a profile or clan has its name in
+    it, so this one leads to a page that looks up the real one."""
+    return {
+        "title": "SenkaiHub",
+        "body": "You have a new notification",
+        "url": f"/notifications/open/{notification_id}",
+    }
+
+
 def push_text(notification: dict) -> dict:
     """{"title", "body", "url"} for one notification as the selectors return it.
 

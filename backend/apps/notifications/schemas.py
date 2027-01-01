@@ -23,6 +23,10 @@ NotificationKind = Literal[
 ]
 
 
+NotificationGroup = Literal["comments", "followers", "clan_requests", "clan_changes", "clan_wars"]
+NotificationChoiceValue = Literal["popup", "bell", "off"]
+
+
 class NotificationActorOut(Schema):
     username: str
     display_name: str
@@ -76,6 +80,50 @@ class NotificationReadIn(Schema):
         if self.all == (self.ids is not None):
             raise ValueError("Send either ids or all.")
         return self
+
+
+class NotificationGroupOut(Schema):
+    group: NotificationGroup
+    choice: NotificationChoiceValue
+    choices: list[NotificationChoiceValue]  # those this group allows
+
+
+class PauseOut(Schema):
+    is_paused: bool
+    until: datetime | None  # null while paused: until it is turned back on
+
+
+class QuietHoursOut(Schema):
+    is_on: bool
+    start: str  # "HH:MM", in the time zone below
+    end: str
+    time_zone: str
+
+
+class NotificationSettingsOut(Schema):
+    groups: list[NotificationGroupOut]
+    pause: PauseOut
+    quiet_hours: QuietHoursOut
+    hide_details: bool
+
+
+ClockTime = Annotated[str, Field(pattern=r"^([01][0-9]|2[0-3]):[0-5][0-9]$")]
+
+
+class QuietHoursIn(Schema):
+    is_on: bool
+    start: ClockTime
+    end: ClockTime
+    time_zone: Annotated[str, Field(max_length=64)]  # an IANA name, such as Europe/Paris
+
+
+class NotificationSettingsIn(Schema):
+    """Only what is sent changes."""
+
+    groups: dict[NotificationGroup, NotificationChoiceValue] | None = None
+    pause: Literal["1h", "8h", "until_on", "off"] | None = None  # starts now
+    quiet_hours: QuietHoursIn | None = None
+    hide_details: bool | None = None
 
 
 class PushConfigOut(Schema):

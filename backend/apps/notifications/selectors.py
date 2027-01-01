@@ -85,6 +85,12 @@ def list_notifications(
     }
 
 
+def get_notification(user, notification_id: int) -> dict:
+    """One notification as the list shows it. Raises DoesNotExist if the list wouldn't."""
+    found = visible_notifications(user).select_related("actor", "clan", "post")
+    return _notification_out(found.get(pk=notification_id), _own_clan_id(user))
+
+
 def unread_notification(user, notification_id: int, *, since: datetime) -> dict | None:
     """One notification as the list shows it. None once it is read, hidden or older than that."""
     found = visible_notifications(user).filter(

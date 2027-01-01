@@ -4,10 +4,13 @@ from ninja.security import django_auth
 from ninja.throttling import UserRateThrottle
 
 from apps.flags.decorators import require_feature
-from apps.notifications import push_devices, selectors, services
+from apps.notifications import preferences, push_devices, selectors, services
 from apps.notifications.schemas import (
+    NotificationOut,
     NotificationPageOut,
     NotificationReadIn,
+    NotificationSettingsIn,
+    NotificationSettingsOut,
     PushConfigOut,
     PushDeviceIn,
     PushDeviceRemoveIn,
@@ -43,6 +46,34 @@ def mark_read(request: HttpRequest, payload: NotificationReadIn):
     """Mark some or all as read. Ids that aren't the caller's are ignored. Returns what is left."""
     services.mark_read(request.auth, payload.ids)
     return {"count": selectors.unread_count(request.auth)}
+
+
+@router.get("/settings", response={200: NotificationSettingsOut, 400: ErrorOut, 401: ErrorOut})
+@require_feature("notifications")
+def get_settings(request: HttpRequest):
+    """What the caller is told about, with the choices each group allows, and their popups."""
+    return preferences.get_settings(request.auth)
+
+
+@router.patch(
+    "/settings",
+    response={200: NotificationSettingsOut, 400: ErrorOut, 401: ErrorOut, 422: ErrorOut},
+)
+@require_feature("notifications")
+def update_settings(request: HttpRequest, payload: NotificationSettingsIn):
+    """Change what is sent, and nothing if any of it is invalid. Returns all settings."""
+    preferences.update_settings(request.auth, **payload.model_dump(exclude_unset=True))
+    return preferences.get_settings(request.auth)
+
+
+@router.get(
+    "/{int:notification_id}",
+    response={200: NotificationOut, 400: ErrorOut, 401: ErrorOut, 404: ErrorOut},
+)
+@require_feature("notifications")
+def get_notification(request: HttpRequest, notification_id: int):
+    """One of the caller's own. A popup without details links to it by its id alone."""
+    return selectors.get_notification(request.auth, notification_id)
 
 
 @router.get("/push", response={200: PushConfigOut, 401: ErrorOut})

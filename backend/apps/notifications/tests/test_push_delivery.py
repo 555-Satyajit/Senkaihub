@@ -14,7 +14,7 @@ from apps.clans.models import Clan
 from apps.clans.tests.factories import add_user, make_clan
 from apps.flags.models import FeatureFlag
 from apps.notifications import push_delivery, services, tasks
-from apps.notifications.models import Notification, PushSubscription
+from apps.notifications.models import Notification, NotificationChoice, PushSubscription
 from apps.notifications.push_text import push_text
 from apps.posts.models import Post
 from apps.posts.services import add_comment
@@ -80,7 +80,7 @@ def _device(user, name="a") -> PushSubscription:
     )
 
 
-def _notification(user, kind=Kind.FOLLOW, **fields) -> Notification:
+def _notification(user, kind=Kind.CLAN_KICKED, **fields) -> Notification:
     return Notification.objects.create(recipient=user, kind=kind, **fields)
 
 
@@ -111,6 +111,7 @@ def test_a_comment_reaches_every_device_of_the_author(run, service):
 def test_rolled_back_and_duplicate_send_nothing(run, service):
     fan, star = UserFactory(), UserFactory()
     _device(star)
+    NotificationChoice.objects.create(user=star, group="followers", choice="popup")
 
     def rolled_back():
         with pytest.raises(RuntimeError), transaction.atomic():
@@ -180,7 +181,7 @@ def test_bell_works_while_push_is_off(run, service, settings, off):
         FeatureFlag.objects.update_or_create(key=key, defaults={"is_enabled": False})
     user = UserFactory()
     device = _device(user)
-    run(services.notify, [user.pk], Kind.FOLLOW)
+    run(services.notify, [user.pk], Kind.CLAN_KICKED)
     _send(Notification.objects.get(), device)
     assert service.sent == []
 
@@ -188,7 +189,7 @@ def test_bell_works_while_push_is_off(run, service, settings, off):
 def test_bell_works_while_the_queue_is_down(run, caplog):
     user = UserFactory()
     with mock.patch.object(tasks.send_pushes_task, "delay", side_effect=OSError):
-        run(services.notify, [user.pk], Kind.FOLLOW)
+        run(services.notify, [user.pk], Kind.CLAN_KICKED)
     assert Notification.objects.filter(recipient=user).exists()
     assert "Could not queue pushes" in caplog.text
     assert "Could not create" not in caplog.text
@@ -199,7 +200,7 @@ def test_dead_device_is_removed_and_the_others_still_get_it(run, service, status
     user = UserFactory()
     dead, alive = _device(user, "dead"), _device(user, "alive")
     service.answers[dead.endpoint] = status
-    run(services.notify, [user.pk], Kind.FOLLOW)
+    run(services.notify, [user.pk], Kind.CLAN_KICKED)
     assert sorted(service.endpoints()) == sorted([dead.endpoint, alive.endpoint])
     assert PushSubscription.objects.get() == alive
 

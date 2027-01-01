@@ -10,8 +10,10 @@ from django.utils import timezone
 from pywebpush import WebPushException, webpush
 
 from apps.notifications.models import Notification, PushSubscription
+from apps.notifications.popup_settings import are_popups_held_back, get_popup_settings
+from apps.notifications.preferences import wants_popup
 from apps.notifications.push_devices import is_push_on
-from apps.notifications.push_text import push_text
+from apps.notifications.push_text import hidden_push_text, push_text
 from apps.notifications.selectors import unread_notification
 
 logger = logging.getLogger(__name__)
@@ -41,7 +43,10 @@ def devices_to_notify(notification_ids: list[int]) -> list[tuple[int, int]]:
 
 
 def send_push(notification_id: int, device_id: int) -> None:
-    """Show it on the device, if its owner may still see it. Raises PushServiceBusy."""
+    """Show it on the device, if its owner may still see it and wants it to pop up right now.
+
+    One that is held back is never sent later; it stays in the bell. Raises PushServiceBusy.
+    """
     if not is_push_on():
         return
     device = PushSubscription.objects.select_related("user").filter(pk=device_id).first()
@@ -56,7 +61,13 @@ def send_push(notification_id: int, device_id: int) -> None:
     )
     if notification is None:
         return
-    payload = {"id": notification_id, **push_text(notification), "tag": f"n{notification_id}"}
+    popups = get_popup_settings(device.user)
+    if are_popups_held_back(popups, timezone.now()):
+        return
+    if not wants_popup(device.user, notification["kind"]):
+        return
+    text = hidden_push_text(notification_id) if popups.hides_details else push_text(notification)
+    payload = {"id": notification_id, **text, "tag": f"n{notification_id}"}
     headers = {"Urgency": "normal"}
     post = notification["post"]
     if post:
