@@ -37,3 +37,8 @@ export function directoryHref({ q, focus, sort }: DirectoryFilters): string {
 export function hasDirectoryFilters({ q, focus }: DirectoryFilters): boolean {
   return Boolean(q || focus);
 }
+
+/** Counts non-default panel filters (focus + sort) for the mobile Filters button badge. */
+export function countDirectoryPanelFilters({ focus, sort }: DirectoryFilters): number {
+  return (focus ? 1 : 0) + (sort !== "newest" ? 1 : 0);
+}

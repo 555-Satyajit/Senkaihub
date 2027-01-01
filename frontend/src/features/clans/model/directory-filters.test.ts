@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  countDirectoryPanelFilters,
   directoryHref,
   hasDirectoryFilters,
   parseDirectoryFilters,
@@ -33,5 +34,13 @@ describe("directory filters in the URL", () => {
     expect(hasDirectoryFilters(parse("sort=members"))).toBe(false);
     expect(hasDirectoryFilters(parse("q=shadow"))).toBe(true);
     expect(hasDirectoryFilters(parse("focus=art"))).toBe(true);
+  });
+
+  it("counts active panel filters for the mobile Filters badge", () => {
+    expect(countDirectoryPanelFilters(parse(""))).toBe(0);
+    expect(countDirectoryPanelFilters(parse("q=shadow"))).toBe(0);
+    expect(countDirectoryPanelFilters(parse("focus=art"))).toBe(1);
+    expect(countDirectoryPanelFilters(parse("sort=members"))).toBe(1);
+    expect(countDirectoryPanelFilters(parse("focus=art&sort=members"))).toBe(2);
   });
 });

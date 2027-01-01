@@ -44,12 +44,12 @@ export function CreateClanButtonContainer() {
         Create clan
       </Button>
       <Dialog open={open} onOpenChange={setOpen}>
-        <DialogContent className="max-h-[90dvh] overflow-y-auto overscroll-contain sm:max-w-lg">
+        <DialogContent className="custom-scrollbar max-h-[90dvh] overflow-y-auto overscroll-contain sm:max-w-2xl">
           <DialogHeader>
             <DialogTitle>Create a clan</DialogTitle>
             <DialogDescription>You can belong to one clan at a time.</DialogDescription>
           </DialogHeader>
-          <CreateClanContainer onCreated={() => setOpen(false)} />
+          <CreateClanContainer onCreated={() => setOpen(false)} onCancel={() => setOpen(false)} />
         </DialogContent>
       </Dialog>
     </>

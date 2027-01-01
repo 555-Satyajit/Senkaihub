@@ -6,7 +6,7 @@ export function ClanDirectorySkeleton() {
   return (
     <div role="status" aria-label="Loading clans" className={CLAN_GRID}>
       {Array.from({ length: 6 }, (_, index) => (
-        <Skeleton key={index} className="h-64 rounded-lg" />
+        <Skeleton key={index} className="h-60 rounded-lg" />
       ))}
     </div>
   );
