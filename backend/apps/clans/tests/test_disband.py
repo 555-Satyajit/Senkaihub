@@ -3,6 +3,7 @@ import pytest
 from apps.clans.models import ClanApplication, ClanEvent
 from apps.clans.tests.api_client import Api, error
 from apps.clans.tests.factories import add_user, leader_of, make_clan
+from apps.media.models import MediaUpload
 from apps.users.tests.factories import UserFactory
 
 pytestmark = pytest.mark.django_db
@@ -36,6 +37,30 @@ def test_disband(clan):
         assert Api(user).post("beta/join").status_code == 200
     other.refresh_from_db()
     assert other.member_count == 3
+
+
+@pytest.mark.parametrize("how", ["disband", "leave", "delete account"])
+def test_its_images_are_deleted(clan, fake_r2, django_capture_on_commit_callbacks, how):
+    leader = leader_of(clan)
+    for image in ("crest", "banner"):
+        key = f"clans/{leader.id}/{image}.webp"
+        upload = MediaUpload.objects.create(
+            owner=leader, kind=f"clan_{image}", status="ready", result_key=key
+        )
+        fake_r2.objects[key] = b"image"
+        assert Api(leader).patch("alpha", {f"{image}_upload_id": str(upload.id)}).status_code == 200
+
+    with django_capture_on_commit_callbacks(execute=True):
+        if how == "disband":
+            _disband(leader)
+        elif how == "leave":
+            Api(leader).post("alpha/leave")
+        else:
+            leader.delete()
+
+    clan.refresh_from_db()
+    assert (clan.status, clan.crest_url, clan.banner_url) == ("disbanded", "", "")
+    assert fake_r2.objects == {}
 
 
 def test_refusals(clan):

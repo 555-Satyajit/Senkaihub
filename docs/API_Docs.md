@@ -679,7 +679,7 @@ cd frontend; pnpm test -- --run
   * **Role Limits:** `CLAN_MAX_CO_LEADERS` and `CLAN_MAX_OFFICERS` are counted while the clan row is locked, so two promotions can't share the last seat.
   * **Transfer:** The old leader is demoted before the new one is promoted, because the database allows one leader per clan. They become a co-leader, or a member when those seats are full.
   * **Kick or Ban:** A kicked member can come back. A banned one can neither join nor apply until unbanned.
-  * **Disbanding:** Memberships are deleted, so everyone can join another clan at once. The page answers `404`, and the names stay reserved (Step 20).
+  * **Disbanding:** Memberships are deleted, so everyone can join another clan at once. The page answers `404`, the crest and banner files are deleted after the commit (Step 23), and the names stay reserved (Step 20).
   * **History:** Every change writes a `ClanEvent` (`role_changed` with `from` and `to`, `kicked`, `banned`, `unbanned`, `leader_changed`, `disbanded`).
 
 
@@ -701,5 +701,5 @@ cd frontend; pnpm test -- --run
   * **Processing:** Same decoder guards as post images. A crest is cropped to its middle square and written as a 512×512 WebP. A banner gets the profile banner's 4:1 crop, at most 1600 px wide. Both go to `clans/<uploader_id>/<hex>.webp`; EXIF and XMP are stripped and the original is deleted.
   * **NSFW Scan (fails closed):** Both are scanned as in Step 16 while `MEDIA_NSFW_SCAN_ENABLED` is on. The AI-tag and copy checks are for posts and don't run.
   * **Single Use:** The upload is claimed in the transaction that saves the clan. If creating the clan fails (a taken name), it stays usable, so the form can retry without uploading again.
-  * **Cleanup:** Replacing or removing an image deletes the old file after the commit. The hourly purge retries failed deletes and discards images no clan used within 24 hours.
+  * **Cleanup:** Replacing or removing an image, or disbanding the clan, deletes the old file after the commit. The hourly purge retries failed deletes and discards images no clan used within 24 hours.
   * **Showing them:** `frontend/next.config.ts` allows `clans/**` on the media host.

@@ -16,6 +16,7 @@ from apps.clans.models import (
     ClanMembership,
     ClanRole,
 )
+from apps.media.services import discard_clan_uploads
 from common.errors import RuleViolation
 
 
@@ -112,7 +113,10 @@ def remove_deleted_user(instance, **kwargs) -> None:
 
 
 def disband_clan(clan: Clan, *, actor=None) -> None:
-    """Close the clan for good. Its name, slug and tag stay reserved (services.create_clan)."""
+    """Close the clan for good. Its name, slug and tag stay reserved (services.create_clan).
+
+    Its crest and banner files are deleted once this commits.
+    """
     with transaction.atomic():
         clan = Clan.objects.select_for_update().get(pk=clan.pk)
         if clan.status == Clan.Status.DISBANDED:
@@ -120,7 +124,22 @@ def disband_clan(clan: Clan, *, actor=None) -> None:
         clan.status = Clan.Status.DISBANDED
         clan.disbanded_at = timezone.now()
         clan.member_count = 0
-        clan.save(update_fields=["status", "disbanded_at", "member_count", "updated_at"])
+        uploads = [upload for upload in (clan.crest_upload, clan.banner_upload) if upload]
+        clan.crest_upload = clan.banner_upload = None
+        clan.crest_url = clan.banner_url = ""
+        clan.save(
+            update_fields=[
+                "status",
+                "disbanded_at",
+                "member_count",
+                "crest_upload",
+                "banner_upload",
+                "crest_url",
+                "banner_url",
+                "updated_at",
+            ]
+        )
+        discard_clan_uploads(uploads)
         ClanMembership.objects.filter(clan=clan).delete()
         close_applications(
             ClanApplication.objects.filter(clan=clan), ClanApplication.Status.CANCELLED
