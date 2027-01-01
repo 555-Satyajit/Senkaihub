@@ -142,6 +142,9 @@ def test_no_response_or_event_gives_an_entry_away_before_publishing(
     with django_capture_on_commit_callbacks(execute=True):
         assert WarApi(leader_of(alpha)).choose(entry).status_code == 204
     _check(entry, viewers, published)
+    # Hidden from all of them, yet not from the person who has to choose the lineup.
+    shown = WarApi(leader_of(alpha)).client.get(f"/api/posts/{entry.post.public_id}")
+    assert shown.status_code == 200
 
     with django_capture_on_commit_callbacks(execute=True):
         clock.go(FRIDAY)

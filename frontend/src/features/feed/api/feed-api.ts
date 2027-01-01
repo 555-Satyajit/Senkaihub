@@ -68,6 +68,7 @@ export function mapApiPostToPostItem(p: ApiFeedPost): PostItem {
     },
     clan: p.clan ?? null,
     isMembersOnly: p.audience === "clan",
+    isSealed: p.audience === "sealed",
     unlockUnit: p.unlock_unit ?? null,
     title: p.title,
     animeTitle: p.category.name,

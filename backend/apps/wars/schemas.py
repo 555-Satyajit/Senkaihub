@@ -164,7 +164,8 @@ class WarStandingOut(Schema):
 class WarLeaderboardOut(Schema):
     season: WarSeasonOut | None  # null before the first season
     seasons: list[int]  # every season's number, newest first
-    items: list[WarStandingOut]
+    items: list[WarStandingOut]  # the first 100
+    mine: WarStandingOut | None  # the caller's clan, wherever it stands
 
 
 class WarRecordOut(Schema):
@@ -172,6 +173,13 @@ class WarRecordOut(Schema):
     draws: int
     losses: int
     byes: int
+
+
+class ClanSeasonRecordOut(WarRecordOut):
+    number: int
+    is_finished: bool
+    vp: int
+    rank: int
 
 
 class ClanWarOut(Schema):
@@ -189,6 +197,7 @@ class ClanWarOut(Schema):
 
 class ClanWarPageOut(Schema):
     record: WarRecordOut  # over all seasons
+    season: ClanSeasonRecordOut | None  # the last season it has a result in
     items: list[ClanWarOut]
     next_cursor: str | None
 

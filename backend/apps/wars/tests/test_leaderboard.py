@@ -5,6 +5,7 @@ import pytest
 from apps.clans.membership_services import disband_clan
 from apps.clans.models import Clan
 from apps.clans.tests.api_client import Api, error
+from apps.clans.tests.factories import leader_of
 from apps.wars import results, standings
 from apps.wars.models import (
     ClanAward,
@@ -112,7 +113,7 @@ def test_rebuilding_changes_nothing_and_cancelled_wars_do_not_count(season, clan
     assert [row[0] for row in table(season)] == ["dog", "cat"]
 
 
-def test_the_leaderboard_endpoint(season, clans, django_assert_num_queries):
+def test_the_leaderboard_endpoint(season, clans, django_assert_num_queries, monkeypatch):
     ant, bee, cat, dog = clans
     empty = WarApi().get("leaderboard").json()
     assert (empty["season"]["number"], empty["seasons"], empty["items"]) == (1, [1], [])
@@ -137,6 +138,10 @@ def test_the_leaderboard_endpoint(season, clans, django_assert_num_queries):
         "byes": 0,
         "duels_won": 3,
     }
+    assert body["mine"] is None
+    monkeypatch.setattr("apps.wars.result_selectors.LEADERBOARD_SIZE", 1)
+    mine = WarApi(leader_of(dog)).get("leaderboard").json()
+    assert (len(mine["items"]), mine["mine"]["rank"]) == (1, 3)
     assert error(WarApi().get("leaderboard", season=9)) == (404, "season_not_found")
 
 
@@ -152,7 +157,12 @@ def test_an_older_season_stays_readable(season, clans):
 
 
 def test_before_the_first_season(db, clock):
-    assert WarApi().get("leaderboard").json() == {"season": None, "seasons": [], "items": []}
+    assert WarApi().get("leaderboard").json() == {
+        "season": None,
+        "seasons": [],
+        "items": [],
+        "mine": None,
+    }
 
 
 def test_the_season_ends_with_awards_that_follow_corrections(season, clans, clock):
@@ -209,6 +219,13 @@ def test_clan_history(season, clans, django_assert_num_queries):
         body = api.get("ant/wars").json()
     assert body["record"] == {"wins": 1, "draws": 0, "losses": 1, "byes": 1}
     assert body["next_cursor"] is None
+    assert body["season"] == {
+        **body["record"],
+        "number": 1,
+        "is_finished": False,
+        "vp": 4,
+        "rank": 1,
+    }
     assert [
         (i["war_id"], i["outcome"], i["duels_won"], i["duels_lost"], i["vp"]) for i in body["items"]
     ] == [

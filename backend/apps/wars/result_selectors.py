@@ -1,9 +1,10 @@
 """What people may read once a war is published: its results, the season's table and a clan's
 history. None of these has anything about a war that isn't published."""
 
-from django.db.models import Prefetch, Q, Sum
+from django.db.models import Prefetch, Q
 
 from apps.clans import access
+from apps.clans.selectors import membership_of
 from apps.posts.models import Post
 from apps.posts.selectors import _visibility_q
 from apps.wars import standings
@@ -110,7 +111,20 @@ def _season_out(season: WarSeason) -> dict:
     }
 
 
-def get_leaderboard(number: int | None) -> dict:
+def _standing_out(row: ClanSeasonStanding) -> dict:
+    return {
+        "rank": row.rank,
+        "clan": shown_clan(row.clan),
+        "vp": row.vp,
+        "wins": row.wins,
+        "draws": row.draws,
+        "losses": row.losses,
+        "byes": row.byes,
+        "duels_won": row.duels_won,
+    }
+
+
+def get_leaderboard(number: int | None, viewer) -> dict:
     """One season's table. Without a number the running season's, or else the last one's.
 
     A clan that is hidden or gone keeps its row, without its name, so that ranks have no gaps.
@@ -122,25 +136,14 @@ def get_leaderboard(number: int | None) -> dict:
         season = next((season for season in seasons if season.number == number), None)
         if season is None:
             raise RuleViolation("season_not_found", "Season not found.", status=404)
-    rows = ClanSeasonStanding.objects.filter(season=season) if season else []
-    if season:
-        rows = rows.select_related("clan").order_by("rank")[:LEADERBOARD_SIZE]
+    rows = ClanSeasonStanding.objects.filter(season=season).select_related("clan")
+    membership = membership_of(viewer)
+    mine = rows.filter(clan=membership.clan_id).first() if membership else None
     return {
         "season": _season_out(season) if season else None,
         "seasons": [season.number for season in seasons],
-        "items": [
-            {
-                "rank": row.rank,
-                "clan": shown_clan(row.clan),
-                "vp": row.vp,
-                "wins": row.wins,
-                "draws": row.draws,
-                "losses": row.losses,
-                "byes": row.byes,
-                "duels_won": row.duels_won,
-            }
-            for row in rows
-        ],
+        "items": [_standing_out(row) for row in rows.order_by("rank")[:LEADERBOARD_SIZE]],
+        "mine": _standing_out(mine) if mine else None,
     }
 
 
@@ -161,6 +164,25 @@ def _history_item(match: WarMatch, clan_id: int) -> dict:
     }
 
 
+def _record(seasons: list[ClanSeasonStanding]) -> dict:
+    return {
+        "wins": sum(row.wins for row in seasons),
+        "draws": sum(row.draws for row in seasons),
+        "losses": sum(row.losses for row in seasons),
+        "byes": sum(row.byes for row in seasons),
+    }
+
+
+def _season_record(row: ClanSeasonStanding) -> dict:
+    return {
+        **_record([row]),
+        "number": row.season.number,
+        "is_finished": row.season.status == WarSeason.Status.FINISHED,
+        "vp": row.vp,
+        "rank": row.rank,
+    }
+
+
 def get_clan_history(slug: str, viewer, cursor: str | None) -> dict:
     """The clan's published wars, newest first, with its record over all seasons."""
     clan, _ = access.visible_clan(slug, viewer)
@@ -178,14 +200,14 @@ def get_clan_history(slug: str, viewer, cursor: str | None) -> dict:
         .order_by("-war__starts_at", "-pk")[: HISTORY_PAGE_SIZE + 1]
     )
     page = rows[:HISTORY_PAGE_SIZE]
-    totals = ClanSeasonStanding.objects.filter(clan=clan).aggregate(
-        wins=Sum("wins", default=0),
-        draws=Sum("draws", default=0),
-        losses=Sum("losses", default=0),
-        byes=Sum("byes", default=0),
+    seasons = list(
+        ClanSeasonStanding.objects.filter(clan=clan)
+        .select_related("season")
+        .order_by("-season__number")
     )
     return {
-        "record": totals,
+        "record": _record(seasons),
+        "season": _season_record(seasons[0]) if seasons else None,
         "items": [_history_item(match, clan.pk) for match in page],
         "next_cursor": encode_cursor("clan_wars", page[-1].war.starts_at, page[-1].pk)
         if len(rows) > HISTORY_PAGE_SIZE

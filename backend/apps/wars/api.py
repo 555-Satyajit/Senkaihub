@@ -158,7 +158,7 @@ def vote(request: HttpRequest, duel_id: UUID, payload: VoteIn):
 @require_feature("clans.wars")
 def get_leaderboard(request: HttpRequest, season: int | None = None):
     """The table of a season, by default the newest one."""
-    return result_selectors.get_leaderboard(season)
+    return result_selectors.get_leaderboard(season, request.user)
 
 
 @router.get("/{war_id}/results", response={200: WarResultsOut, **_errors(404)}, auth=None)

@@ -1,4 +1,12 @@
-import type { ClanFocus, ClanPerson, ClanRole, JoinPolicy, RoleTitles } from "./clan";
+import type {
+  ClanCardData,
+  ClanDetails,
+  ClanFocus,
+  ClanPerson,
+  ClanRole,
+  JoinPolicy,
+  RoleTitles,
+} from "./clan";
 
 export const FOCUS_LABELS: Record<ClanFocus, string> = {
   art: "Art",
@@ -33,6 +41,19 @@ export function roleTitle(role: ClanRole, titles: RoleTitles): string {
 
 export function memberCountLabel(clan: { member_count: number; max_members: number }): string {
   return `${clan.member_count} / ${clan.max_members} members`;
+}
+
+/** The clan's place in this season's wars, or null while it has none. */
+export function seasonLabel(
+  clan: Pick<ClanCardData, "season_rank" | "season_vp">,
+): string | null {
+  return !clan.season_rank ? null : `#${clan.season_rank} · ${clan.season_vp ?? 0} VP`;
+}
+
+const AWARDS = ["Champion", "Second place", "Third place"];
+
+export function awardLabel({ season, rank }: ClanDetails["awards"][number]): string {
+  return `${AWARDS[rank - 1] ?? `Place ${rank}`}, season ${season}`;
 }
 
 export function displayName(person: ClanPerson): string {
