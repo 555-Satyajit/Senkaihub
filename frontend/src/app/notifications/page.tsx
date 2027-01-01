@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { ArrowLeft } from "lucide-react";
+import { ArrowLeft, Settings } from "lucide-react";
 import { SidebarNav } from "@/components/layout/sidebar-nav";
 import { AccountActionContainer } from "@/features/auth";
 import { MobileBottomNav } from "@/components/layout/mobile-bottom-nav";
@@ -27,6 +27,14 @@ export default function NotificationsPage() {
           <h1 className="font-heading font-black text-xl text-foreground tracking-tight">
             Notifications
           </h1>
+          {/* Phones have no sidebar to open the settings from. */}
+          <Link
+            href="/settings"
+            aria-label="Settings"
+            className="ml-auto flex size-9 cursor-pointer items-center justify-center rounded-full bg-secondary/80 text-foreground transition-colors hover:bg-secondary md:hidden"
+          >
+            <Settings aria-hidden="true" className="size-5" />
+          </Link>
         </header>
 
         {/* Full-width stretch from left edge to right edge with side margin */}

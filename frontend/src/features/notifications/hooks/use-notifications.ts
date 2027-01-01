@@ -33,7 +33,7 @@ const notificationKeys = {
 };
 
 /** Whether the feature is on, and who is asking: nothing is fetched for a signed-out visitor. */
-function useReader() {
+export function useReader() {
   const isOn = useFeatureFlag("notifications");
   const { user } = useCurrentUser();
   return { isOn, username: user?.username ?? "", isAsked: isOn && Boolean(user) };

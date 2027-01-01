@@ -25,12 +25,22 @@ function usePushServer() {
   const hasNotifications = useFeatureFlag("notifications");
   const hasPush = useFeatureFlag("notifications.push");
   const isOn = hasNotifications && hasPush;
-  const { data } = useQuery({
+  const { data, isLoading } = useQuery({
     queryKey: pushConfigKey,
     queryFn: fetchPushConfig,
     enabled: isOn && Boolean(user),
   });
-  return { userId: user?.id, publicKey: isOn && data?.is_available ? data.public_key : "" };
+  return {
+    userId: user?.id,
+    publicKey: isOn && data?.is_available ? data.public_key : "",
+    isLoading,
+  };
+}
+
+/** Whether this server sends popups at all. Without that, nothing about them is shown. */
+export function usePushAvailability() {
+  const { publicKey, isLoading } = usePushServer();
+  return { isAvailable: publicKey !== "", isLoading };
 }
 
 async function readState(userId: number, publicKey: string): Promise<PushState> {
