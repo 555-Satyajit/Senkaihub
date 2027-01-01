@@ -14,7 +14,8 @@ from apps.posts import shard_store
 
 logger = logging.getLogger(__name__)
 
-# Closes the person's streams: their clan changed, so each stream needs other channels.
+# Closes the person's streams: their clan changed, so each stream needs other channels, or they
+# signed out or were deactivated.
 ACCESS_CHANGED = "access_changed"
 # Closes one stream, because the same person opened too many.
 REPLACED = "replaced"
@@ -57,7 +58,7 @@ def _message(type: str, payload: dict) -> str:
 
 
 def publish_access_changed(user_ids: Iterable[int]) -> None:
-    """These people joined or left a clan. Call it before publishing anything else about it."""
+    """What these people may receive changed. Call it before publishing anything else about it."""
     publish_many([user_channel(pk) for pk in user_ids], ACCESS_CHANGED, {})
 
 

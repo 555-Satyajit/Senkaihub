@@ -125,3 +125,11 @@ def test_a_replaced_notification_is_announced_when_it_turns_unread_again(run):
     ]
     row.refresh_from_db()
     assert row.read_at is None
+
+
+def test_only_a_save_that_deactivates_closes_streams(run):
+    user = UserFactory()
+    assert run(user.save) == []
+    user.is_active = False
+    assert run(user.save, update_fields=["display_name"]) == []
+    assert run(user.save, update_fields=["is_active"]) == _closed(user)

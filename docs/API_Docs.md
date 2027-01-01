@@ -105,8 +105,9 @@ docker compose -f infra/docker-compose.yml up -d
 
 # 2. Backend (http://localhost:8000)
 backend\.venv\Scripts\python.exe backend\manage.py migrate
-cd backend; .\.venv\Scripts\uvicorn.exe config.asgi:application --reload --port 8000; cd ..
+cd backend; .\.venv\Scripts\uvicorn.exe config.asgi:application --reload --port 8000 --timeout-graceful-shutdown 2; cd ..
 # Use uvicorn, not runserver: the event stream (Step 31) needs an async server.
+# The timeout keeps an open tab from holding up a reload.
 cd backend; .\.venv\Scripts\pytest.exe
 
 # 3. Celery worker (processes banner uploads; keep it running alongside the backend)
@@ -891,7 +892,7 @@ cd frontend; pnpm test -- --run
   | `notification.created` | `{ "id", "kind" }` | the recipient |
   | `chat.message` | the message, as in Step 32 | everyone who can open the room |
   | `chat.deleted` | `{ "id", "room_id" }` | the same people |
-  | `access_changed` | `{}` | somebody who joined or left a clan. The server ends the stream after it, so that the next one listens to the right clan. |
+  | `access_changed` | `{}` | somebody who joined or left a clan, signed out, or whose account was deactivated. The server ends the stream after it, and the next one is checked again: who is asking, and which clan they are in. |
   | `replaced` | `{}` | the oldest tab, when the same person opens a fourth. Its stream ends. |
   | `ping` | `{}` | every stream that had nothing to send for 20 seconds |
 
@@ -904,7 +905,7 @@ cd frontend; pnpm test -- --run
 * **Valkey:** pub/sub channels `rt:user:{id}` and `rt:clan:{id}`; sorted set `rt:streams:{user_id}` with a person's open streams (expires by itself).
 * **Load test:** `backend/scripts/stream_load.py` opens 500 streams against a running server and reports memory per worker, database connections, delivery delay and how fast ordinary requests stay. Use it before changing the number of workers.
 * **Frontend:** `frontend/src/features/realtime/`. `RealtimeProvider` is in the root layout, so there is one stream per tab and it stays open from page to page. It opens only for somebody who is signed in and has finished onboarding, and closes on sign-out or when the account changes.
-  * `useRealtimeEvent(type, handler)` listens. `useRealtimeCatchUp(handler)` runs after every connect. `useRealtimeConnection()` is `live`, `down` (gone for a minute) or `replaced`; in the last two, a feature asks for itself every 15 seconds.
+  * `useRealtimeEvent(type, handler)` listens. `useRealtimeCatchUp(handler)` runs after every connect. `useRealtimeConnection()` is `live`, `down` (no stream has held for a minute) or `replaced`; in the last two, a feature asks for itself every 15 seconds.
   * `model/realtime-client.ts` closes the browser's `EventSource` on every error, because on its own it reconnects at once and can't say that the session ended. It waits 1 to 30 seconds, longer after each failure and partly random (`model/backoff.ts`), checks the session, then connects. Silence for 65 seconds counts as a dead connection.
   * A replaced tab connects again when it next comes to the front.
 * **Where it lives:** `backend/apps/realtime/`: `views.py`, `hub.py` (a worker's streams), `link.py` (its one Valkey connection), `registry.py` (streams per person), `publisher.py`.
@@ -912,6 +913,7 @@ cd frontend; pnpm test -- --run
   * **One function:** Other apps call `publish(channel, type, data)` and it is sent after the commit, so a rolled-back change tells nobody. If Valkey is down the change still succeeds and the event is dropped.
   * **No database while idle:** The session and the clan are read while the stream opens, and the connection is given back before the first event. Otherwise 500 open tabs would use 500 database connections. Only 10 streams per worker open at the same time.
   * **Losing access is immediate:** Kicking somebody sends `access_changed` before anything else, and the worker stops passing them the clan's events at that point, without waiting for the browser.
+  * **Signing out ends every stream:** All of the person's streams close, also in other tabs and on other devices; where they are still signed in, the page connects again. Deactivating an account does the same. A stream that is opening at that moment checks the session and the account once more after it starts listening (`signals.py`, `views.py`).
   * **One subscription per worker:** However many tabs are open, a worker has a single Valkey connection and subscribes to a channel once.
 
 ---

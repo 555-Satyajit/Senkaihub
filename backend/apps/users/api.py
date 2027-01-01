@@ -1,4 +1,5 @@
 from django.contrib.auth import logout as django_logout
+from django.db import transaction
 from django.views.decorators.csrf import ensure_csrf_cookie
 from ninja import Router, Status
 from ninja.decorators import decorate_view
@@ -30,7 +31,9 @@ def csrf(request):
 
 @router.post("/logout", response={204: None, 401: ErrorOut})
 def logout(request):
-    django_logout(request)
+    # Together, so that open event streams are told after the session is gone, not before.
+    with transaction.atomic():
+        django_logout(request)
     return Status(204, None)
 
 

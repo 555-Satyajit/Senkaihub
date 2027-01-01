@@ -5,7 +5,7 @@ import json
 from unittest import mock
 
 from asgiref.sync import sync_to_async
-from django.test import TestCase, override_settings
+from django.test import Client, TestCase, override_settings
 
 from apps.clans.models import Clan
 from apps.clans.role_services import kick_member
@@ -15,6 +15,7 @@ from apps.realtime import link, registry, views
 from apps.realtime.hub import get_hub
 from apps.realtime.publisher import clan_channel, publish, publish_now, user_channel
 from apps.realtime.tests.fake_broker import FakeBroker
+from apps.users.models import User
 from apps.users.tests.factories import UserFactory
 
 URL = "/api/realtime/stream"
@@ -128,6 +129,49 @@ class StreamTests(TestCase):
         await self.run_committed(publish, clan_channel(self.clan.pk), "x", {"secret": True})
         assert await tab.next() == ("access_changed", {})
         assert await tab.next() is None
+
+    async def test_signing_out_closes_every_stream_of_that_person(self):
+        background, other = await self.open(self.member), await self.open(self.leader)
+        other_browser = Client()
+
+        def sign_out():
+            other_browser.force_login(self.member)
+            assert other_browser.post("/api/users/logout").status_code == 204
+
+        await self.run_committed(sign_out)
+        await self.run_committed(publish, clan_channel(self.clan.pk), "x", {"secret": True})
+        assert await background.next() == ("access_changed", {})
+        assert await background.next() is None
+        assert await other.next() == ("x", {"secret": True})
+
+    async def test_deactivating_an_account_closes_its_streams(self):
+        tab, other = await self.open(self.member), await self.open(self.leader)
+        self.member.is_active = False
+        await self.run_committed(self.member.save)
+        await self.run_committed(publish, clan_channel(self.clan.pk), "x", {"secret": True})
+        assert await tab.next() == ("access_changed", {})
+        assert await tab.next() is None
+        assert await other.next() == ("x", {"secret": True})
+
+    async def test_signed_out_or_deactivated_while_the_stream_opens(self):
+        """After the request was let in, before the stream listens: the event would be missed."""
+        real = views._signed_in_user_id
+
+        def deactivate(request):
+            User.objects.filter(pk=self.member.pk).update(is_active=False)
+
+        for act in (lambda request: request.session.delete(), deactivate):
+            await self.async_client.aforce_login(self.member)
+
+            def let_in_then(request, act=act):
+                user_id = real(request)
+                act(request)
+                return user_id
+
+            with mock.patch.object(views, "_signed_in_user_id", let_in_then):
+                response = await self.async_client.get(URL)
+            assert response.status_code == 401
+            assert not get_hub()._streams
 
     async def test_database_connections_are_closed_before_the_first_event(self):
         with mock.patch.object(views, "connections") as connections:

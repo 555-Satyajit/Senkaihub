@@ -7,6 +7,7 @@ A plain async view, because Ninja has no streaming responses. It needs an ASGI s
 import asyncio
 
 from asgiref.sync import sync_to_async
+from django.contrib.auth import get_user_model
 from django.db import connections
 from django.http import JsonResponse, StreamingHttpResponse
 from django.views.decorators.http import require_GET
@@ -46,8 +47,19 @@ def _error(code: str, message: str, status: int) -> JsonResponse:
     return JsonResponse(ErrorOut(code=code, message=message).model_dump(), status=status)
 
 
+def _not_authenticated() -> JsonResponse:
+    return _error("not_authenticated", "Sign in first.", 401)
+
+
 def _signed_in_user_id(request) -> int | None:
     return request.user.pk if request.user.is_authenticated else None
+
+
+def _is_still_signed_in(user_id: int, session) -> bool:
+    return (
+        session.exists(session.session_key)
+        and get_user_model().objects.filter(pk=user_id, is_active=True).exists()
+    )
 
 
 def _clan_id_and_disconnect(user_id: int) -> int | None:
@@ -59,10 +71,16 @@ def _clan_id_and_disconnect(user_id: int) -> int | None:
         connections.close_all()
 
 
-async def _subscribe(hub: Hub, stream: Stream) -> None:
-    # The user's channel first. Somebody kicked after this gets an access_changed on it; the other
-    # way round, a kick in between would leave the stream on the clan's channel.
+class _SignedOut(Exception):
+    pass
+
+
+async def _subscribe(hub: Hub, stream: Stream, session) -> None:
+    # The user's channel first. Somebody kicked or signed out after this gets an access_changed on
+    # it; the other way round, a kick in between would leave the stream on the clan's channel.
     await hub.subscribe(stream, user_channel(stream.user_id))
+    if not await sync_to_async(_is_still_signed_in)(stream.user_id, session):
+        raise _SignedOut
     clan_id = await sync_to_async(_clan_id_and_disconnect)(stream.user_id)
     if clan_id is not None:
         await hub.subscribe(stream, clan_channel(clan_id))
@@ -74,10 +92,13 @@ async def stream_view(request):
     async with hub.opening:
         user_id = await sync_to_async(_signed_in_user_id)(request)
         if user_id is None:
-            return _error("not_authenticated", "Sign in first.", 401)
+            return _not_authenticated()
         stream = hub.open(user_id)
         try:
-            await _subscribe(hub, stream)
+            await _subscribe(hub, stream, request.session)
+        except _SignedOut:
+            hub.close(stream)
+            return _not_authenticated()
         except RealtimeUnavailable:
             hub.close(stream)
             return _error("service_unavailable", "Live updates are unavailable.", 503)
