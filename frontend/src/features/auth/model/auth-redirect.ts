@@ -3,7 +3,14 @@ export const ONBOARDING_PATH = "/onboarding";
 export const LOGIN_PATH = "/login";
 
 // Pages a user who still needs onboarding may stay on without being sent to /onboarding.
-const ONBOARDING_EXEMPT_PATHS = [ONBOARDING_PATH, LOGIN_PATH, "/terms", "/privacy"];
+const ONBOARDING_EXEMPT_PATHS = [
+  ONBOARDING_PATH,
+  LOGIN_PATH,
+  "/terms",
+  "/privacy",
+  "/guidelines",
+  "/support",
+];
 
 /** Only same-site relative paths are allowed as a post-login destination (no open redirects). */
 export function safeNextPath(next: string | null | undefined, fallback = DEFAULT_AFTER_SIGN_IN) {

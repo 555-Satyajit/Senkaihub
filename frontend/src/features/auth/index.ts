@@ -4,6 +4,7 @@ export { OnboardingGuard } from "./containers/OnboardingGuard";
 export { AccountActionContainer } from "./containers/AccountActionContainer";
 export { currentUserKey, useCurrentUser } from "./hooks/use-current-user";
 export { useSessionCheck } from "./hooks/use-session-check";
+export { AuthPageShell } from "./components/AuthPageShell";
 export { AvatarPicker } from "./components/AvatarPicker";
 export { FieldError } from "./components/FieldError";
 export type { CurrentUser } from "./api/auth-api";
