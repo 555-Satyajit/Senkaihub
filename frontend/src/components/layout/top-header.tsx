@@ -2,11 +2,10 @@
 
 import Link from "next/link";
 import { useCurrentUser } from "@/features/auth";
-import { Search, Bell, MessageSquare, Plus } from "lucide-react";
-import { Input } from "@/components/ui/input";
-import { Button } from "@/components/ui/button";
+import { Bell, MessageSquare, Plus } from "lucide-react";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { NotificationPopover, bellLabel, useUnreadCount } from "@/features/notifications";
+import { DesktopSearchContainer, MobileSearchButton } from "@/features/search";
 
 export function TopHeader() {
   const { user } = useCurrentUser();
@@ -25,31 +24,12 @@ export function TopHeader() {
         </Link>
       </div>
 
-      {/* Desktop Search Bar matching Figma Rectangle 6339 (526px x 52px, scalable on 2k+) */}
-      <div className="relative hidden md:block w-full max-w-[526px] xl:max-w-[580px] h-[52px]">
-        <Search 
-          aria-hidden="true" 
-          focusable="false" 
-          className="absolute left-5 top-1/2 -translate-y-1/2 !size-5 text-[#A6A9B6] pointer-events-none stroke-[2.2]" 
-        />
-        <Input
-          type="search"
-          aria-label="Search posts, clans, and anime topics"
-          placeholder="Search"
-          className="w-full h-full pl-14 pr-5 rounded-[18px] bg-card border border-border/80 text-foreground placeholder:text-[#A6A9B6] placeholder:font-medium text-[15px] shadow-sm hover:border-border focus-visible:border-primary focus-visible:ring-2 focus-visible:ring-primary/20 transition-all"
-        />
-      </div>
+      {/* Desktop Search Bar with live quick-results dropdown */}
+      <DesktopSearchContainer />
 
       {/* Mobile-Only Right Actions: Search + Chat + Notification */}
       <div className="flex md:hidden items-center gap-2 ml-auto">
-        {/* Search Icon Button */}
-        <Button
-          variant="ghost"
-          aria-label="Search anime and clans"
-          className="w-9 h-9 rounded-xl bg-card hover:bg-secondary border border-border/80 text-[#A6A9B6] hover:text-foreground shadow-sm transition-all flex items-center justify-center p-0"
-        >
-          <Search aria-hidden="true" focusable="false" className="w-4 h-4 stroke-[2.2]" />
-        </Button>
+        <MobileSearchButton />
 
         {/* Chat / Messages Button on Mobile */}
         <Link
