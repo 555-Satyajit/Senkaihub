@@ -7,10 +7,25 @@ import { FOCUS_LABELS, JOIN_POLICY_LABELS, memberCountLabel } from "../model/cla
 import { ClanCrest } from "./ClanCrest";
 import { ClanSeasonPlace } from "./ClanSeason";
 
+interface ClanCardProps {
+  clan: ClanCardData;
+  /** The viewer's own clan slug, when they belong to one. */
+  myClanSlug?: string | null;
+}
+
+function ctaLabelForClan(clan: ClanCardData, myClanSlug?: string | null): string {
+  if (myClanSlug && myClanSlug === clan.slug) return "Enter citadel";
+  if (clan.join_policy === "open") return "Join clan";
+  if (clan.join_policy === "approval") return "Apply to join";
+  return "Invite only";
+}
+
 /** One clan in the directory. The whole card opens the clan, through its single link. */
-export function ClanCard({ clan }: { clan: ClanCardData }) {
+export function ClanCard({ clan, myClanSlug }: ClanCardProps) {
+  const ctaLabel = ctaLabelForClan(clan, myClanSlug);
+
   return (
-    <article className="group relative flex h-full flex-col overflow-hidden rounded-lg border border-border/50 bg-card transition-colors focus-within:ring-3 focus-within:ring-ring/50 hover:border-primary/40">
+    <article className="group relative flex h-full flex-col overflow-hidden rounded-[14px] border border-border/50 bg-card transition-colors focus-within:ring-3 focus-within:ring-ring/50 hover:border-primary/40">
       <div className="relative h-28 bg-linear-to-br from-primary/30 via-secondary to-accent/20">
         {clan.banner_url && (
           <Image
@@ -30,11 +45,22 @@ export function ClanCard({ clan }: { clan: ClanCardData }) {
       </div>
 
       <div className="flex flex-1 flex-col gap-2 px-4 pb-4">
-        <ClanCrest
-          clan={clan}
-          size={48}
-          className="-mt-6 size-12 border-4 border-card bg-secondary text-xs"
-        />
+        <div className="-mt-6 flex items-center justify-between gap-3">
+          <ClanCrest
+            clan={clan}
+            size={48}
+            className="size-12 border-4 border-card bg-secondary text-xs"
+          />
+          {ctaLabel && (
+            <span
+              aria-hidden="true"
+              style={{ background: "var(--gradient-btn)" }}
+              className="pointer-events-none relative z-10 inline-flex h-8 shrink-0 items-center justify-center rounded-[8px] px-3 text-xs font-semibold text-primary-foreground shadow-sm"
+            >
+              {ctaLabel}
+            </span>
+          )}
+        </div>
 
         <div className="min-w-0">
           <h3 className="flex min-w-0 items-baseline gap-1.5 font-heading text-base font-bold text-foreground">

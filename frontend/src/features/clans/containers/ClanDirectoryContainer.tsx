@@ -71,7 +71,7 @@ export function ClanDirectoryContainer() {
 
       {activeMobileTab === "yours" && mine.clan ? (
         <div className="max-w-md lg:hidden">
-          <ClanCard clan={mine.clan} />
+          <ClanCard clan={mine.clan} myClanSlug={mine.clan.slug} />
         </div>
       ) : null}
 
@@ -83,6 +83,7 @@ export function ClanDirectoryContainer() {
         <section aria-label="All clans" className="min-w-0">
           <ClanResults
             clans={directory.clans}
+            myClanSlug={mine.clan?.slug ?? null}
             isLoading={directory.isLoading}
             isUpdating={directory.isUpdating}
             isLoadingMore={directory.isLoadingMore}

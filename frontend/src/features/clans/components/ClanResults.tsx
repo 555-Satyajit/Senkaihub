@@ -7,6 +7,8 @@ import { ClanMessage } from "./ClanMessage";
 
 interface ClanResultsProps {
   clans: ClanCardData[];
+  /** The viewer's own clan slug, when they belong to one. */
+  myClanSlug?: string | null;
   isLoading: boolean;
   /** Showing the last results while a new search loads. */
   isUpdating: boolean;
@@ -23,6 +25,7 @@ interface ClanResultsProps {
 
 export function ClanResults({
   clans,
+  myClanSlug,
   isLoading,
   isUpdating,
   isLoadingMore,
@@ -56,7 +59,7 @@ export function ClanResults({
       <ul aria-busy={isUpdating} className={`${CLAN_GRID} ${isUpdating ? "opacity-60" : ""}`}>
         {clans.map((clan) => (
           <li key={clan.slug} className="min-w-0">
-            <ClanCard clan={clan} />
+            <ClanCard clan={clan} myClanSlug={myClanSlug} />
           </li>
         ))}
       </ul>

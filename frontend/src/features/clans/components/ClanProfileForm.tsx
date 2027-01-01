@@ -17,7 +17,7 @@ interface ClanProfileFormProps {
   onSubmit: () => void;
 }
 
-/** Grouped cards for editing an existing clan's identity, joining rules, and role titles. */
+/** Borderless hairline-divided form for editing a clan's identity, joining rules, and role titles. */
 export function ClanProfileForm({
   images,
   error,
@@ -33,36 +33,38 @@ export function ClanProfileForm({
         event.preventDefault();
         onSubmit();
       }}
-      className="flex w-full min-w-0 flex-col gap-5 pb-4"
+      className="flex w-full min-w-0 flex-col pb-4"
     >
-      <section className="flex flex-col gap-4 rounded-[14px] border border-border/60 bg-card p-4 sm:p-5">
-        <h4 className="font-heading text-xs font-semibold tracking-wider text-muted-foreground uppercase">
-          Identity
-        </h4>
-        <ClanIdentityFields images={images} withTag={false} />
-      </section>
+      <div className="divide-y divide-border/50">
+        <section className="flex flex-col gap-5 pb-7 pt-1">
+          <h4 className="font-heading text-xs font-semibold tracking-wider text-muted-foreground uppercase">
+            Identity
+          </h4>
+          <ClanIdentityFields images={images} withTag={false} />
+        </section>
 
-      <section className="flex flex-col gap-4 rounded-[14px] border border-border/60 bg-card p-4 sm:p-5">
-        <h4 className="font-heading text-xs font-semibold tracking-wider text-muted-foreground uppercase">
-          Joining and description
-        </h4>
-        <ClanJoiningFields />
-      </section>
+        <section className="flex flex-col gap-5 py-7">
+          <h4 className="font-heading text-xs font-semibold tracking-wider text-muted-foreground uppercase">
+            Joining and description
+          </h4>
+          <ClanJoiningFields />
+        </section>
 
-      <section className="flex flex-col gap-4 rounded-[14px] border border-border/60 bg-card p-4 sm:p-5">
-        <h4 className="font-heading text-xs font-semibold tracking-wider text-muted-foreground uppercase">
-          Role titles
-        </h4>
-        <ClanRoleFields />
-      </section>
+        <section className="flex flex-col gap-5 py-7">
+          <h4 className="font-heading text-xs font-semibold tracking-wider text-muted-foreground uppercase">
+            Role titles
+          </h4>
+          <ClanRoleFields />
+        </section>
+      </div>
 
       {error && (
-        <div role="alert">
+        <div role="alert" className="pb-4">
           <FieldError id="clan-profile-error" message={error} />
         </div>
       )}
 
-      <div className="flex flex-wrap items-center gap-3">
+      <div className="flex flex-wrap items-center gap-3 border-t border-border/50 pt-5">
         <Button
           type="submit"
           size="lg"
