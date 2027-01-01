@@ -19,8 +19,11 @@ MAX_COLUMNS = 50
 
 # The names spreadsheets usually give these columns, without spaces and punctuation.
 TITLE_NAMES = ("title", "name", "series", "seriestitle", "anime", "manga", "animetitle")
+# Not "episodes" or "chapters": that is usually how many a series has, and taking it for
+# progress would unlock everything.
 UNIT_NAMES = (
     "progress",
+    "myprogress",
     "episode",
     "chapter",
     "episodeswatched",
@@ -29,8 +32,8 @@ UNIT_NAMES = (
     "readchapters",
     "watched",
     "read",
-    "episodes",
-    "chapters",
+    "lastwatched",
+    "lastread",
 )
 KIND_NAMES = ("kind", "type", "mediatype", "format")
 KINDS = {

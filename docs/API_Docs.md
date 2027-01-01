@@ -822,7 +822,7 @@ cd frontend; pnpm test -- --run
 * **Endpoints** (for members; writes need session + CSRF + onboarding):
   * `GET /api/clans/{slug}/vaults`: the open vaults by title, `[{ id, series, my_unit, unlocked_count, locked_count }]`. `series` is as in Step 28, `my_unit` is 0 without progress.
   * `POST /api/clans/{slug}/vaults` with `{ "series_id" }` (permission `manage_vaults`): `201` with the vault. One open vault per clan and series.
-  * `DELETE /api/clans/{slug}/vaults/{id}` (permission `manage_vaults`): `204`. Archives it for good. The posts are kept, and only their authors still see them.
+  * `DELETE /api/clans/{slug}/vaults/{id}` (permission `manage_vaults`): `204`. Archives it for good. The posts are kept, and only their authors can still open them, with a direct link: no list shows them.
   * `GET /api/clans/{slug}/vaults/{id}/posts?cursor=`: `{ "items": FeedPost[], "next_cursor", "locked": [{ "unlock_unit", "count" }] }`. Items are the posts the caller has unlocked and their own, newest first, 20 per page. Of the others there is only a count per episode or chapter.
   * `POST /api/posts/` (Step 11) with `vault_id` and `unlock_unit`. The vault sets the clan and the audience; leave both out, or send matching ones.
 * **The locked answer:** `GET /api/posts/{public_id}` for a clan member who is behind:
@@ -843,6 +843,7 @@ cd frontend; pnpm test -- --run
 * **How it works & Security (Interview-Grade):**
   * **Locked means not sent:** The rule is one clause of `_visibility_q`, the only copy, which the detail page, comments, shards, votes, bookmarks, reports, views and notifications all filter with. Officers who are behind are locked out too. Reports still reach the admins.
   * **Counts use the same rule:** The locked counts are the posts `_visibility_q` refuses, grouped in one query, so a count can't disagree with what opens. The number of queries doesn't grow with the vault.
+  * **A total confirmed later:** When an admin confirms a total below a post's `unlock_unit`, nobody could reach that unit any more. Reaching the total is then enough, and the locked counts and the `vault_locked` answer name the total. The post keeps its own `unlock_unit`, so raising the total undoes it.
   * **Progress may go down:** Then posts lock again at once. Nothing is cached per viewer.
   * **Officers:** Vault posts can't be pinned. Taking one out of the clan takes it out of the vault too, and the activity log doesn't name its author, because officers who are behind read the log.
   * **Nothing is deleted by accident:** A series with vaults can't be deleted, and the admin offers no way to delete a vault, because its posts would go with it.
@@ -853,7 +854,7 @@ cd frontend; pnpm test -- --run
 * **What it is:** Sets progress (Step 28) in many series at once from a list kept elsewhere. Today it reads spreadsheets saved as CSV, from any site or program. Every source goes through the same matching and the same rules; only the reader differs.
 * **Endpoints** (session + CSRF + onboarding):
   * `POST /api/tracker/me/import/read` (`multipart/form-data`): says what the file would change and saves nothing.
-    * `file`: the list. Optional `title`, `unit`, `kind`: the positions of those columns, counted from 0. Without them the usual names are recognised ("Title", "Progress", "Episodes watched"). `default_kind` (`anime` or `manga`, default `anime`) is for rows that don't say.
+    * `file`: the list. Optional `title`, `unit`, `kind`: the positions of those columns, counted from 0. Without them the usual names are recognised ("Title", "Progress", "Episodes watched"). "Episodes" and "Chapters" are not, because they usually say how many a series has. `default_kind` (`anime` or `manga`, default `anime`) is for rows that don't say.
     * `200`:
       ```json
       { "column_names": ["Title", "Progress"], "columns": { "title": 0, "unit": 1, "kind": null },

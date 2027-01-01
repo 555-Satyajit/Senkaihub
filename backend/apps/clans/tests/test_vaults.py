@@ -205,6 +205,32 @@ def test_counts_and_locked_groups(clan, vault, member):
     assert _posts(author, vault)["locked"] == [{"unlock_unit": 24, "count": 1}]
 
 
+def test_a_total_confirmed_below_a_post_still_lets_it_open(clan, vault, member):
+    author, series = add_user(clan), vault.series
+    vault_post(vault, author, 12)
+    post = vault_post(vault, author, 13)
+    watched(member, series, 11)
+
+    def confirm(total: int) -> None:
+        series.total_units, series.total_confirmed = total, True
+        series.save()
+
+    def detail():
+        return Api(member).client.get(f"/api/posts/{post.public_id}")
+
+    confirm(12)
+    assert _posts(member, vault)["locked"] == [{"unlock_unit": 12, "count": 2}]
+    assert detail().status_code == 403
+    assert detail().json()["vault"]["unlock_unit"] == 12
+    watched(member, series, 12)
+    assert _posts(member, vault)["locked"] == []
+    assert detail().status_code == 200
+
+    confirm(24)
+    assert _posts(member, vault)["locked"] == [{"unlock_unit": 13, "count": 1}]
+    assert detail().json()["vault"]["unlock_unit"] == 13
+
+
 def test_vaults_are_listed_by_title_with_their_own_counts(clan, member):
     author = add_user(clan)
     for title, units in (("Trigun", [2, 3]), ("Akira", [1]), ("Mushishi", [])):

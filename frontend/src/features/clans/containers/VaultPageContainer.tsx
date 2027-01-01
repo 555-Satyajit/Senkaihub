@@ -65,7 +65,7 @@ export function VaultPageContainer({ slug, vaultId, initialClan }: VaultPageCont
   const askToArchive = () =>
     setConfirmation({
       title: `Archive the ${vault.series.title} vault?`,
-      text: "It closes for good. Its posts aren’t deleted, but only the people who wrote them can still see them.",
+      text: "It closes for good. Its posts aren’t deleted, but only the people who wrote them can still open them, and only with a direct link.",
       confirmLabel: "Archive vault",
       onConfirm: () =>
         runClanAction(async () => {

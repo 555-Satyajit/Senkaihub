@@ -13,7 +13,7 @@ from apps.clans.models import Clan, ClanVault
 from apps.clans.vault_access import open_vault, vault_not_found
 from apps.flags.services import is_feature_enabled
 from apps.posts.models import Post
-from apps.posts.selectors import _visibility_q, feed_query, serialize_feed
+from apps.posts.selectors import _visibility_q, feed_query, serialize_feed, unlock_unit_now
 from apps.tracker.models import UserProgress
 from common.cursors import decode_time_cursor, encode_cursor
 
@@ -89,14 +89,15 @@ def vault_posts(slug: str, vault_id: int, viewer, cursor: str | None) -> dict:
     rows = list(posts.order_by("-created_at", "-pk")[: POSTS_PER_PAGE + 1])
     page = rows[:POSTS_PER_PAGE]
     locked = _with_is_open(Post.objects.filter(vault=vault), viewer).filter(is_open=False)
+    groups = locked.order_by().values(unit=unlock_unit_now()).annotate(count=Count("pk"))
     return {
         "items": serialize_feed(page, viewer),
         "next_cursor": encode_cursor("vault", page[-1].created_at, page[-1].pk)
         if len(rows) > POSTS_PER_PAGE
         else None,
-        "locked": list(
-            locked.order_by("unlock_unit").values("unlock_unit").annotate(count=Count("pk"))
-        ),
+        "locked": [
+            {"unlock_unit": row["unit"], "count": row["count"]} for row in groups.order_by("unit")
+        ],
     }
 
 

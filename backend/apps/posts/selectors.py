@@ -62,7 +62,8 @@ def _visibility_q(viewer) -> Q:
     - Public posts are for everyone, except that a private account's are for its followers only.
     - Members-only posts are for the clan's current members, whatever the author's account.
     - One in a spoiler vault opens only once the member's progress reaches its `unlock_unit`, and
-      only while the vault is open.
+      only while the vault is open. Nobody can get past a confirmed total, so reaching that is
+      enough too; `unlock_unit_now` names the unit that results.
     """
     public = Q(audience=Post.Audience.PUBLIC)
     if not viewer or not viewer.is_authenticated:
@@ -76,13 +77,28 @@ def _visibility_q(viewer) -> Q:
     # was taken out of its clan.
     if clan_id is not None:
         reached = UserProgress.objects.filter(
-            user=viewer, series=OuterRef("vault__series"), unit__gte=OuterRef("unlock_unit")
+            Q(unit__gte=OuterRef("unlock_unit"))
+            | Q(series__total_confirmed=True, unit__gte=F("series__total_units")),
+            user=viewer,
+            series=OuterRef("vault__series"),
         )
         open_vault = Q(vault__clan_id=clan_id, vault__archived_at__isnull=True)
         visible |= Q(audience=Post.Audience.CLAN, clan_id=clan_id) & (
             Q(vault__isnull=True) | (open_vault & Q(Exists(reached)))
         )
     return visible
+
+
+def unlock_unit_now() -> Case:
+    """The unit that opens a vault post by _visibility_q: its own, or a lower confirmed total."""
+    return Case(
+        When(
+            vault__series__total_confirmed=True,
+            vault__series__total_units__lt=F("unlock_unit"),
+            then=F("vault__series__total_units"),
+        ),
+        default=F("unlock_unit"),
+    )
 
 
 def serialize_post_clan(post: Post) -> dict | None:
@@ -410,8 +426,8 @@ def _vault_locked(viewer, public_id: UUID) -> RuleViolation | None:
             vault__clan__memberships__user=viewer,
         )
         .values(
-            "unlock_unit",
             "vault_id",
+            unit=unlock_unit_now(),
             clan_slug=F("vault__clan__slug"),
             series_title=F("vault__series__title"),
             series_kind=F("vault__series__kind"),
@@ -420,6 +436,7 @@ def _vault_locked(viewer, public_id: UUID) -> RuleViolation | None:
     )
     if lock is None:
         return None
+    lock["unlock_unit"] = lock.pop("unit")
     unit = f"{unit_name(lock['series_kind'])} {lock['unlock_unit']}"
     return RuleViolation(
         "vault_locked",

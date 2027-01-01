@@ -124,6 +124,20 @@ class TestReading:
         picked = read(api, rows, title=0, unit=1)
         assert [(m["series"]["id"], m["unit"]) for m in picked["matches"]] == [(series.pk, 7)]
 
+    @pytest.mark.parametrize(
+        ("header", "column"),
+        [
+            ("Title,Episodes,My progress", 2),
+            ("Title,Episodes,Last watched", 2),
+            ("Title,Chapters,Status", None),
+        ],
+    )
+    def test_never_takes_the_length_of_a_series_for_progress(self, api, header, column):
+        SeriesFactory(title="Frieren")
+        body = read(api, f"{header}\nFrieren,28,3\n")
+        assert body["columns"]["unit"] == column
+        assert [match["unit"] for match in body["matches"]] == ([3] if column else [])
+
     @pytest.mark.parametrize("columns", [{"title": 0, "unit": 0}, {"title": 0, "unit": 9}])
     def test_refuses_impossible_columns(self, api, columns):
         response = api.read_list("a,b\nx,1\n", **columns)
