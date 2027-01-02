@@ -106,6 +106,7 @@ def _live_gallery_post_q() -> Q:
         Q(
             author__is_private=False,
             author__is_active=True,
+            author__deletion_requested_at__isnull=True,
             include_in_gallery=True,
             category__is_active=True,
             category__is_gallery_eligible=True,

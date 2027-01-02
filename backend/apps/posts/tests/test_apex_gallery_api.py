@@ -341,6 +341,23 @@ def test_gallery_viewer_state_overlaid_and_not_leaked_in_cache(fake_valkey):
 
 
 @pytest.mark.django_db
+def test_a_deleted_accounts_art_is_not_in_a_page_loaded_from_an_old_ranking(fake_valkey):
+    cat = PostCategory.objects.create(
+        name="Fan Art", slug="fan-art", is_active=True, is_gallery_eligible=True
+    )
+    author = _make_user("artist_leaving")
+    _make_post(author, cat, title="Going", apex_shards_count=20)
+    rebuild_gallery_sets("trending")
+    url = f"{GALLERY_URL}?category={cat.slug}&lane=trending"
+    assert len(Client().get(url).json()["items"]) == 1
+    author.deletion_requested_at = timezone.now()
+    author.save()
+    # The ranking still has the post, and a page that isn't cached isn't filtered again.
+    cache.set(APEX_GALLERY_CACHE_VER_KEY, "bumped", timeout=None)
+    assert Client().get(url).json()["items"] == []
+
+
+@pytest.mark.django_db
 def test_gallery_page1_served_from_cache(fake_valkey, django_assert_num_queries, monkeypatch):
     from apps.posts import apex_selectors
 
