@@ -70,6 +70,7 @@ describe("signInErrorMessage", () => {
     expect(signInErrorMessage(null)).toBeNull();
     expect(signInErrorMessage("cancelled")).toMatch(/cancelled/);
     expect(signInErrorMessage("account_locked")).toMatch(/locked.*support@/);
+    expect(signInErrorMessage("account_deleted")).toMatch(/was deleted/);
     expect(signInErrorMessage("social")).toMatch(/didn't complete/);
   });
 });

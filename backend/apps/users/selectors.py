@@ -5,6 +5,7 @@ from django.db.models import Q
 
 from apps.posts.apex_champions import champion_summaries_for_users
 from apps.users.models import ArtistLink, Block, Follow, FollowRequest, User
+from apps.users.visibility import not_hidden_q
 from common.cursors import decode_time_cursor, encode_cursor
 
 logger = logging.getLogger(__name__)
@@ -116,6 +117,7 @@ PEOPLE_PER_PAGE = 20
 
 def _people_page(rows, person: str, kind: str, cursor: str | None) -> dict:
     """One page of the people `rows` link to, latest first."""
+    rows = rows.filter(not_hidden_q(None, person))
     if cursor:
         before, last_id = decode_time_cursor(cursor, kind)
         rows = rows.filter(Q(created_at__lt=before) | Q(created_at=before, pk__lt=last_id))
@@ -141,7 +143,8 @@ def followers(user: User, cursor: str | None = None) -> dict:
 
 def blocked_accounts(user: User) -> list[User]:
     """The people `user` blocked, latest first. Only ever show these to `user`."""
-    blocks = Block.objects.filter(blocker=user).select_related("blocked")
+    blocks = Block.objects.filter(not_hidden_q(None, "blocked"), blocker=user)
+    blocks = blocks.select_related("blocked")
     return [block.blocked for block in blocks.order_by("-created_at", "-pk")]
 
 

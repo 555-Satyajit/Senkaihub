@@ -55,5 +55,8 @@ export function signInErrorMessage(code: string | null): string | null {
   if (code === "account_locked") {
     return `This account is locked. If you think that's wrong, write to ${SUPPORT_EMAIL}.`;
   }
+  if (code === "account_deleted") {
+    return "This account was deleted, and the time to get it back is over.";
+  }
   return "Google sign-in didn't complete. Please try again.";
 }

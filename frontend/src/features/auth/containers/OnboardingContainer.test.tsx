@@ -23,7 +23,12 @@ const server = vi.hoisted(() => {
       return Response.json(state.user ?? {}, { status: state.user ? 200 : 401 });
     }
     if (pathname === "/api/users/username-availability") return Response.json({ available: true });
-    state.sent.push({ path: pathname, body: await request.json() });
+    const body = request.method === "POST" && request.body ? await request.json() : {};
+    state.sent.push({ path: pathname, body });
+    if (pathname === "/api/users/logout") {
+      state.user = null;
+      return new Response(null, { status: 204 });
+    }
     if (state.answer.status === 403) state.user = null; // the server ends the session
     return Response.json(state.answer.body, { status: state.answer.status });
   });
@@ -122,4 +127,34 @@ it("tells the owner of a locked account where to write", async () => {
   submit("Continue");
   expect((await screen.findByRole("alert")).textContent).toContain("Is the date wrong?");
   expect(router.replace).not.toHaveBeenCalled();
+});
+
+const DELETED = { ...DONE, needs_onboarding: true, erased_from: "2027-02-01T12:00:00Z" };
+
+it("offers to keep an account that waits to be erased", async () => {
+  server.user = DELETED;
+  open();
+  const title = "Your account will be erased on 1 February";
+  expect(await screen.findByRole("heading", { name: title })).toBeTruthy();
+  expect(screen.queryByText("Choose avatar")).toBeNull();
+  submit("Keep my account");
+  await waitFor(() => expect(router.replace).toHaveBeenCalledWith("/clans"));
+  expect(server.sent[0].path).toBe("/api/users/me/deletion");
+});
+
+it("says when it is too late to keep it", async () => {
+  server.user = DELETED;
+  const message = "The 30 days to keep this account are over.";
+  server.answer = { status: 409, body: { code: "deletion_final", message } };
+  open();
+  fireEvent.click(await screen.findByRole("button", { name: "Keep my account" }));
+  expect((await screen.findByRole("alert")).textContent).toBe(message);
+});
+
+it("leaves an account to be erased by logging out", async () => {
+  server.user = DELETED;
+  open();
+  fireEvent.click(await screen.findByRole("button", { name: "Log out" }));
+  await waitFor(() => expect(router.replace).toHaveBeenCalledWith("/login"));
+  expect(server.sent.map(({ path }) => path)).toEqual(["/api/users/logout"]);
 });

@@ -5,7 +5,7 @@ from django.http import HttpRequest
 from ninja import Router, Status
 from ninja.throttling import BaseThrottle, UserRateThrottle
 
-from apps.users.visibility import hidden_user_ids
+from apps.users.visibility import hidden_among
 from common.auth import onboarded_auth, viewer_of
 from common.errors import ErrorOut
 from common.ip_hash import hash_ip
@@ -232,7 +232,7 @@ def create_comment(request: HttpRequest, public_id: UUID, payload: CommentCreate
 def edit_comment(request: HttpRequest, comment_id: int, payload: CommentUpdateIn):
     """Edit an active comment owned by the authenticated user."""
     c = update_comment(request.user, comment_id, payload.content)
-    return serialize_comment(c, hidden_user_ids(request.user))
+    return serialize_comment(c, hidden_among(request.user, [c.reply_to and c.reply_to.author_id]))
 
 
 @router.delete("/comments/{comment_id}", response={204: None}, auth=onboarded_auth)

@@ -19,7 +19,7 @@ from apps.flags.services import is_feature_enabled
 from apps.tracker.models import UserProgress
 from apps.tracker.selectors import unit_name
 from apps.users.models import Follow
-from apps.users.visibility import hidden_user_ids, not_hidden_q
+from apps.users.visibility import hidden_among, not_hidden_q
 from common.cursors import decode_time_cursor, encode_cursor
 from common.errors import RuleViolation, VaultLockOut
 
@@ -72,10 +72,11 @@ def _visibility_q(viewer) -> Q:
     - A sealed war entry is for those who choose the clan's lineup, until the war is published.
     - Two people with a block between them see nothing of each other's, except that sealed entry:
       blocks don't change wars.
+    - Nobody sees anything of an account that waits to be erased.
     """
     public = Q(audience=Post.Audience.PUBLIC)
     if not viewer or not viewer.is_authenticated:
-        return public & Q(author__is_private=False)
+        return public & Q(author__is_private=False) & not_hidden_q(None, "author")
     following_ids = Follow.objects.filter(follower=viewer).values_list("following_id", flat=True)
     reachable = not_hidden_q(viewer, "author")
     visible = Q(author=viewer) | (
@@ -100,7 +101,9 @@ def _visibility_q(viewer) -> Q:
             & (Q(vault__isnull=True) | (open_vault & Q(Exists(reached))))
         )
         if role in roles_with("manage_war"):
-            visible |= Q(audience=Post.Audience.SEALED, clan_id=clan_id)
+            visible |= Q(audience=Post.Audience.SEALED, clan_id=clan_id) & not_hidden_q(
+                None, "author"
+            )
     return visible
 
 
@@ -191,9 +194,9 @@ class ViewerState(NamedTuple):
 
 
 def _viewer_state(viewer, posts: Iterable[Post | int]) -> ViewerState:
-    """`viewer`'s state across `posts`, in one query. None when logged out."""
+    """`viewer`'s state across `posts`, in one query."""
     post_ids = [p if isinstance(p, int) else p.id for p in posts]
-    if _viewer_id(viewer) is None or not post_ids:
+    if not post_ids:
         return ViewerState(set(), set(), {}, {})
     return annotated_viewer_state(
         with_viewer_state(Post.objects.filter(id__in=post_ids), viewer).only("id")
@@ -201,15 +204,12 @@ def _viewer_state(viewer, posts: Iterable[Post | int]) -> ViewerState:
 
 
 def with_viewer_state(posts: QuerySet[Post], viewer) -> QuerySet[Post]:
-    """Annotate what _viewer_state looks up, to save its three queries. No-op when logged out.
+    """Annotate what _viewer_state looks up, to save its three queries.
 
     Read the annotations back with annotated_viewer_state. Two more say whether the author is
-    hidden from the viewer, and how many comments by hidden people there are.
+    hidden from the viewer, and how many comments by hidden people there are. Logged out, only
+    these two are there.
     """
-    viewer_id = _viewer_id(viewer)
-    if viewer_id is None:
-        return posts
-    of_viewer = {"user_id": viewer_id, "post_id": OuterRef("pk")}
     hidden_comments = (
         PostComment.objects.filter(post_id=OuterRef("pk"), is_deleted=False)
         .exclude(not_hidden_q(viewer, "author"))
@@ -218,14 +218,20 @@ def with_viewer_state(posts: QuerySet[Post], viewer) -> QuerySet[Post]:
         .annotate(n=Count("pk"))
         .values("n")
     )
-    return posts.annotate(
-        viewer_sharded=Exists(SoulShard.objects.filter(**of_viewer)),
-        viewer_bookmarked=Exists(PostBookmark.objects.filter(**of_viewer)),
-        viewer_vote=Subquery(PollVote.objects.filter(**of_viewer).values("option_id")[:1]),
+    posts = posts.annotate(
         viewer_sees_author=Case(
             When(not_hidden_q(viewer, "author"), then=Value(True)), default=Value(False)
         ),
         viewer_hidden_comments=Coalesce(Subquery(hidden_comments), 0),
+    )
+    viewer_id = _viewer_id(viewer)
+    if viewer_id is None:
+        return posts
+    of_viewer = {"user_id": viewer_id, "post_id": OuterRef("pk")}
+    return posts.annotate(
+        viewer_sharded=Exists(SoulShard.objects.filter(**of_viewer)),
+        viewer_bookmarked=Exists(PostBookmark.objects.filter(**of_viewer)),
+        viewer_vote=Subquery(PollVote.objects.filter(**of_viewer).values("option_id")[:1]),
     )
 
 
@@ -534,12 +540,14 @@ def get_post_detail(*, viewer, public_id: UUID) -> dict:
     )
     _overlay_live_post_shards([data], [post], viewer)
     leave_out_hidden_comments([data], [post.id], hidden_comments)
-    hidden = hidden_user_ids(viewer)
-    comments = post.comments.exclude(author_id__in=hidden).select_related(
-        "author", "reply_to", "reply_to__author"
+    comments = list(
+        post.comments.filter(not_hidden_q(viewer, "author")).select_related(
+            "author", "reply_to", "reply_to__author"
+        )[:50]
     )
-    data["comments"] = [serialize_comment(c, hidden) for c in comments[:50]]
-    _leave_out_hidden_replies(data["comments"], hidden)
+    hidden = hidden_among(viewer, (c.reply_to.author_id for c in comments if c.reply_to))
+    data["comments"] = [serialize_comment(c, hidden) for c in comments]
+    _leave_out_hidden_replies(data["comments"], viewer)
     return data
 
 
@@ -593,25 +601,24 @@ def list_post_comments(
     if page is None or "people" not in page:  # cached by older code
         page = _load_comment_page(post, cursor, limit)
         cache.set(cache_key, page, timeout=15)
-    hidden = hidden_user_ids(viewer)
-    if hidden & page["people"]:
-        page = _load_comment_page(post, cursor, limit, hidden)
+    if hidden_among(viewer, page["people"]):
+        page = _load_comment_page(post, cursor, limit, viewer, is_shared=False)
     items = _overlay_viewer_comment_shards(page["items"], viewer)
-    _leave_out_hidden_replies(items, hidden)
+    _leave_out_hidden_replies(items, viewer)
     return {
         "items": items,
         "next_cursor": page["next_cursor"],
     }
 
 
-def _leave_out_hidden_replies(items: list[dict], hidden: set[int]) -> None:
+def _leave_out_hidden_replies(items: list[dict], viewer) -> None:
     """leave_out_hidden_comments, for the replies to each comment. Deleted ones count here too."""
-    if not hidden or not items:
+    with_replies = [item["id"] for item in items if item["reply_count"]]
+    if not with_replies:
         return
     counts = dict(
-        PostComment.objects.filter(
-            reply_to_id__in=[item["id"] for item in items], author_id__in=hidden
-        )
+        PostComment.objects.filter(reply_to_id__in=with_replies)
+        .exclude(not_hidden_q(viewer, "author"))
         .order_by()
         .values_list("reply_to_id")
         .annotate(Count("pk"))
@@ -650,9 +657,10 @@ def _overlay_viewer_comment_shards(items: list[dict], viewer) -> list[dict]:
 
 
 def _load_comment_page(
-    post: Post, cursor: str | None, limit: int, hidden: Collection[int] = ()
+    post: Post, cursor: str | None, limit: int, viewer=None, *, is_shared: bool = True
 ) -> dict:
-    """One page of comments (is_sharded is filled in per request), without those of `hidden`.
+    """One page of comments (is_sharded is filled in per request). A shared one is the same for
+    everybody, with everything on it; otherwise people hidden from the viewer are left out.
 
     `people` are the ids of everybody who wrote or is quoted on it.
     """
@@ -660,7 +668,7 @@ def _load_comment_page(
 
     qs = (
         PostComment.objects.filter(post=post)
-        .exclude(author_id__in=hidden)
+        .filter(Q() if is_shared else not_hidden_q(viewer, "author"))
         .select_related("author", "reply_to", "reply_to__author")
         .order_by("created_at", "id")
     )
@@ -685,11 +693,12 @@ def _load_comment_page(
         token = f"{last.created_at.isoformat()}|{last.id}"
         next_cursor = base64.urlsafe_b64encode(token.encode("utf-8")).decode("ascii")
 
+    quoted = {c.reply_to.author_id for c in page_rows if c.reply_to is not None}
+    hidden = set() if is_shared else hidden_among(viewer, quoted)
     return {
         "items": [serialize_comment(c, hidden) for c in page_rows],
         "next_cursor": next_cursor,
-        "people": {c.author_id for c in page_rows}
-        | {c.reply_to.author_id for c in page_rows if c.reply_to is not None},
+        "people": quoted | {c.author_id for c in page_rows},
     }
 
 

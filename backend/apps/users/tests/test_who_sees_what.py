@@ -227,6 +227,30 @@ def test_private_account(world, role):
     assert _read(_client(None), world) == NOT_ACCEPTED
 
 
+@pytest.mark.parametrize("role", PRIVATE_ACCOUNT)
+def test_account_that_waits_to_be_erased(world, role):
+    """Hidden from everybody, also from who blocked it and from who saved the post. Its owner is
+    signed out, and signing in again shows them no more than a visitor sees."""
+    viewer = _viewer(role, world)
+    _read(_client(None), world)
+    owner = _client(world["owner"])
+    _read(owner, world)
+    asked = {"confirm_username": NAME}
+    url = "/api/users/me/deletion"
+    assert owner.post(url, asked, content_type="application/json").status_code == 204
+    assert _read(owner, world) == SEES_NOTHING
+    client = _client(viewer)
+    assert _read(client, world) == SEES_NOTHING
+    if viewer is not None and role != "owner":
+        assert client.get("/api/posts/saved").json()["items"] == []
+        assert client.get("/api/posts/", {"clan": "alpha"}).json()["items"] == []
+
+    back = _client(world["owner"])
+    assert back.delete(url).status_code == 200
+    assert _read(back, world) == SEES_ALL
+    assert _read(_client(None), world) == SEES_ALL
+
+
 @pytest.mark.parametrize("role", PUBLIC_ACCOUNT)
 def test_public_account(world, role):
     viewer = _viewer(role, world)

@@ -57,6 +57,7 @@ def eligible_author_q(now: datetime | None = None, prefix: str = "author__") -> 
             f"{prefix}shards_earned__gte": settings.APEX_MIN_SHARDS_EARNED,
             f"{prefix}is_private": False,
             f"{prefix}is_active": True,
+            f"{prefix}deletion_requested_at": None,
         }
     ) & not_banned_q(now, prefix)
 
@@ -68,6 +69,7 @@ def is_author_apex_eligible(user, now: datetime | None = None) -> bool:
     return (
         not user.is_private
         and user.is_active
+        and user.deletion_requested_at is None
         and user.date_joined <= cutoff
         and user.shards_earned >= settings.APEX_MIN_SHARDS_EARNED
         and not is_apex_banned(user, now)

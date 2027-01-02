@@ -1,11 +1,9 @@
 import logging
 import re
 import uuid
-from datetime import date, timedelta
+from datetime import date
 
 from django.conf import settings
-from django.contrib.auth import SESSION_KEY
-from django.contrib.sessions.models import Session
 from django.core.cache import cache
 from django.db import IntegrityError, transaction
 from django.db.models import Count, IntegerField, OuterRef, Subquery, Sum
@@ -18,6 +16,7 @@ from apps.users import age, selectors
 from apps.users.block_services import user_not_found
 from apps.users.follow_services import accept_waiting_requests
 from apps.users.models import User
+from apps.users.session_services import end_sessions
 from apps.users.trust import compute_trust_level
 from apps.users.visibility import blocked_by, is_hidden
 from common.blocklist import contains_blocked_term
@@ -176,11 +175,7 @@ def _save_onboarding(user: User, username: str, avatar_url: str, date_of_birth: 
 
 def _erase_new_account(user: User) -> None:
     """Delete an account that never finished signing up. The email and Google link go with it."""
-    # Sessions don't refer to their user, and Google's id for the person is in them.
-    created_since = user.date_joined + timedelta(seconds=settings.SESSION_COOKIE_AGE)
-    sessions = Session.objects.filter(expire_date__gte=created_since)
-    own = [s.pk for s in sessions.iterator() if s.get_decoded().get(SESSION_KEY) == str(user.pk)]
-    Session.objects.filter(pk__in=own).delete()
+    end_sessions(user)
     invalidate_profile_on_commit(user.username)  # made from the name or email Google gave us
     User.objects.filter(pk=user.pk).delete()
 
@@ -232,7 +227,7 @@ def view_profile(username: str, viewer: User | None) -> dict:
         raise user_not_found()
     viewer_id = viewer.id if viewer is not None and viewer.is_authenticated else None
     if is_hidden(viewer, profile["id"]):
-        if blocked_by(viewer).filter(pk=profile["id"]).exists():
+        if viewer_id is not None and blocked_by(viewer).filter(pk=profile["id"]).exists():
             raise RuleViolation("blocked_by_you", "You blocked this account.", status=403)
         raise user_not_found()
     is_own = viewer_id == profile["id"]

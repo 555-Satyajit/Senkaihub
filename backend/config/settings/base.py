@@ -164,6 +164,9 @@ SOCIALACCOUNT_PROVIDERS = {
 }
 
 # Who may join, by the date of birth they give (apps.users.age).
+# How long somebody who deleted their account can still sign in to keep it.
+ACCOUNT_DELETION_DAYS = 30
+
 MINIMUM_AGE = 16
 
 LANGUAGE_CODE = "en-us"

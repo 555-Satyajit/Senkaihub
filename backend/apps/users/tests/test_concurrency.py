@@ -4,6 +4,8 @@ import pytest
 from django.db import connection
 from django.test import Client
 
+from apps.clans.models import ClanRole
+from apps.clans.tests.factories import add_user, leader_of, make_clan
 from apps.clans.tests.test_concurrency import _together
 from apps.users.models import Block, Follow, FollowRequest
 from apps.users.tests.factories import UserFactory
@@ -76,3 +78,23 @@ def test_a_request_never_survives_a_block_at_the_same_moment():
             lambda c=star_client, f=fan: c.post(f"/api/users/{f.username}/block"),
         )
         assert not FollowRequest.objects.exists()
+
+
+def test_nobody_is_handed_a_clan_while_deleting_their_account():
+    url = "/api/users/me/deletion"
+    for _ in range(6):
+        clan = make_clan()
+        leader, heir = leader_of(clan), add_user(clan)
+        leader_client, heir_client = _client(leader), _client(heir)
+        asked = {"confirm_username": heir.username}
+        answers = _together(
+            lambda c=leader_client, k=clan, h=heir: c.post(
+                f"/api/clans/{k.slug}/transfer",
+                {"username": h.username},
+                content_type="application/json",
+            ),
+            lambda c=heir_client, a=asked: c.post(url, a, content_type="application/json"),
+        )
+        heir.refresh_from_db()
+        is_leader = clan.memberships.get(user=heir).role == ClanRole.LEADER
+        assert is_leader == (heir.deletion_requested_at is None), answers

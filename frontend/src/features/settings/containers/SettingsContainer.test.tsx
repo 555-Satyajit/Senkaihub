@@ -27,6 +27,8 @@ const server = vi.hoisted(() => {
     saved: [] as string[],
     requests: [] as string[],
     followers: [] as string[],
+    /** The clan that the person leads. */
+    leads: null as string | null,
   };
   const people = (names: string[]) => ({
     items: names.map((username) => ({ username, display_name: "", avatar_url: "" })),
@@ -69,6 +71,14 @@ const server = vi.hoisted(() => {
     if (pathname === "/api/users/logout") {
       if (state.isLogoutFailing) return Response.json({ code: "x", message: "x" }, { status: 500 });
       state.user = null;
+      return new Response(null, { status: 204 });
+    }
+    if (pathname === "/api/users/me/deletion") {
+      if (state.leads) {
+        const message = `You lead ${state.leads}. Hand it to another member or disband it first.`;
+        return Response.json({ code: "leads_a_clan", message }, { status: 409 });
+      }
+      if ((await request.json()).confirm_username === "rin") state.user = null;
       return new Response(null, { status: 204 });
     }
     const unblocked = pathname.match(/^\/api\/users\/(\w+)\/block$/)?.[1];
@@ -146,6 +156,7 @@ beforeEach(() => {
     isLogoutFailing: false,
     isFailing: false,
     blocked: ["kuro"],
+    leads: null,
     groups: {
       comments: "popup",
       followers: "bell",
@@ -239,6 +250,7 @@ it("lists the groups in order, with what you get open first", async () => {
     "Content",
     "Support and about",
     "Log out",
+    "Danger zone",
   ]);
   const first = screen.getByRole("button", { name: /^What you get/ });
   expect(first.getAttribute("aria-current")).toBe("true");
@@ -253,6 +265,7 @@ it("keeps account, support and log out while notifications are switched off", as
       "Content",
       "Support and about",
       "Log out",
+      "Danger zone",
     ]));
   const first = screen.getByRole("button", { name: /^Account details/ });
   expect(first.getAttribute("aria-current")).toBe("true");
@@ -269,6 +282,7 @@ it("doesn't wait for the answer about popups", async () => {
     "Content",
     "Support and about",
     "Log out",
+    "Danger zone",
   ]);
 });
 
@@ -368,3 +382,29 @@ it("says so when the saved posts don't load", async () => {
   fireEvent.click(retry);
   expect(await screen.findByText("Post p1")).toBeTruthy();
 }, 20_000);
+
+async function askToDelete(typed: string) {
+  fireEvent.click(await screen.findByRole("button", { name: /^Delete account/ }));
+  const dialog = await screen.findByRole("alertdialog");
+  fireEvent.change(within(dialog).getByRole("textbox"), { target: { value: typed } });
+  return within(dialog).getByRole("button", { name: "Delete account" });
+}
+
+it("deletes the account only after the username was typed, then goes to the login page", async () => {
+  open();
+  const confirm = await askToDelete("ri");
+  expect(confirm.hasAttribute("disabled")).toBe(true);
+  fireEvent.change(screen.getByRole("textbox"), { target: { value: "rin" } });
+  fireEvent.click(confirm);
+  await waitFor(() => expect(router.replace).toHaveBeenCalledWith("/login"));
+  expect(server.user).toBeNull();
+  expect(screen.queryByText("Log in to see your settings.")).toBeNull();
+});
+
+it("tells a clan leader what to do first", async () => {
+  server.leads = "Alpha";
+  open();
+  fireEvent.click(await askToDelete("rin"));
+  expect((await screen.findAllByText(/^You lead Alpha/)).length).toBeTruthy();
+  expect(router.replace).not.toHaveBeenCalled();
+});

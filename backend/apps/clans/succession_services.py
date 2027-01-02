@@ -22,7 +22,7 @@ def _active_members(cutoff: datetime) -> QuerySet[ClanMembership]:
     """Members who can sign in and were here since `cutoff`. New accounts count from sign-up."""
     return ClanMembership.objects.annotate(
         last_seen=Coalesce("user__last_active_at", "user__date_joined")
-    ).filter(user__is_active=True, last_seen__gt=cutoff)
+    ).filter(user__is_active=True, user__deletion_requested_at__isnull=True, last_seen__gt=cutoff)
 
 
 def replace_inactive_leaders() -> int:

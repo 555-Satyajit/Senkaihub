@@ -3,6 +3,7 @@ export { OnboardingContainer } from "./containers/OnboardingContainer";
 export { OnboardingGuard } from "./containers/OnboardingGuard";
 export { AccountActionContainer } from "./containers/AccountActionContainer";
 export { currentUserKey, useCurrentUser } from "./hooks/use-current-user";
+export { useDeleteAccount } from "./hooks/use-account-deletion";
 export { useLogout } from "./hooks/use-logout";
 export { useSessionCheck } from "./hooks/use-session-check";
 export { AuthPageShell } from "./components/AuthPageShell";

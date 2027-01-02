@@ -17,6 +17,7 @@ def can_fight(entry: WarEntry) -> bool:
         and entry.post.apex_status == Post.ApexStatus.ELIGIBLE
         and entry.artist is not None
         and entry.artist.is_active
+        and entry.artist.deletion_requested_at is None
         and not is_apex_banned(entry.artist)
     )
 

@@ -9,7 +9,7 @@ from apps.notifications.groups import ABOUT_OWN_CLAN
 from apps.notifications.models import Notification
 from apps.posts.models import Post
 from apps.posts.selectors import _visibility_q
-from apps.users.visibility import hidden_user_ids, not_hidden_q
+from apps.users.visibility import hidden_among, not_hidden_q
 from common.cursors import decode_time_cursor, encode_cursor
 
 
@@ -90,7 +90,7 @@ def list_notifications(
         found.select_related("actor", "clan", "post").order_by("-created_at", "-pk")[: limit + 1]
     )
     page = rows[:limit]
-    own_clan_id, hidden = _own_clan_id(user), hidden_user_ids(user)
+    own_clan_id, hidden = _own_clan_id(user), hidden_among(user, (row.actor_id for row in page))
     return {
         "items": [_notification_out(row, own_clan_id, hidden) for row in page],
         "next_cursor": encode_cursor("notifications", page[-1].created_at, page[-1].pk)
@@ -102,9 +102,8 @@ def list_notifications(
 def get_notification(user, notification_id: int) -> dict:
     """One notification as the list shows it. Raises DoesNotExist if the list wouldn't."""
     found = visible_notifications(user).select_related("actor", "clan", "post")
-    return _notification_out(
-        found.get(pk=notification_id), _own_clan_id(user), hidden_user_ids(user)
-    )
+    row = found.get(pk=notification_id)
+    return _notification_out(row, _own_clan_id(user), hidden_among(user, [row.actor_id]))
 
 
 def unread_notification(user, notification_id: int, *, since: datetime) -> dict | None:
@@ -113,4 +112,4 @@ def unread_notification(user, notification_id: int, *, since: datetime) -> dict 
         pk=notification_id, read_at__isnull=True, created_at__gte=since
     )
     row = found.select_related("actor", "clan", "post").first()
-    return row and _notification_out(row, _own_clan_id(user), hidden_user_ids(user))
+    return row and _notification_out(row, _own_clan_id(user), hidden_among(user, [row.actor_id]))

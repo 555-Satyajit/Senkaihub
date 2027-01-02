@@ -10,6 +10,7 @@ from ninja.security import django_auth
 from apps.users import (
     artist_link_services,
     block_services,
+    deletion_services,
     follow_services,
     selectors,
     services,
@@ -20,6 +21,7 @@ from apps.users.schemas import (
     ArtistLinkIn,
     ArtistLinkOut,
     DateOfBirthIn,
+    DeletionIn,
     MeOut,
     OnboardingIn,
     PersonOut,
@@ -152,6 +154,25 @@ def add_artist_link(request, payload: ArtistLinkIn):
 def delete_artist_link(request, link_id: int):
     artist_link_services.delete_own_link(request.auth, link_id)
     return Status(204, None)
+
+
+@router.post(
+    "/me/deletion",
+    response={204: None, 400: ErrorOut, 401: ErrorOut, 403: ErrorOut, 409: ErrorOut, 422: ErrorOut},
+    auth=onboarded_auth,
+)
+def delete_account(request, payload: DeletionIn):
+    """Hide the caller's account now and erase it in 30 days. Signs them out everywhere."""
+    with transaction.atomic():  # together, as in logout
+        deletion_services.request_deletion(request.auth, confirm_username=payload.confirm_username)
+        django_logout(request)
+    return Status(204, None)
+
+
+@router.delete("/me/deletion", response={200: MeOut, 401: ErrorOut, 403: ErrorOut, 409: ErrorOut})
+def keep_account(request):
+    """Keep an account that waits to be erased, with everything in it."""
+    return deletion_services.keep_account(request.auth)
 
 
 @router.get(

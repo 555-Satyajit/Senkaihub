@@ -280,13 +280,15 @@ def _filter_page(page: dict, viewer=None) -> dict:
     if not post_ids:
         return page
 
-    live_ids = set(
-        Post.objects.filter(id__in=post_ids)
-        .filter(_live_gallery_post_q(), not_hidden_q(viewer, "author"))
-        .values_list("id", flat=True)
+    live = Post.objects.filter(id__in=post_ids).filter(
+        _live_gallery_post_q(), not_hidden_q(viewer, "author")
     )
+    # What the viewer did with the posts comes along, to save another query for it.
+    live_posts = list(with_viewer_state(live, viewer).only("id"))
+    live_ids = {post.id for post in live_posts}
+    viewer_state = annotated_viewer_state(live_posts)
     if len(live_ids) == len(post_ids):
-        return page
+        return {**page, "viewer_state": viewer_state}
 
     filtered_ids: list[int] = []
     filtered_items: list[dict] = []
@@ -298,6 +300,7 @@ def _filter_page(page: dict, viewer=None) -> dict:
         "post_ids": filtered_ids,
         "items": filtered_items,
         "next_cursor": page["next_cursor"],
+        "viewer_state": viewer_state,
     }
 
 
@@ -308,7 +311,9 @@ def _overlay_gallery_viewer_state(page: dict, viewer) -> list[dict]:
     if not items:
         return items
 
-    sharded_ids, bookmarked_ids, vote_map, hidden_comments = _viewer_state(viewer, post_ids)
+    sharded_ids, bookmarked_ids, vote_map, hidden_comments = page.get(
+        "viewer_state"
+    ) or _viewer_state(viewer, post_ids)
     for post_id, item in zip(post_ids, items, strict=True):
         item["is_sharded"] = post_id in sharded_ids
         item["is_bookmarked"] = post_id in bookmarked_ids
@@ -488,7 +493,7 @@ def _private_author_ids(rows: list[dict], posts: dict[int, Post], viewer) -> set
     }
     if unloaded:
         users = get_user_model().objects.filter(id__in=unloaded)
-        users = users.exclude(Q(is_private=False) & not_hidden_q(viewer, "pk"))
+        users = users.exclude(Q(is_private=False) & not_hidden_q(viewer))
         private.update(users.values_list("id", flat=True))
     return private
 

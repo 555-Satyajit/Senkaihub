@@ -1,3 +1,6 @@
+from datetime import datetime, timedelta
+
+from django.conf import settings
 from django.contrib.auth.models import AbstractUser
 from django.db import models
 from django.db.models.functions import Lower
@@ -30,14 +33,39 @@ class User(AbstractUser):
     reports_upheld = models.PositiveIntegerField(default=0, db_default=0)
     reports_rejected = models.PositiveIntegerField(default=0, db_default=0)
 
+    # Set when its owner deletes the account. It is hidden from then on (apps.users.visibility) and
+    # can't be used, but until `erased_from` its owner can sign in and keep it. It has nothing to do
+    # with `is_active`, which locks an account and which nobody can undo for themselves.
+    deletion_requested_at = models.DateTimeField(null=True, blank=True)
+
     class Meta(AbstractUser.Meta):
         constraints = [
             models.UniqueConstraint(Lower("username"), name="users_user_username_ci_unique"),
         ]
+        indexes = [
+            models.Index(
+                fields=["deletion_requested_at"],
+                condition=models.Q(deletion_requested_at__isnull=False),
+                name="users_user_deletion_idx",
+            ),
+        ]
 
     @property
     def needs_onboarding(self) -> bool:
-        return self.onboarded_at is None or self.date_of_birth is None
+        """They can't use the account until they have answered something: to finish signing up, or
+        whether to keep an account they deleted."""
+        return (
+            self.onboarded_at is None
+            or self.date_of_birth is None
+            or self.deletion_requested_at is not None
+        )
+
+    @property
+    def erased_from(self) -> datetime | None:
+        """When a deleted account can't be kept any more. None for every other account."""
+        if self.deletion_requested_at is None:
+            return None
+        return self.deletion_requested_at + timedelta(days=settings.ACCOUNT_DELETION_DAYS)
 
     @property
     def needs_only_date_of_birth(self) -> bool:

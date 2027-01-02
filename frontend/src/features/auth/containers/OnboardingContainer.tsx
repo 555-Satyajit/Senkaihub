@@ -7,7 +7,9 @@ import { AuthPageShell } from "../components/AuthPageShell";
 import { AuthStatusCard } from "../components/AuthStatusCard";
 import { BackToSignInButton } from "../components/BackToSignInButton";
 import { DateOfBirthForm } from "../components/DateOfBirthForm";
+import { KeepAccountCard } from "../components/KeepAccountCard";
 import { OnboardingForm } from "../components/OnboardingForm";
+import { useKeepAccount } from "../hooks/use-account-deletion";
 import { useAddDateOfBirth } from "../hooks/use-add-date-of-birth";
 import { useCompleteOnboarding } from "../hooks/use-complete-onboarding";
 import { useCurrentUser } from "../hooks/use-current-user";
@@ -24,6 +26,7 @@ export function OnboardingContainer() {
   const { user, isLoading, isError, refetch } = useCurrentUser();
   const onboarding = useCompleteOnboarding();
   const dateOfBirth = useAddDateOfBirth();
+  const keepAccount = useKeepAccount();
   const logout = useLogout();
   const forgetUser = useForgetUser();
   const [refusal, setRefusal] = useState<AccountRefusal | null>(null);
@@ -84,12 +87,25 @@ export function OnboardingContainer() {
   }
 
   // Signed-in users would bounce straight back here from /login, so end the session first.
+  const logOut = () => logout.mutate(undefined, { onSuccess: () => router.replace(LOGIN_PATH) });
   const backToSignIn = (
-    <BackToSignInButton
-      isPending={logout.isPending}
-      onClick={() => logout.mutate(undefined, { onSuccess: () => router.replace(LOGIN_PATH) })}
-    />
+    <BackToSignInButton isPending={logout.isPending} onClick={logOut} />
   );
+
+  if (user.erased_from) {
+    return (
+      <AuthPageShell>
+        <KeepAccountCard
+          erasedFrom={user.erased_from}
+          error={keepAccount.isError ? onboardingSubmitError(keepAccount.error).message : null}
+          isKeeping={keepAccount.isPending}
+          isLoggingOut={logout.isPending}
+          onKeep={() => keepAccount.mutate()}
+          onLogout={logOut}
+        />
+      </AuthPageShell>
+    );
+  }
 
   if (user.needs_only_date_of_birth) {
     return (
