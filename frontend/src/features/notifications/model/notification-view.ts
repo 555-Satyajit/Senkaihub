@@ -24,6 +24,13 @@ const WAR_OUTCOMES: Record<string, string> = {
   bye: "got a point for its war without an opponent",
 };
 
+const REMOVAL_REASONS: Record<string, string> = {
+  offensive: "offensive content",
+  politics_religion: "politics or religion",
+  harassment: "harassment",
+  spam: "spam",
+};
+
 /** The sentence and link for a notification. Missing parts were hidden or deleted meanwhile. */
 export function notificationView(notification: AppNotification): NotificationView {
   const { kind, actor, clan, post } = notification;
@@ -105,6 +112,24 @@ export function notificationView(notification: AppNotification): NotificationVie
       return fromClan("has no war this week: it was cancelled", warHref);
     case "war_result":
       return fromClan(WAR_OUTCOMES[notification.war_outcome ?? ""] ?? "finished its clan war", warHref);
+    case "report_decided":
+      return {
+        subject: "SenkaiHub",
+        text: notification.is_upheld
+          ? "agreed with your report"
+          : "found nothing against the rules in what you reported",
+        href: null,
+        picture: "person",
+      };
+    case "content_removed": {
+      const why = REMOVAL_REASONS[notification.reason ?? ""] ?? "breaking the community guidelines";
+      return {
+        subject: "SenkaiHub",
+        text: `removed your ${notification.about} for ${why}. You can appeal through Support`,
+        href: "/support",
+        picture: "person",
+      };
+    }
   }
 }
 

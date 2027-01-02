@@ -262,6 +262,9 @@ def _view(**fields) -> dict:
         "is_new_leader": False,
         "has_bye": False,
         "war_outcome": None,
+        "about": "comment",
+        "is_upheld": True,
+        "reason": "spam",
         **fields,
     }
 
@@ -286,6 +289,11 @@ EXPECTED = {
     ),
     Kind.WAR_CANCELLED: ("Alpha has no war this week: it was cancelled", "/clan/alpha?tab=wars"),
     Kind.WAR_RESULT: ("Alpha finished its clan war", "/clan/alpha?tab=wars"),
+    Kind.REPORT_DECIDED: ("SenkaiHub agreed with your report", None),
+    Kind.CONTENT_REMOVED: (
+        "SenkaiHub removed your comment for spam. You can appeal through Support",
+        "/support",
+    ),
 }
 
 
@@ -295,8 +303,8 @@ def test_every_kind_has_text(kind):
     assert (f"{text['title']} {text['body']}", text["url"]) == EXPECTED[kind]
     # Nothing it is about can be shown any more.
     bare = push_text(_view(kind=kind, actor=None, clan=None, post=None))
-    assert bare["title"] in ("Someone", "A clan")
-    assert bare["url"] is None
+    assert bare["title"] in ("Someone", "A clan", "SenkaiHub")
+    assert bare["url"] == ("/support" if kind == Kind.CONTENT_REMOVED else None)
 
 
 @pytest.mark.parametrize(
@@ -307,6 +315,11 @@ def test_every_kind_has_text(kind):
         ({"kind": Kind.CLAN_ROLE_CHANGED, "role": "officer"}, "made you an officer"),
         ({"kind": Kind.CLAN_LEADER_CHANGED, "is_new_leader": True}, "is yours to lead now"),
         ({"kind": Kind.CLAN_APPLICATION, "clan": None}, "asked to join your clan"),
+        ({"kind": Kind.REPORT_DECIDED, "is_upheld": False}, "found nothing against the rules in"),
+        (
+            {"kind": Kind.CONTENT_REMOVED, "about": "message", "reason": "other"},
+            "removed your message for breaking the community guidelines.",
+        ),
     ],
 )
 def test_details_of_the_text(fields, expected):

@@ -26,3 +26,15 @@ class ClanReportIn(Schema):
     clan_slug: str
     reason: ClanReportReason
     note: str = ""
+
+
+class PersonReportIn(Schema):
+    username: str
+    reason: ClanReportReason
+    note: str = ""
+
+
+class CommentReportIn(Schema):
+    comment_id: int
+    reason: Literal["harassment", "offensive", "politics_religion", "spam", "other"]
+    note: str = ""

@@ -18,7 +18,7 @@ from apps.posts.services import hold_post
 from common.errors import RuleViolation
 from common.external_url import validate_external_url
 
-from .models import IntegritySignal, Report
+from .models import IntegritySignal, MemberReport, Report
 from .schemas import ReportIn
 from .services import record_signal
 
@@ -57,7 +57,7 @@ def report_post(reporter, data: ReportIn) -> Report:
             raise RuleViolation(
                 "already_reported", "You already reported this post for that reason.", status=409
             )
-        _check_quota(reporter)
+        check_quota(reporter)
         signal = _open_signal(post, data.reason)
         report = Report.objects.create(
             reporter=reporter,
@@ -119,8 +119,9 @@ def report_weight(reports: QuerySet[Report], post: Post) -> float:
     return float(sum(settings.TRUST_REPORT_WEIGHTS.get(level, 0) for level in levels.values()))
 
 
-def _check_quota(reporter) -> None:
-    """At most REPORTS_PER_DAY per reporter, counted in the cache or, if it's down, in the DB."""
+def check_quota(reporter) -> None:
+    """At most REPORTS_PER_DAY per reporter, about posts, people and comments together. Counted in
+    the cache or, if it's down, in the DB."""
     key = f"moderation:reports:{reporter.pk}"
     try:
         if cache.add(key, 1, timeout=int(QUOTA_WINDOW.total_seconds())):
@@ -129,7 +130,12 @@ def _check_quota(reporter) -> None:
     except Exception:  # unreachable, or the key expired between add() and incr()
         logger.warning("Report quota read from the database", exc_info=True)
         since = timezone.now() - QUOTA_WINDOW
-        count = Report.objects.filter(reporter=reporter, created_at__gte=since).count() + 1
+        recent = {"reporter": reporter, "created_at__gte": since}
+        count = (
+            Report.objects.filter(**recent).count()
+            + MemberReport.objects.filter(**recent).count()
+            + 1
+        )
     if count > settings.REPORTS_PER_DAY:
         raise RuleViolation(
             "too_many_reports", "You've sent a lot of reports. Try again tomorrow.", status=429

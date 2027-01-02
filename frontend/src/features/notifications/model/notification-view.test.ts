@@ -13,6 +13,9 @@ const base: AppNotification = {
   is_new_leader: false,
   has_bye: false,
   war_outcome: null,
+  about: null,
+  is_upheld: null,
+  reason: null,
   is_read: false,
   created_at: "2027-01-01T00:00:00Z",
 };
@@ -55,6 +58,20 @@ describe("notificationView", () => {
     expect(sentence({ kind: "war_result", war_outcome: "win" })).toBe("Alpha won its clan war!");
     expect(sentence({ kind: "war_result", war_outcome: "loss" })).toBe("Alpha lost its clan war");
     expect(href({ kind: "war_result", clan: null })).toBeNull();
+  });
+
+  it("says what came of a report, and why something was removed", () => {
+    expect(sentence({ kind: "report_decided", is_upheld: true })).toBe(
+      "SenkaiHub agreed with your report",
+    );
+    expect(sentence({ kind: "report_decided", is_upheld: false })).toBe(
+      "SenkaiHub found nothing against the rules in what you reported",
+    );
+    const removed = { kind: "content_removed", about: "comment", reason: "spam" } as const;
+    expect(sentence(removed)).toBe(
+      "SenkaiHub removed your comment for spam. You can appeal through Support",
+    );
+    expect(href(removed)).toBe("/support");
   });
 
   it("names the new role", () => {

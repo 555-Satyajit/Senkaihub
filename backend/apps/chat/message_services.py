@@ -17,6 +17,8 @@ from apps.chat.models import ChatMessage, ChatMessageReport, ChatReadState, Chat
 from apps.clans import access
 from apps.clans.models import ClanMembership
 from apps.clans.permissions import outranks
+from apps.notifications.models import Notification
+from apps.notifications.services import notify
 from common.errors import RuleViolation
 
 logger = logging.getLogger(__name__)
@@ -131,9 +133,18 @@ def delete_message(actor, message_id: int) -> None:
     _delete(message.pk, by=actor)
 
 
-def delete_message_as_admin(message_id: int, *, by) -> bool:
-    """For the SenkaiHub admin. False if it was deleted already."""
-    return _delete(message_id, by=by)
+def delete_message_as_admin(message_id: int, *, by, reason: str) -> bool:
+    """For the SenkaiHub admin. The author is told why. False if it was deleted already."""
+    with transaction.atomic():
+        if not _delete(message_id, by=by):
+            return False
+        notify(
+            ChatMessage.objects.filter(pk=message_id).values_list("author", flat=True),
+            Notification.Kind.CONTENT_REMOVED,
+            data={"about": "message", "reason": reason},
+            dedupe_key=f"removed:message:{message_id}",
+        )
+    return True
 
 
 def mark_read(user, room_id: int, message_id: int) -> None:

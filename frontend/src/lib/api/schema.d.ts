@@ -969,6 +969,46 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/moderation/person-reports": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Create Person Report
+         * @description Report somebody. Nothing happens to them until an admin decides, and they aren't told.
+         */
+        post: operations["apps_moderation_api_create_person_report"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/moderation/comment-reports": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Create Comment Report
+         * @description Report a comment. The report keeps its text, even if it is edited or deleted later.
+         */
+        post: operations["apps_moderation_api_create_comment_report"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/clans/": {
         parameters: {
             query?: never;
@@ -3292,6 +3332,36 @@ export interface components {
              */
             note: string;
         };
+        /** PersonReportIn */
+        PersonReportIn: {
+            /** Username */
+            username: string;
+            /**
+             * Reason
+             * @enum {string}
+             */
+            reason: "offensive" | "impersonation" | "politics_religion" | "harassment" | "spam" | "other";
+            /**
+             * Note
+             * @default
+             */
+            note: string;
+        };
+        /** CommentReportIn */
+        CommentReportIn: {
+            /** Comment Id */
+            comment_id: number;
+            /**
+             * Reason
+             * @enum {string}
+             */
+            reason: "harassment" | "offensive" | "politics_religion" | "spam" | "other";
+            /**
+             * Note
+             * @default
+             */
+            note: string;
+        };
         /** ClanAwardOut */
         ClanAwardOut: {
             /** Season */
@@ -3959,7 +4029,7 @@ export interface components {
              * Kind
              * @enum {string}
              */
-            kind: "follow" | "follow_request" | "comment" | "reply" | "clan_application" | "clan_accepted" | "clan_rejected" | "clan_invited" | "clan_role_changed" | "clan_kicked" | "clan_leader_changed" | "clan_disbanded" | "war_matched" | "war_cancelled" | "war_result";
+            kind: "follow" | "follow_request" | "comment" | "reply" | "clan_application" | "clan_accepted" | "clan_rejected" | "clan_invited" | "clan_role_changed" | "clan_kicked" | "clan_leader_changed" | "clan_disbanded" | "war_matched" | "war_cancelled" | "war_result" | "report_decided" | "content_removed";
             actor: components["schemas"]["NotificationActorOut"] | null;
             clan: components["schemas"]["NotificationClanOut"] | null;
             post: components["schemas"]["NotificationPostOut"] | null;
@@ -3973,6 +4043,12 @@ export interface components {
             has_bye: boolean;
             /** War Outcome */
             war_outcome: ("win" | "loss" | "draw" | "bye") | null;
+            /** About */
+            about: ("person" | "comment" | "message") | null;
+            /** Is Upheld */
+            is_upheld: boolean | null;
+            /** Reason */
+            reason: string | null;
             /** Is Read */
             is_read: boolean;
             /**
@@ -6762,6 +6838,180 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": components["schemas"]["ClanReportIn"];
+            };
+        };
+        responses: {
+            /** @description Created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReportOut"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+            /** @description Too Many Requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+        };
+    };
+    apps_moderation_api_create_person_report: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PersonReportIn"];
+            };
+        };
+        responses: {
+            /** @description Created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReportOut"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+            /** @description Too Many Requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+        };
+    };
+    apps_moderation_api_create_comment_report: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CommentReportIn"];
             };
         };
         responses: {

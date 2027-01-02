@@ -21,6 +21,8 @@ NotificationKind = Literal[
     "war_matched",
     "war_cancelled",
     "war_result",
+    "report_decided",
+    "content_removed",
 ]
 
 
@@ -57,6 +59,9 @@ class NotificationOut(Schema):
     is_new_leader: bool  # clan_leader_changed: the reader is the new leader
     has_bye: bool  # war_matched: the clan has no opponent this time
     war_outcome: Literal["win", "loss", "draw", "bye"] | None  # war_result
+    about: Literal["person", "comment", "message"] | None  # report_decided, content_removed
+    is_upheld: bool | None  # report_decided: the report was right
+    reason: str | None  # content_removed: why, or "" for the guidelines in general
     is_read: bool
     created_at: datetime
 

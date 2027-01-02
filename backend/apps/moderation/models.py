@@ -184,6 +184,72 @@ class ClanReport(models.Model):
         return f"{self.reason} report #{self.pk} on clan {self.clan_id}"
 
 
+class MemberReport(models.Model):
+    """One person's report of somebody, or of one comment of theirs, whose text it keeps whatever
+    happens to the comment. Admins confirm or dismiss it here, apart from the post queue."""
+
+    class Reason(models.TextChoices):
+        OFFENSIVE = "offensive", "Offensive"
+        IMPERSONATION = "impersonation", "Impersonation"
+        POLITICS_RELIGION = "politics_religion", "Politics or religion"
+        HARASSMENT = "harassment", "Harassment"
+        SPAM = "spam", "Spam"
+        OTHER = "other", "Other"
+
+    class Status(models.TextChoices):
+        OPEN = "open", "Open"
+        CONFIRMED = "confirmed", "Confirmed"
+        DISMISSED = "dismissed", "Dismissed"
+
+    class About(models.TextChoices):
+        PERSON = "person", "Person"
+        COMMENT = "comment", "Comment"
+
+    reporter = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="member_reports_made"
+    )
+    about = models.CharField(max_length=10, choices=About)
+    # Who is reported: for a comment, its author.
+    person = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="member_reports"
+    )
+    comment = models.ForeignKey(
+        "posts.PostComment",
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="reports",
+    )
+    comment_snapshot = models.TextField(blank=True)
+    reason = models.CharField(max_length=20, choices=Reason)
+    note = models.CharField(max_length=500, blank=True)
+    status = models.CharField(max_length=10, choices=Status, default=Status.OPEN)
+    resolved_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True, related_name="+"
+    )
+    resolved_at = models.DateTimeField(null=True, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-created_at"]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["reporter", "person"],
+                condition=models.Q(status="open", about="person"),
+                name="uq_memberreport_open_person",
+            ),
+            models.UniqueConstraint(
+                fields=["reporter", "comment"],
+                condition=models.Q(status="open", about="comment"),
+                name="uq_memberreport_open_comment",
+            ),
+        ]
+        indexes = [models.Index(fields=["reporter", "created_at"], name="idx_memberreport_quota")]
+
+    def __str__(self) -> str:
+        return f"{self.reason} report #{self.pk} on {self.about} of {self.person_id}"
+
+
 class StrikeQuerySet(models.QuerySet):
     def active(self, now: datetime | None = None) -> "StrikeQuerySet":
         return self.filter(revoked_at__isnull=True, expires_at__gt=now or timezone.now())

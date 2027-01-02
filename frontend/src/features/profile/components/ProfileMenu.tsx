@@ -14,11 +14,12 @@ interface ProfileMenuProps {
   /** Whose profile it is. */
   name: string;
   triggerRef: RefObject<HTMLButtonElement | null>;
+  onReport: () => void;
   onBlock: () => void;
 }
 
 /** What else can be done about somebody, next to Follow and Message. */
-export function ProfileMenu({ name, triggerRef, onBlock }: ProfileMenuProps) {
+export function ProfileMenu({ name, triggerRef, onReport, onBlock }: ProfileMenuProps) {
   return (
     <DropdownMenu>
       <DropdownMenuTrigger
@@ -36,6 +37,7 @@ export function ProfileMenu({ name, triggerRef, onBlock }: ProfileMenuProps) {
         <MoreHorizontal aria-hidden="true" className="size-4" />
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end" className="w-48">
+        <DropdownMenuItem onClick={onReport}>Report</DropdownMenuItem>
         <DropdownMenuItem variant="destructive" onClick={onBlock}>
           Block
         </DropdownMenuItem>

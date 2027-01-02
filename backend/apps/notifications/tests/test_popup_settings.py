@@ -9,6 +9,7 @@ from django.utils import timezone
 
 from apps.clans.tests.factories import add_user, make_clan
 from apps.notifications import push_delivery, services, tasks
+from apps.notifications.groups import BELL_ONLY
 from apps.notifications.models import (
     Notification,
     PopupSettings,
@@ -251,7 +252,15 @@ def test_a_change_between_two_tries_counts(sent, monkeypatch, change):
     assert sent == []
 
 
-@pytest.mark.parametrize("kind", Kind.values)
+@pytest.mark.parametrize("kind", BELL_ONLY)
+def test_messages_from_senkaihub_never_pop_up(notify, sent, kind):
+    user, _ = _user_with_device()
+    notify([user.pk], kind)
+    assert Notification.objects.filter(recipient=user, kind=kind).exists()
+    assert sent == []
+
+
+@pytest.mark.parametrize("kind", [kind for kind in Kind.values if kind not in BELL_ONLY])
 def test_hidden_popups_name_nobody_and_nothing(sent, kind):
     user, device = _user_with_device()
     _patch(user, {"hide_details": True, "groups": {"followers": "popup"}})

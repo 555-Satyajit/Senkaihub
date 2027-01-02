@@ -1,4 +1,5 @@
-"""The groups people choose by on the settings page. Every kind belongs to exactly one."""
+"""The groups people choose by on the settings page. Every kind belongs to exactly one, except
+those in BELL_ONLY."""
 
 from dataclasses import dataclass
 
@@ -40,6 +41,10 @@ GROUPS: dict[Group, GroupRule] = {
     ),
     Group.CLAN_WARS: GroupRule(kinds=(Kind.WAR_MATCHED, Kind.WAR_CANCELLED, Kind.WAR_RESULT)),
 }
+
+# Messages from SenkaiHub itself. They always reach the bell and never pop up, so there is nothing
+# to choose and no row for them on the settings page.
+BELL_ONLY: tuple[Kind, ...] = (Kind.REPORT_DECIDED, Kind.CONTENT_REMOVED)
 
 GROUP_OF_KIND: dict[str, Group] = {
     kind: group for group, rule in GROUPS.items() for kind in rule.kinds

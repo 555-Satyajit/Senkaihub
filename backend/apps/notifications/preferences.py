@@ -2,7 +2,7 @@
 
 from django.db import transaction
 
-from apps.notifications.groups import GROUP_OF_KIND, GROUPS, Choice, effective_choice
+from apps.notifications.groups import BELL_ONLY, GROUP_OF_KIND, GROUPS, Choice, effective_choice
 from apps.notifications.models import NotificationChoice, PopupSettings
 from apps.notifications.popup_settings import (
     get_popup_settings,
@@ -72,6 +72,8 @@ def without_turned_off(user_ids: set[int], kind: str) -> set[int]:
 
 def _choices(user_ids: set[int], kind: str) -> dict[int, str]:
     """What each of them gets for this kind, with the default where they never chose."""
+    if kind in BELL_ONLY:
+        return dict.fromkeys(user_ids, Choice.BELL)
     group = GROUP_OF_KIND[kind]
     rows = NotificationChoice.objects.filter(user_id__in=user_ids, group=group)
     saved = dict(rows.values_list("user_id", "choice"))

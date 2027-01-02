@@ -4,6 +4,7 @@ import {
   Check,
   Crown,
   DoorOpen,
+  Flag,
   MailOpen,
   MessageSquare,
   Reply,
@@ -37,6 +38,8 @@ const ICONS: Record<NotificationKind, LucideIcon> = {
   war_matched: Swords,
   war_cancelled: Swords,
   war_result: Trophy,
+  report_decided: Flag,
+  content_removed: Flag,
 };
 
 interface NotificationItemProps {

@@ -534,7 +534,7 @@ cd frontend; pnpm test -- --run
   * **After a Decision:** A new report never joins a signal an admin already decided. It opens a new one (`report:<reason>:2`, then `:3`), so admins see it, and only undecided reports count toward a hold. Dismissing a signal from its own admin page (`queue_services.decide_signal`) also releases a post held for `reports`, once no report signal is open or was confirmed since the hold. A detector signal that holds a post by itself (a HIGH `reverse_image_match`, a `shard_anomaly` with `holds`, a `provenance_conflict`) counts the same way, whichever is dismissed first.
   * **Reporter Accuracy:** When a report signal is resolved, in the queue or on its own, a receiver of `integrity_signal_resolved` adds 1 to `reports_upheld` (confirmed) or `reports_rejected` (dismissed) for each of its reporters, with `F()` in the resolving transaction. A signal resolves only once, so each report counts once. The nightly trust task reads both counters (Step 15).
   * **Concurrency:** `report_post` locks the post row, as `decide_post` does, so simultaneous reports can't miss each other's weight or land on a signal while it is being decided. Decisions then lock all affected reporters in id order, like the nightly trust job.
-  * **Rate Limit:** 20 accepted reports per user per 24 hours (`REPORTS_PER_DAY`), counted in Valkey under `moderation:reports:<user_id>` (24 h TTL). If Valkey is unavailable, the user's `Report` rows from the last 24 hours are counted instead.
+  * **Rate Limit:** 20 accepted reports per user per 24 hours (`REPORTS_PER_DAY`), about posts, people and comments together (Step 39), counted in Valkey under `moderation:reports:<user_id>` (24 h TTL). If Valkey is unavailable, the user's `Report` and `MemberReport` rows from the last 24 hours are counted instead.
   * **Admin:** "Moderation → Reports" lists reports read-only with their links and notes. Staff who may delete posts or users can delete the reports that go with them, without `moderation.delete_report`.
 
 ---
@@ -766,8 +766,10 @@ cd frontend; pnpm test -- --run
   | `war_matched` | members of a clan that got an opponent, or none this time (`has_bye`), once per war (Step 33) |
   | `war_cancelled` | members of the registered clans, once per war |
   | `war_result` | members of every clan in the war, once per war, with `war_outcome` (`win`, `loss`, `draw` or `bye`) |
+  | `report_decided` | whoever reported a person or a comment, with `about` and `is_upheld` (Step 39) |
+  | `content_removed` | whoever wrote a comment or chat message that an admin removed, with `about` and `reason`. Links to `/support` |
 
-* **Groups:** What people choose by on the settings page. Every kind is in exactly one (`groups.py`; a test fails otherwise).
+* **Groups:** What people choose by on the settings page. Every kind is in exactly one (`groups.py`; a test fails otherwise), except `report_decided` and `content_removed` (`BELL_ONLY`): these always reach the bell, never pop up, and have no row in Settings.
 
   | Group | Kinds | Default | Can be `off` |
   |---|---|---|---|
@@ -1141,3 +1143,17 @@ cd frontend; pnpm test -- --run
 * **Where it lives:** `backend/apps/users/follow_services.py`, `models.FollowRequest`, `selectors.py` (lists). **Frontend:** `features/settings/containers/PrivateAccountContainer.tsx`, `features/privacy/hooks/use-followers.ts`, `features/profile/containers/ProfileContainer.tsx`. The notification opens `/settings?section=private`.
 * **How it works & Security (Interview-Grade):**
   * **Races:** Asking, answering and blocking lock both users' rows, and the switch writes the owner's. So a request at the moment the account goes public is either accepted with the others or becomes a follow, and two requests at once create one.
+
+---
+
+## Step 39: Report a Person or a Comment
+* **Endpoints** (session + CSRF, onboarding required):
+  * `POST /api/moderation/person-reports` with `{ "username", "reason", "note"? }`. `reason`: `offensive`, `impersonation`, `politics_religion`, `harassment`, `spam`, `other`.
+  * `POST /api/moderation/comment-reports` with `{ "comment_id", "reason", "note"? }`. `reason`: the same without `impersonation`.
+* **Status Codes:** `201` `{ "id" }`, `400` `own_report` or `note_too_long` (500 characters), `401`, `403`, `404` `not_found` or `comment_not_found` (also when the reporter can't see it), `409` `already_reported` (an open report of the same), `422`, `429` `too_many_reports` (the limit of Step 17, shared)
+* **How it works & Security (Interview-Grade):**
+  * **Evidence:** `MemberReport` keeps the comment's text as it was reported (`comment_snapshot`). Editing, deleting or erasing the comment doesn't change it.
+  * **Who can be reported:** Only what the reporter can see. Somebody they blocked can still be reported as a person. Somebody who blocked them answers like a name that doesn't exist.
+  * **Deciding:** "Moderation → Member reports" in the admin: confirm, dismiss, or confirm and remove the comment, which also confirms the other open reports about it. Nothing happens automatically: no strike, no hold, no change to the trust level.
+  * **Who is told:** The reporter gets `report_decided`, without a name. Whoever wrote a removed comment gets `content_removed` with the reason and the way to appeal (`/support`), never that or by whom it was reported. That also holds for comments removed from the comment list in the admin, and for chat messages removed by an admin (Step 32).
+* **Where it lives:** `backend/apps/moderation/` (`member_report_services.py`, `models.MemberReport`, `admin.MemberReportAdmin`). **Frontend:** `features/report/` (`ReportSimpleDialogContainer` is shared with clan reports), opened from `ProfileMenuContainer` and `CommentThreadContainer`.

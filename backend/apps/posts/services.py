@@ -721,8 +721,10 @@ def delete_post(user, public_id: UUID) -> None:
             recompute_shards_earned(author_id)
 
 
-def moderator_soft_delete_comments(comment_ids) -> int:
-    """Tombstone comments as a moderator, keeping Post.comments_count and caches in sync."""
+def moderator_soft_delete_comments(comment_ids, *, reason: str = "") -> int:
+    """Tombstone comments as a moderator, keeping Post.comments_count and caches in sync.
+
+    Their authors are told, with the reason (a MemberReport.Reason) if there is one."""
     now = timezone.now()
     with transaction.atomic():
         targets = list(
@@ -737,9 +739,15 @@ def moderator_soft_delete_comments(comment_ids) -> int:
         )
         per_post: dict[int, int] = {}
         affected_authors: set[int] = set()
-        for _, post_id, author_id in targets:
+        for comment_id, post_id, author_id in targets:
             per_post[post_id] = per_post.get(post_id, 0) + 1
             affected_authors.add(author_id)
+            notify(
+                [author_id],
+                Notification.Kind.CONTENT_REMOVED,
+                data={"about": "comment", "reason": reason},
+                dedupe_key=f"removed:comment:{comment_id}",
+            )
         for post_id, removed in per_post.items():
             Post.objects.filter(pk=post_id).update(
                 comments_count=Greatest(F("comments_count") - removed, 0)

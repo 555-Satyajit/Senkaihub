@@ -66,6 +66,9 @@ def _notification_out(
         "is_new_leader": data.get("leader_id") == notification.recipient_id,
         "has_bye": data.get("has_bye", False),
         "war_outcome": data.get("outcome"),
+        "about": data.get("about"),
+        "is_upheld": data.get("is_upheld"),
+        "reason": data.get("reason"),
         "is_read": notification.read_at is not None,
         "created_at": notification.created_at,
     }
