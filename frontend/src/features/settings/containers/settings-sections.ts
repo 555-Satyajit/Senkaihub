@@ -6,6 +6,7 @@ import {
   Bug,
   FileText,
   LifeBuoy,
+  Lock,
   Moon,
   Pencil,
   ScrollText,
@@ -22,8 +23,9 @@ import { SUPPORT_EMAIL, supportMailto } from "@/lib/support";
 import type { SettingsMenuItem } from "../components/SettingsMenu";
 import { AccountDetailsContainer } from "./AccountDetailsContainer";
 import { BlockedAccountsContainer } from "./BlockedAccountsContainer";
+import { PrivateAccountContainer } from "./PrivateAccountContainer";
 
-export type Section = "account" | "blocked" | "groups" | "popups" | "times";
+export type Section = "account" | "private" | "blocked" | "groups" | "popups" | "times";
 
 interface SectionMeta {
   label: string;
@@ -38,6 +40,12 @@ export const SECTIONS: Record<Section, SectionMeta> = {
     description: "Your email and username",
     icon: UserRound,
     Panel: AccountDetailsContainer,
+  },
+  private: {
+    label: "Private account",
+    description: "Who follows you",
+    icon: Lock,
+    Panel: PrivateAccountContainer,
   },
   blocked: {
     label: "Blocked accounts",
@@ -88,7 +96,7 @@ export function settingsGroups(has: { notifications: boolean; popups: boolean })
         },
       ],
     },
-    { title: "Privacy and safety", items: [sectionRow("blocked")] },
+    { title: "Privacy and safety", items: [sectionRow("private"), sectionRow("blocked")] },
     ...(has.notifications ? [{ title: "Notifications", items: [sectionRow("groups")] }] : []),
     ...(has.notifications && has.popups
       ? [{ title: "Popups", items: [sectionRow("popups"), sectionRow("times")] }]

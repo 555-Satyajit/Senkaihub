@@ -19,7 +19,7 @@ from apps.notifications.push_text import push_text
 from apps.posts.models import Post
 from apps.posts.services import add_comment
 from apps.posts.tests.factories import PostFactory
-from apps.users.services import follow
+from apps.users.follow_services import follow
 from apps.users.tests.factories import UserFactory
 from config.celery import app as celery_app
 
@@ -269,6 +269,7 @@ def _view(**fields) -> dict:
 # The same cases as the frontend's notification-view.test.ts.
 EXPECTED = {
     Kind.FOLLOW: ("Aki started following you", "/profile/aki"),
+    Kind.FOLLOW_REQUEST: ("Aki asked to follow you", "/settings?section=private"),
     Kind.COMMENT: ("Aki commented on your post “Dragon”", "/post/p1"),
     Kind.REPLY: ("Aki replied to you on “Dragon”", "/post/p1"),
     Kind.CLAN_APPLICATION: ("Aki asked to join Alpha", "/clan/alpha?tab=manage"),

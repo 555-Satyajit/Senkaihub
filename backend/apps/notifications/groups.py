@@ -19,7 +19,7 @@ class GroupRule:
 # In the order of the settings page.
 GROUPS: dict[Group, GroupRule] = {
     Group.COMMENTS: GroupRule(kinds=(Kind.COMMENT, Kind.REPLY)),
-    Group.FOLLOWERS: GroupRule(kinds=(Kind.FOLLOW,), default=Choice.BELL),
+    Group.FOLLOWERS: GroupRule(kinds=(Kind.FOLLOW, Kind.FOLLOW_REQUEST), default=Choice.BELL),
     Group.CLAN_REQUESTS: GroupRule(
         kinds=(
             Kind.CLAN_INVITED,

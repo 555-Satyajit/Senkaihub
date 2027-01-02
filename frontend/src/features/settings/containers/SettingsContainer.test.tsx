@@ -9,6 +9,7 @@ const router = vi.hoisted(() => ({ replace: vi.fn() }));
 vi.mock("next/navigation", async (original) => ({
   ...(await original<typeof import("next/navigation")>()),
   useRouter: () => router,
+  useSearchParams: () => new URLSearchParams(window.location.search),
 }));
 
 const server = vi.hoisted(() => {
@@ -22,7 +23,14 @@ const server = vi.hoisted(() => {
     isFailing: false,
     groups: {} as Record<string, string>,
     blocked: [] as string[],
+    isPrivate: false,
+    requests: [] as string[],
+    followers: [] as string[],
   };
+  const people = (names: string[]) => ({
+    items: names.map((username) => ({ username, display_name: "", avatar_url: "" })),
+    next_cursor: null,
+  });
   const settings = () => ({
     groups: Object.entries(state.groups).map(([group, choice]) => ({
       group,
@@ -59,6 +67,26 @@ const server = vi.hoisted(() => {
         state.blocked.map((username) => ({ username, display_name: "", avatar_url: "" })),
       );
     }
+    if (pathname.endsWith("/profile") && !state.isFailing) {
+      if (request.method === "PATCH") {
+        state.isPrivate = (await request.json()).is_private;
+        if (!state.isPrivate) state.followers.push(...state.requests.splice(0));
+      }
+      return Response.json({ username: "rin", is_private: state.isPrivate });
+    }
+    const accepted = pathname.match(/follow-requests\/(\w+)\/accept$/)?.[1];
+    if (accepted) {
+      state.requests = state.requests.filter((name) => name !== accepted);
+      state.followers.push(accepted);
+      return new Response(null, { status: 204 });
+    }
+    const removed = pathname.match(/me\/followers\/(\w+)$/)?.[1];
+    if (removed) {
+      state.followers = state.followers.filter((name) => name !== removed);
+      return new Response(null, { status: 204 });
+    }
+    if (pathname === "/api/users/me/follow-requests") return Response.json(people(state.requests));
+    if (pathname === "/api/users/me/followers") return Response.json(people(state.followers));
     if (state.isFailing) return Response.json({ code: "x", message: "x" }, { status: 500 });
     if (request.method === "PATCH") Object.assign(state.groups, (await request.json()).groups);
     return Response.json(settings());
@@ -279,4 +307,18 @@ it("lists blocked accounts and unblocks one", async () => {
   fireEvent.click(await screen.findByRole("button", { name: /^Blocked accounts/ }));
   fireEvent.click(await screen.findByRole("button", { name: "Unblock kuro" }));
   expect(await screen.findByText("You haven't blocked anybody")).toBeTruthy();
+});
+
+it("opens private account from a link, accepts a request and removes a follower", async () => {
+  window.history.replaceState(null, "", "/settings?section=private");
+  Object.assign(server, { isPrivate: true, requests: ["kuro", "shiro"], followers: [] });
+  open();
+  fireEvent.click(await screen.findByRole("button", { name: "Accept kuro" }));
+  fireEvent.click(await screen.findByRole("button", { name: "Remove kuro" }));
+  expect(await screen.findByText("Nobody follows you yet.")).toBeTruthy();
+  // Going public lets in who still waits.
+  fireEvent.click(screen.getByRole("switch", { name: "Private account" }));
+  expect(await screen.findByRole("button", { name: "Remove shiro" })).toBeTruthy();
+  expect(screen.queryByText("Follow requests")).toBeNull();
+  window.history.replaceState(null, "", "/settings");
 });

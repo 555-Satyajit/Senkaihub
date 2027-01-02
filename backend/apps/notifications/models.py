@@ -9,6 +9,7 @@ class Notification(models.Model):
 
     class Kind(models.TextChoices):
         FOLLOW = "follow", "Follow"
+        FOLLOW_REQUEST = "follow_request", "Follow request"
         COMMENT = "comment", "Comment"
         REPLY = "reply", "Reply"
         CLAN_APPLICATION = "clan_application", "Clan application"

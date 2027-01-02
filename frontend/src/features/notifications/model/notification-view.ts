@@ -54,6 +54,13 @@ export function notificationView(notification: AppNotification): NotificationVie
         href: actor ? `/profile/${actor.username}` : null,
         picture: "person",
       };
+    case "follow_request":
+      return {
+        subject: person,
+        text: "asked to follow you",
+        href: actor ? "/settings?section=private" : null,
+        picture: "person",
+      };
     case "comment":
       return aboutPost("commented on your post");
     case "reply":

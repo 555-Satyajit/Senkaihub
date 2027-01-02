@@ -3,7 +3,7 @@
 import { useState, type ReactNode } from "react";
 import Image from "next/image";
 import Link from "next/link";
-import { UserCheck, UserPlus, MessageSquare } from "lucide-react";
+import { Clock, UserCheck, UserPlus, MessageSquare } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { SoulShardIcon } from "@/components/icons/soul-shard-icon";
 import { ClanBannerGuildIcon } from "@/components/icons/clan-banner-guild-icon";
@@ -16,6 +16,10 @@ interface ProfileHeaderCardProps {
   isOwnProfile?: boolean;
   onEditProfile?: () => void;
   isFollowing?: boolean;
+  /** They asked to follow a private account and wait for an answer. */
+  isRequested?: boolean;
+  /** Show only who it is: no numbers and no bio. */
+  isPrivate?: boolean;
   onToggleFollow?: () => void;
   onMessageClick?: () => void;
   followWarning?: string | null;
@@ -33,6 +37,8 @@ export function ProfileHeaderCard({
   onMessageClick,
   followWarning,
   isFollowPending = false,
+  isRequested = false,
+  isPrivate = false,
   menu,
 }: ProfileHeaderCardProps) {
   const [localIsFollowing, setLocalIsFollowing] = useState(false);
@@ -75,7 +81,7 @@ export function ProfileHeaderCard({
         <div className="grid grid-cols-1 md:grid-cols-3 gap-6 items-center">
           
           {/* Left Column: Followers, Following, Shards Earned */}
-          <div className="flex items-center justify-center md:justify-start gap-4 sm:gap-6 order-2 md:order-1 pt-2 md:pt-6">
+          {!isPrivate && <div className="flex items-center justify-center md:justify-start gap-4 sm:gap-6 order-2 md:order-1 pt-2 md:pt-6">
             <div className="text-center">
               <span className="font-heading font-black text-lg md:text-[20px] text-foreground block leading-tight">
                 {profile.followers}
@@ -109,10 +115,10 @@ export function ProfileHeaderCard({
                 Soul Shards
               </span>
             </div>
-          </div>
+          </div>}
 
           {/* Center Column: Avatar + Clan Crest Badge + Identity */}
-          <div className="flex flex-col items-center order-1 md:order-2 -mt-16 md:-mt-20 z-10">
+          <div className="flex flex-col items-center order-1 md:order-2 md:col-start-2 -mt-16 md:-mt-20 z-10">
             <div className="relative">
               <div className="relative w-[112px] h-[112px] md:w-[124px] md:h-[124px] rounded-full overflow-hidden border-[6px] md:border-[8px] border-card bg-secondary shadow-2xl flex items-center justify-center">
                 {profile.avatar ? (
@@ -173,16 +179,21 @@ export function ProfileHeaderCard({
                     disabled={isFollowPending}
                     aria-busy={isFollowPending}
                     className={`h-[38px] px-5 rounded-[10px] text-[13px] font-semibold transition-all border-0 cursor-pointer flex items-center gap-1.5 active:scale-95 ${
-                      isFollowing
+                      isFollowing || isRequested
                         ? "bg-secondary hover:bg-secondary/80 text-foreground"
                         : "text-primary-foreground shadow-md hover:brightness-110"
                     }`}
-                    style={isFollowing ? undefined : { background: "var(--gradient-btn)" }}
+                    style={isFollowing || isRequested ? undefined : { background: "var(--gradient-btn)" }}
                   >
                     {isFollowing ? (
                       <>
                         <UserCheck className="w-4 h-4" />
                         Following
+                      </>
+                    ) : isRequested ? (
+                      <>
+                        <Clock className="w-4 h-4" />
+                        Requested
                       </>
                     ) : (
                       <>
@@ -223,7 +234,7 @@ export function ProfileHeaderCard({
           </div>
 
           {/* Right Column: Bio Snippet */}
-          <div className="order-3 flex flex-col justify-center text-center md:text-left pt-2 md:pt-6">
+          {!isPrivate && <div className="order-3 flex flex-col justify-center text-center md:text-left pt-2 md:pt-6">
             {profile.clanName && (
               <span className="text-xs font-semibold text-accent uppercase tracking-wider block mb-1">
                 {profile.clanName}
@@ -232,7 +243,7 @@ export function ProfileHeaderCard({
             <p className="text-xs md:text-[13px] leading-relaxed text-muted-foreground max-w-sm mx-auto md:mx-0">
               {profile.bio}
             </p>
-          </div>
+          </div>}
 
         </div>
       </div>

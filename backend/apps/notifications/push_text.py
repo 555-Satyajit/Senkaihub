@@ -47,6 +47,9 @@ def push_text(notification: dict) -> dict:
         case Kind.FOLLOW:
             url = f"/profile/{actor['username']}" if actor else None
             return _text(person, "started following you", url)
+        case Kind.FOLLOW_REQUEST:
+            url = "/settings?section=private" if actor else None
+            return _text(person, "asked to follow you", url)
         case Kind.COMMENT:
             return _about_post(person, "commented on your post", notification["post"])
         case Kind.REPLY:

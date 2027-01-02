@@ -3,7 +3,7 @@
 from django.db import transaction
 from django.db.models import Q
 
-from apps.users.models import Block, Follow, User
+from apps.users.models import Block, Follow, FollowRequest, User
 from apps.users.selectors import user_by_username
 from apps.users.visibility import is_hidden
 from common.errors import RuleViolation
@@ -14,11 +14,14 @@ def user_not_found() -> RuleViolation:
     return RuleViolation("not_found", "User not found.", status=404)
 
 
-def lock_pair(one: User, other: User) -> None:
-    """Following and blocking take this lock, so that neither slips in beside the other."""
+def lock_pair(one: User, other: User) -> dict[int, User]:
+    """The two as they are now, by id. Following and blocking take this lock, so that neither
+    slips in beside the other."""
     users = User.objects.select_for_update(no_key=True).filter(pk__in=[one.pk, other.pk])
-    if len(users.order_by("pk").values_list("pk", flat=True)) < 2:
+    found = {user.pk: user for user in users.order_by("pk")}
+    if len(found) < 2:
         raise user_not_found()  # deleted this very moment
+    return found
 
 
 def block_user(blocker: User, username: str) -> None:
@@ -37,6 +40,9 @@ def block_user(blocker: User, username: str) -> None:
         Block.objects.create(blocker=blocker, blocked=target)
         Follow.objects.filter(
             Q(follower=blocker, following=target) | Q(follower=target, following=blocker)
+        ).delete()
+        FollowRequest.objects.filter(
+            Q(sender=blocker, target=target) | Q(sender=target, target=blocker)
         ).delete()
 
 

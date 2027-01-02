@@ -3,10 +3,19 @@ import { ApiRequestError } from "@/lib/api/errors";
 import type { components } from "@/lib/api/schema";
 
 export type Profile = components["schemas"]["ProfileOut"];
+export type ProfileCard = components["schemas"]["ProfileCardOut"];
 export type ProfileUpdatePayload = components["schemas"]["ProfileUpdateIn"];
 
 export async function fetchProfile(username: string): Promise<Profile> {
   const { data, error, response } = await apiClient.GET("/api/users/{username}/profile", {
+    params: { path: { username } },
+  });
+  if (error) throw new ApiRequestError(response.status, error);
+  return data;
+}
+
+export async function fetchProfileCard(username: string): Promise<ProfileCard> {
+  const { data, error, response } = await apiClient.GET("/api/users/{username}/card", {
     params: { path: { username } },
   });
   if (error) throw new ApiRequestError(response.status, error);

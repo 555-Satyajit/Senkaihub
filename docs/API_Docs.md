@@ -133,7 +133,7 @@ cd frontend; pnpm test -- --run
 * **Endpoint:** `GET /api/users/{username}/profile`
 * **Status Codes:**
   * `200 OK` (returns `ProfileOut`: `username`, `display_name`, `bio`, `avatar_url`, `banner_url`, `is_private`, `shards_earned`, `followers_count`, `following_count`, `is_following`, `apex_champion` (`{ count, best_rank, latest_period_type, latest_period_key } | null`), `is_verified_artist`, `artist_links` (verified links only: `[{ platform, handle, profile_url }]`, see Step 18), `date_joined`)
-  * `403 Forbidden` (`private_profile`: profile has `is_private=True` and viewer is not the owner; `blocked_by_you`: the viewer blocked them, see Step 37)
+  * `403 Forbidden` (`private_profile`: the account is private and the viewer is neither its owner nor an accepted follower, see Step 38; `blocked_by_you`: the viewer blocked them, see Step 37)
   * `404 Not Found` (username does not exist, or they blocked the viewer)
 * **Where it lives:**
   * **Backend:** `backend/apps/users/api.py` (`get_profile`, `auth=None`), `backend/apps/users/schemas.py` (`ProfileOut`), `backend/apps/users/models.py` (`User`, `Follow`)
@@ -141,7 +141,7 @@ cd frontend; pnpm test -- --run
 * **How it works & Security (Interview-Grade):**
   * **Cache-Aside with Valkey (`TTL = 300s`):** `get_profile` checks `cache.get("profile:{username}")` first (guarded so a Valkey outage degrades cleanly to PostgreSQL). On cache miss, it queries PostgreSQL—including one batched `champion_summaries_for_users` query for `apex_champion`—and stores the profile in Valkey with a 5-minute TTL (required because Valkey runs `volatile-lru`). `invalidate_hof_cache` clears `profile:{username}` when a user wins a Hall of Fame slot, and the artist link services and the User admin clear it when verification changes. Cached profiles that lack a newer field (`PROFILE_CACHE_ADDED_KEYS`) are ignored and rebuilt. Shard recounts and verification changes also set a new `profile:{username}:ver` (TTL 600 s). A cached profile is only used under the version it was read with, so a reader that started before the change can't bring old data back.
   * **Why `email` is never in `ProfileOut`:** Public profile endpoints must never leak private PII like `email`. Only `/api/users/me` (`MeOut`) returns `email` to the authenticated owner.
-  * **Privacy Gate (`403`):** Even when cached, `get_profile` checks `profile["is_private"]` against `request.user.id` so private profiles are blocked for everyone except the owner.
+  * **Privacy Gate (`403`):** Even when cached, `get_profile` checks `profile["is_private"]` and the viewer's follow on every request, so a private profile is only for its owner and accepted followers. The switch clears the cached profile at once and again after the commit.
   * **Maintained `shards_earned`:** `User.shards_earned` stores the authoritative count of Soul Shards earned across the user's posts (`Post.apex_shards_count`, so only shards that count for The Apex: from other users at trust level 1 or higher, see Step 12) and non-deleted comments (`CommentSoulShard` where `user != comment.author`, at any trust level). Self-shards are excluded. It can therefore be lower than the likes shown on the user's posts. It is kept up to date by the shard flush tasks (`flush_soul_shards_task`, `flush_comment_soul_shards_task`), the synchronous fallback paths when Valkey is unavailable, and post/comment delete flows, invalidating `profile:{username}` on commit.
 
 ---
@@ -168,16 +168,16 @@ cd frontend; pnpm test -- --run
   * Follow: `POST /api/users/{username}/follow`
   * Unfollow: `DELETE /api/users/{username}/follow`
 * **Status Codes:**
-  * `204 No Content` (followed / unfollowed)
+  * `204 No Content` (followed / unfollowed; for a private account: asked / withdrawn, see Step 38)
   * `400 Bad Request` (cannot follow yourself)
   * `401 Unauthorized` (not logged in)
   * `403 Forbidden` (`onboarding_required`, see Step 3)
   * `404 Not Found` (target username does not exist, or there is a block between the two, see Step 37)
 * **Where it lives:**
-  * **Backend:** `backend/apps/users/api.py` (`follow_user`, `unfollow_user`), `backend/apps/users/models.py` (`Follow` with `UniqueConstraint(fields=["follower", "following"])`), `backend/apps/users/migrations/0005_follow_model.py`
+  * **Backend:** `backend/apps/users/api.py` (`follow_user`, `unfollow_user`), `backend/apps/users/follow_services.py`, `backend/apps/users/models.py` (`Follow` with `UniqueConstraint(fields=["follower", "following"])`), `backend/apps/users/migrations/0005_follow_model.py`
   * **Frontend:** `frontend/src/features/profile/api/profile-api.ts` (`followUser`, `unfollowUser`), `frontend/src/features/profile/hooks/use-profile.ts` (`useFollowUser`, `useUnfollowUser`), `frontend/src/features/profile/components/ProfileHeaderCard.tsx`
 * **How it works & Security (Interview-Grade):**
-  * **Idempotency & Race Conditions:** `Follow.objects.get_or_create(...)` paired with PostgreSQL's `UniqueConstraint(follower, following)` prevents duplicate follow rows even if a user double-clicks.
+  * **Idempotency & Race Conditions:** Both users' rows are locked first (`lock_pair`, Step 37). Paired with PostgreSQL's `UniqueConstraint(follower, following)`, that prevents duplicate follow rows even if a user double-clicks.
   * **Self-Follow Guard:** Rejects `target.id == request.auth.id` with `400 Bad Request`.
   * **Guest Guard:** If a signed-out visitor clicks **Follow** or **Message**, the UI shows an inline warning (`"Please sign in to follow users."` / `"Please sign in to message users."`) instead of firing an unauthenticated mutation.
 
@@ -756,6 +756,7 @@ cd frontend; pnpm test -- --run
   | Kind | Who gets it |
   |---|---|
   | `follow` | the followed person, once per follower, ever |
+  | `follow_request` | the owner of a private account. One per sender: asking again brings it back, at most once a day |
   | `comment`, `reply` | the post's author, and the author of the comment replied to; only `reply` if they are the same person |
   | `clan_application` | members with `review_applications`, at most once a day per applicant |
   | `clan_accepted`, `clan_rejected` | the applicant |
@@ -771,7 +772,7 @@ cd frontend; pnpm test -- --run
   | Group | Kinds | Default | Can be `off` |
   |---|---|---|---|
   | `comments` | `comment`, `reply` | `popup` | Yes |
-  | `followers` | `follow` | `bell` | Yes |
+  | `followers` | `follow`, `follow_request` | `bell` | Yes |
   | `clan_requests` | `clan_invited`, `clan_application`, `clan_accepted`, `clan_rejected` | `popup` | Yes |
   | `clan_changes` | `clan_role_changed`, `clan_kicked`, `clan_leader_changed`, `clan_disbanded` | `popup` | No |
   | `clan_wars` | `war_matched`, `war_cancelled`, `war_result` | `popup` | Yes |
@@ -1111,7 +1112,7 @@ cd frontend; pnpm test -- --run
 * **Status Codes:** `400` `invalid` (oneself), `401`, `403` `onboarding_required`, `404` `not_found`
 * **What a block does**, whichever of the two did it:
   * Neither sees the other's profile, posts or comments while signed in. Posts are missing from every list and answer `404`. A reply to a hidden comment stays, without the quote. Comment and reply counts leave hidden ones out.
-  * Neither can follow, comment on, reply to or directly invite the other.
+  * Neither can follow or ask to follow, comment on, reply to or directly invite the other.
   * Neither gets notifications about what the other does, and older ones disappear. The exception is the group `clan_changes` (Step 25), which nobody can turn off: it arrives with `actor: null`.
   * In the Hall of Fame and in war results the other is a "private creator", as a private account is.
   * Clan membership, clan chat and wars stay as they are. Whoever chooses a lineup still sees every sealed entry.
@@ -1122,3 +1123,21 @@ cd frontend; pnpm test -- --run
   * **One rule:** `not_hidden_q(viewer, field)` filters any query by a link to a user, without a query of its own. `_visibility_q` (Step 12) contains it, so everything that reads posts follows it.
   * **Shared caches hold nothing of it:** The comment page, the first gallery page, Hall of Fame rows and the public profile are cached once for everybody and filtered afterwards (`hidden_user_ids`). If somebody hidden is on a cached comment page, the viewer gets one loaded for them, so pages stay full and the cursors work. The gallery skips pages that end up empty.
   * **Races:** Following and blocking lock both users' rows, in the order of their ids. A follow can't slip in beside a block, and two people who block each other at once can't deadlock.
+
+---
+
+## Step 38: Private Accounts and Follow Requests
+* **Endpoints** (session + onboarding, writes also CSRF; only the card is public):
+  * `PATCH /api/users/me/profile` with `{ "is_private": bool }`: the switch (Step 8).
+  * `GET /api/users/{username}/card`: `{ username, display_name, avatar_url, is_private, is_requested }`. All that somebody who isn't accepted gets of a private account.
+  * `POST /api/users/{username}/follow`: asks, if the account is private. `DELETE` withdraws (Step 9).
+  * `GET /api/users/me/follow-requests?cursor=` and `GET /api/users/me/followers?cursor=`: `{ items: [{ username, display_name, avatar_url }], next_cursor }`, 20 per page, latest first. Only ever the caller's own.
+  * `POST /api/users/me/follow-requests/{username}/accept`, `DELETE /api/users/me/follow-requests/{username}` (decline), `DELETE /api/users/me/followers/{username}` (remove): `204`. Nobody is told of a decline or a removal.
+* **Status Codes:** `400` `invalid_cursor`, `401`, `403` `onboarding_required`, `404` `not_found` or `follow_request_not_found` (withdrawn, or answered already)
+* **Rules:**
+  * Posts and the profile of a private account are for its owner and accepted followers. Its comments on other people's posts stay visible. The Apex and clan war rules for private accounts are unchanged.
+  * Going public accepts everybody who waits, in the same transaction. Going private keeps the followers.
+  * A block deletes requests in both directions.
+* **Where it lives:** `backend/apps/users/follow_services.py`, `models.FollowRequest`, `selectors.py` (lists). **Frontend:** `features/settings/containers/PrivateAccountContainer.tsx`, `features/privacy/hooks/use-followers.ts`, `features/profile/containers/ProfileContainer.tsx`. The notification opens `/settings?section=private`.
+* **How it works & Security (Interview-Grade):**
+  * **Races:** Asking, answering and blocking lock both users' rows, and the switch writes the owner's. So a request at the moment the account goes public is either accepted with the others or becomes a follow, and two requests at once create one.

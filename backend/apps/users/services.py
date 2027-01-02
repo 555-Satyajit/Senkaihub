@@ -14,11 +14,10 @@ from django.utils import timezone
 
 from apps.media import selectors as media_selectors
 from apps.media import services as media_services
-from apps.notifications.models import Notification
-from apps.notifications.services import notify
 from apps.users import age, selectors
-from apps.users.block_services import lock_pair, user_not_found
-from apps.users.models import Follow, User
+from apps.users.block_services import user_not_found
+from apps.users.follow_services import accept_waiting_requests
+from apps.users.models import User
 from apps.users.trust import compute_trust_level
 from apps.users.visibility import blocked_by, is_hidden
 from common.blocklist import contains_blocked_term
@@ -211,7 +210,12 @@ def update_profile(user: User, **fields) -> User:
             setattr(user, name, value)
         if fields:
             user.save(update_fields=list(fields))
+            # At once, for the answer to this request, and again after the commit: until then a
+            # reader could cache the old profile, which may have been public.
             cache.delete(selectors.profile_cache_key(user.username))
+            invalidate_profile_on_commit(user.username)
+        if fields.get("is_private") is False:
+            accept_waiting_requests(user)
         if fields.get("banner_url", old_banner) != old_banner:
             # Delete the replaced uploaded banner's file once the new one is committed.
             transaction.on_commit(lambda: media_services.discard_banner_url(user, old_banner))
@@ -219,7 +223,7 @@ def update_profile(user: User, **fields) -> User:
 
 
 def view_profile(username: str, viewer: User | None) -> dict:
-    """A profile as `viewer` may see it. Private profiles are visible to their owner only.
+    """A profile as `viewer` may see it. A private one is for its owner and their followers.
 
     Whoever blocked them is told so. To the one who was blocked, the other doesn't exist.
     """
@@ -231,7 +235,11 @@ def view_profile(username: str, viewer: User | None) -> dict:
         if blocked_by(viewer).filter(pk=profile["id"]).exists():
             raise RuleViolation("blocked_by_you", "You blocked this account.", status=403)
         raise user_not_found()
-    if profile["is_private"] and viewer_id != profile["id"]:
+    is_own = viewer_id == profile["id"]
+    is_following = (
+        viewer_id is not None and not is_own and selectors.is_following(viewer_id, profile["id"])
+    )
+    if profile["is_private"] and not (is_own or is_following):
         raise RuleViolation("private_profile", "This profile is private.", status=403)
 
     followers, following = selectors.follow_counts(profile["id"])
@@ -239,47 +247,21 @@ def view_profile(username: str, viewer: User | None) -> dict:
         **profile,
         "followers_count": followers,
         "following_count": following,
-        "is_following": bool(viewer_id)
-        and viewer_id != profile["id"]
-        and selectors.is_following(viewer_id, profile["id"]),
+        "is_following": is_following,
     }
 
 
-def _follow_target(username: str) -> User:
-    target = selectors.user_by_username(username)
-    if target is None:
+def view_card(username: str, viewer: User | None) -> dict:
+    """The little that everybody may see of a private account: enough to ask to follow it."""
+    profile = selectors.public_profile(username)
+    if profile is None or is_hidden(viewer, profile["id"]):
         raise user_not_found()
-    return target
-
-
-def follow(follower: User, username: str) -> None:
-    target = _follow_target(username)
-    if target.id == follower.id:
-        raise RuleViolation("invalid", "Cannot follow yourself.")
-    with transaction.atomic():
-        lock_pair(follower, target)
-        if is_hidden(follower, target.pk):
-            raise user_not_found()
-        # Follow requests do not exist yet, so private accounts cannot be followed at all.
-        if target.is_private:
-            raise RuleViolation("private_profile", "This profile is private.", status=403)
-        _, is_new = Follow.objects.get_or_create(follower=follower, following=target)
-        if not is_new:
-            return
-        # The key outlives the follow, so following again later doesn't notify again.
-        notify(
-            [target.pk],
-            Notification.Kind.FOLLOW,
-            actor=follower,
-            dedupe_key=f"follow:{follower.pk}",
-        )
-
-
-def unfollow(follower: User, username: str) -> None:
-    target = _follow_target(username)
-    if is_hidden(follower, target.pk):
-        raise user_not_found()
-    Follow.objects.filter(follower=follower, following=target).delete()
+    return {
+        **profile,
+        "is_requested": viewer is not None
+        and viewer.is_authenticated
+        and selectors.has_requested(viewer.pk, profile["id"]),
+    }
 
 
 def invalidate_profile_on_commit(username: str) -> None:

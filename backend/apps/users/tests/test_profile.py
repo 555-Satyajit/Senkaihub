@@ -156,16 +156,11 @@ def test_follow_and_unfollow(client):
 
 
 @pytest.mark.django_db
-def test_follow_rejects_self_private_and_unknown(client):
+def test_follow_rejects_self_and_unknown(client):
     me = UserFactory()
-    private = UserFactory(is_private=True)
     client.force_login(me)
 
     assert client.post(f"/api/users/{me.username}/follow").status_code == 400
-    res = client.post(f"/api/users/{private.username}/follow")
-    assert res.status_code == 403
-    assert res.json()["code"] == "private_profile"
-    assert not Follow.objects.filter(follower=me, following=private).exists()
     assert client.post("/api/users/nobody_here/follow").status_code == 404
 
 

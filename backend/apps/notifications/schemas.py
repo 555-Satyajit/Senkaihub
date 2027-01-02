@@ -7,6 +7,7 @@ from pydantic import Field, model_validator
 
 NotificationKind = Literal[
     "follow",
+    "follow_request",
     "comment",
     "reply",
     "clan_application",

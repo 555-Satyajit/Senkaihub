@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { LogOut } from "lucide-react";
 import { SettingsSkeleton } from "@/components/settings/settings-skeleton";
 import { Button } from "@/components/ui/button";
@@ -15,6 +15,7 @@ import { settingsGroups } from "./settings-sections";
 /** The settings page of whoever is signed in. */
 export function SettingsContainer() {
   const router = useRouter();
+  const linked = useSearchParams().get("section");
   const { user, isLoading, isError, refetch } = useCurrentUser();
   const hasNotifications = useFeatureFlag("notifications");
   const push = usePushAvailability();
@@ -66,5 +67,12 @@ export function SettingsContainer() {
       ],
     },
   ];
-  return <SettingsPanes groups={groups} first={hasNotifications ? "groups" : "account"} />;
+  return (
+    <SettingsPanes
+      key={linked}
+      groups={groups}
+      first={hasNotifications ? "groups" : "account"}
+      linked={linked}
+    />
+  );
 }

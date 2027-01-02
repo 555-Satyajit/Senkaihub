@@ -7,7 +7,13 @@ from ninja import Router, Status
 from ninja.decorators import decorate_view
 from ninja.security import django_auth
 
-from apps.users import artist_link_services, block_services, selectors, services
+from apps.users import (
+    artist_link_services,
+    block_services,
+    follow_services,
+    selectors,
+    services,
+)
 from apps.users.activity import touch_last_active
 from apps.users.models import User
 from apps.users.schemas import (
@@ -17,6 +23,8 @@ from apps.users.schemas import (
     MeOut,
     OnboardingIn,
     PersonOut,
+    PersonPageOut,
+    ProfileCardOut,
     ProfileOut,
     ProfileUpdateIn,
     UsernameAvailabilityOut,
@@ -147,6 +155,58 @@ def delete_artist_link(request, link_id: int):
 
 
 @router.get(
+    "/me/follow-requests",
+    response={200: PersonPageOut, 400: ErrorOut, 401: ErrorOut, 403: ErrorOut},
+    auth=onboarded_auth,
+)
+def list_follow_requests(request, cursor: str | None = None):
+    """The people who wait for the caller to accept them, latest first."""
+    return selectors.follow_requests(request.auth, cursor)
+
+
+@router.post(
+    "/me/follow-requests/{username}/accept",
+    response={204: None, 401: ErrorOut, 403: ErrorOut, 404: ErrorOut},
+    auth=onboarded_auth,
+)
+def accept_follow_request(request, username: str):
+    follow_services.answer_follow_request(request.auth, username, accept=True)
+    return Status(204, None)
+
+
+@router.delete(
+    "/me/follow-requests/{username}",
+    response={204: None, 401: ErrorOut, 403: ErrorOut, 404: ErrorOut},
+    auth=onboarded_auth,
+)
+def decline_follow_request(request, username: str):
+    """The sender isn't told."""
+    follow_services.answer_follow_request(request.auth, username, accept=False)
+    return Status(204, None)
+
+
+@router.get(
+    "/me/followers",
+    response={200: PersonPageOut, 400: ErrorOut, 401: ErrorOut, 403: ErrorOut},
+    auth=onboarded_auth,
+)
+def list_followers(request, cursor: str | None = None):
+    """The caller's own followers, latest first."""
+    return selectors.followers(request.auth, cursor)
+
+
+@router.delete(
+    "/me/followers/{username}",
+    response={204: None, 401: ErrorOut, 403: ErrorOut, 404: ErrorOut},
+    auth=onboarded_auth,
+)
+def remove_follower(request, username: str):
+    """They aren't told."""
+    follow_services.remove_follower(request.auth, username)
+    return Status(204, None)
+
+
+@router.get(
     "/me/blocks",
     response={200: list[PersonOut], 401: ErrorOut, 403: ErrorOut},
     auth=onboarded_auth,
@@ -163,13 +223,20 @@ def get_profile(request, username: str):
     return services.view_profile(username, viewer_of(request))
 
 
+@router.get("/{username}/card", response={200: ProfileCardOut, 404: ErrorOut}, auth=None)
+def get_profile_card(request, username: str):
+    """What everybody may see of somebody, for a private account's page."""
+    return services.view_card(username, viewer_of(request))
+
+
 @router.post(
     "/{username}/follow",
     response={204: None, 400: ErrorOut, 401: ErrorOut, 403: ErrorOut, 404: ErrorOut},
     auth=onboarded_auth,
 )
 def follow_user(request, username: str):
-    services.follow(request.auth, username)
+    """Follow somebody. With a private account this asks them, which the card then shows."""
+    follow_services.follow(request.auth, username)
     return Status(204, None)
 
 
@@ -179,7 +246,8 @@ def follow_user(request, username: str):
     auth=onboarded_auth,
 )
 def unfollow_user(request, username: str):
-    services.unfollow(request.auth, username)
+    """Stop following somebody, or withdraw the request to."""
+    follow_services.unfollow(request.auth, username)
     return Status(204, None)
 
 

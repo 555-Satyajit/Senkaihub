@@ -1,9 +1,11 @@
 import logging
 
 from django.core.cache import cache
+from django.db.models import Q
 
 from apps.posts.apex_champions import champion_summaries_for_users
-from apps.users.models import ArtistLink, Block, Follow, User
+from apps.users.models import ArtistLink, Block, Follow, FollowRequest, User
+from common.cursors import decode_time_cursor, encode_cursor
 
 logger = logging.getLogger(__name__)
 
@@ -103,6 +105,38 @@ def follow_counts(user_id: int) -> tuple[int, int]:
 
 def is_following(follower_id: int, following_id: int) -> bool:
     return Follow.objects.filter(follower_id=follower_id, following_id=following_id).exists()
+
+
+def has_requested(sender_id: int, target_id: int) -> bool:
+    return FollowRequest.objects.filter(sender_id=sender_id, target_id=target_id).exists()
+
+
+PEOPLE_PER_PAGE = 20
+
+
+def _people_page(rows, person: str, kind: str, cursor: str | None) -> dict:
+    """One page of the people `rows` link to, latest first."""
+    if cursor:
+        before, last_id = decode_time_cursor(cursor, kind)
+        rows = rows.filter(Q(created_at__lt=before) | Q(created_at=before, pk__lt=last_id))
+    found = list(rows.select_related(person).order_by("-created_at", "-pk")[: PEOPLE_PER_PAGE + 1])
+    page = found[:PEOPLE_PER_PAGE]
+    return {
+        "items": [getattr(row, person) for row in page],
+        "next_cursor": encode_cursor(kind, page[-1].created_at, page[-1].pk)
+        if len(found) > PEOPLE_PER_PAGE
+        else None,
+    }
+
+
+def follow_requests(user: User, cursor: str | None = None) -> dict:
+    """The people waiting for `user` to accept them."""
+    return _people_page(FollowRequest.objects.filter(target=user), "sender", "requests", cursor)
+
+
+def followers(user: User, cursor: str | None = None) -> dict:
+    """Only ever for `user`: nobody else gets to see who follows them."""
+    return _people_page(Follow.objects.filter(following=user), "follower", "followers", cursor)
 
 
 def blocked_accounts(user: User) -> list[User]:

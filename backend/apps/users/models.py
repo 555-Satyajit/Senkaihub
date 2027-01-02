@@ -59,6 +59,27 @@ class Follow(models.Model):
         return f"{self.follower_id} -> {self.following_id}"
 
 
+class FollowRequest(models.Model):
+    """Somebody waiting to follow a private account. Accepting turns it into a Follow."""
+
+    sender = models.ForeignKey(User, on_delete=models.CASCADE, related_name="follow_requests_sent")
+    target = models.ForeignKey(
+        User, on_delete=models.CASCADE, related_name="follow_requests_received"
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=["sender", "target"], name="users_followrequest_unique"),
+        ]
+        indexes = [
+            models.Index(fields=["target", "-created_at"], name="users_followrequest_inbox_idx"),
+        ]
+
+    def __str__(self) -> str:
+        return f"{self.sender_id} asks {self.target_id}"
+
+
 class Block(models.Model):
     """Somebody who doesn't want to see another person or be reached by them.
 

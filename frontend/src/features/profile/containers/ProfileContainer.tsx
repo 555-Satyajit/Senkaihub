@@ -15,7 +15,13 @@ import { ProfilePageSkeleton } from "../components/ProfilePageSkeleton";
 import { ProfileStatusMessage } from "../components/ProfileStatusMessage";
 import { ArtProfilesContainer } from "./ArtProfilesContainer";
 import { ProfileMenuContainer } from "./ProfileMenuContainer";
-import { useProfile, useUpdateProfile, useFollowUser, useUnfollowUser } from "../hooks/use-profile";
+import {
+  useProfile,
+  useProfileCard,
+  useUpdateProfile,
+  useFollowUser,
+  useUnfollowUser,
+} from "../hooks/use-profile";
 import { useUserPosts } from "../hooks/use-user-posts";
 import {
   editProfileDefaults,
@@ -24,11 +30,11 @@ import {
 } from "../model/edit-profile-schema";
 import { isEditLink, withoutEditParam } from "../model/edit-profile-link";
 import { profileLoadState, profileSaveError, type ProfileSaveError } from "../model/profile-errors";
-import { isOwnProfile, profileTarget, toProfileView } from "../model/profile-view";
+import { isOwnProfile, profileTarget, toPrivateView, toProfileView } from "../model/profile-view";
 
 const LOAD_MESSAGES = {
   blocked: "You blocked this account.",
-  private: "This profile is private.",
+  private: "This account is private. Follow to see their posts.",
   not_found: "User not found.",
   error: "We couldn't load this profile.",
 } as const;
@@ -46,6 +52,9 @@ export function ProfileContainer({ username }: ProfileContainerProps) {
   const target = profileTarget(me?.username, username);
 
   const profileQuery = useProfile(target);
+  const loadState = profileQuery.isError ? profileLoadState(profileQuery.error) : null;
+  const cardQuery = useProfileCard(target, loadState === "private");
+  const retry = () => void (loadState === "private" ? cardQuery : profileQuery).refetch();
   const updateProfile = useUpdateProfile();
   const followUser = useFollowUser(target ?? "");
   const unfollowUser = useUnfollowUser(target ?? "");
@@ -68,12 +77,54 @@ export function ProfileContainer({ username }: ProfileContainerProps) {
   if (!target) {
     return <ProfileStatusMessage message="Sign in to see your profile." signInHref="/login?next=/profile" />;
   }
-  if (profileQuery.isError) {
-    const state = profileLoadState(profileQuery.error);
+  const toggleFollow = (isFollowingOrAsked: boolean) => {
+    if (!me) {
+      setFollowWarning("Please sign in to follow users.");
+      return;
+    }
+    setFollowWarning(null);
+    const mutation = isFollowingOrAsked ? unfollowUser : followUser;
+    mutation.mutate(undefined, {
+      onError: () => setFollowWarning("We couldn't update this follow. Try again."),
+    });
+  };
+
+  const handleMessageClick = () => {
+    if (!me) {
+      setFollowWarning("Please sign in to message users.");
+      return;
+    }
+    router.push("/chat");
+  };
+
+  if (loadState === "private" && !cardQuery.isError) {
+    const card = cardQuery.data;
+    if (!card) return <ProfilePageSkeleton />;
+    const person = toPrivateView(card);
+    return (
+      <div className="w-full flex flex-col gap-6 max-w-[1100px] mx-auto pb-10">
+        <ProfileHeaderCard
+          profile={person}
+          isPrivate
+          isFollowing={false}
+          isRequested={card.is_requested}
+          isFollowPending={followUser.isPending || unfollowUser.isPending}
+          onToggleFollow={() => toggleFollow(card.is_requested)}
+          onMessageClick={handleMessageClick}
+          followWarning={followWarning}
+          menu={me && <ProfileMenuContainer username={card.username} name={person.name} />}
+        />
+        <ProfileStatusMessage message={LOAD_MESSAGES.private} />
+      </div>
+    );
+  }
+  if (loadState) {
+    // A private account whose card didn't load either.
+    const state = loadState === "private" ? profileLoadState(cardQuery.error) : loadState;
     return (
       <ProfileStatusMessage
         message={LOAD_MESSAGES[state]}
-        onRetry={state === "error" ? () => profileQuery.refetch() : undefined}
+        onRetry={state === "error" ? retry : undefined}
         action={
           state === "blocked" && (
             <Button
@@ -112,26 +163,6 @@ export function ProfileContainer({ username }: ProfileContainerProps) {
     }
   };
 
-  const handleToggleFollow = () => {
-    if (!me) {
-      setFollowWarning("Please sign in to follow users.");
-      return;
-    }
-    setFollowWarning(null);
-    const mutation = apiProfile.is_following ? unfollowUser : followUser;
-    mutation.mutate(undefined, {
-      onError: () => setFollowWarning("We couldn't update this follow. Try again."),
-    });
-  };
-
-  const handleMessageClick = () => {
-    if (!me) {
-      setFollowWarning("Please sign in to message users.");
-      return;
-    }
-    router.push("/chat");
-  };
-
   return (
     <div className="w-full flex flex-col gap-6 max-w-[1100px] mx-auto pb-10">
       <ProfileHeaderCard
@@ -140,7 +171,7 @@ export function ProfileContainer({ username }: ProfileContainerProps) {
         onEditProfile={() => handleEditDialogChange(true)}
         isFollowing={apiProfile.is_following}
         isFollowPending={followUser.isPending || unfollowUser.isPending}
-        onToggleFollow={handleToggleFollow}
+        onToggleFollow={() => toggleFollow(apiProfile.is_following)}
         onMessageClick={handleMessageClick}
         followWarning={followWarning}
         menu={

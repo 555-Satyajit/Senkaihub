@@ -12,7 +12,7 @@ from django.utils import timezone
 from apps.clans.tests.factories import ClanVaultFactory, add_user, make_clan
 from apps.posts.apex_services import build_hof_snapshot
 from apps.posts.models import HallOfFameEntry, Post, PostCategory, PostComment
-from apps.users.models import Block, Follow
+from apps.users.models import Block, Follow, FollowRequest
 from apps.users.tests.factories import UserFactory
 
 pytestmark = pytest.mark.django_db
@@ -87,6 +87,8 @@ def _viewer(role: str, world):
     viewer = add_user(clan)  # in the same clan, so that only the role decides
     if role == "follower":
         Follow.objects.create(follower=viewer, following=owner)
+    if role == "requester":
+        FollowRequest.objects.create(sender=viewer, target=owner)
     if role == "blocker":
         Block.objects.create(blocker=viewer, blocked=owner)
     if role == "blocked":
@@ -121,6 +123,7 @@ def _read(client: Client, world) -> dict:
     )
     return {
         "profile": get(f"users/{NAME}/profile").status_code,
+        "card": get(f"users/{NAME}/card").status_code,
         "post": get(f"posts/{world['post'].public_id}").status_code,
         "comments of the post": get(f"posts/{world['post'].public_id}/comments").status_code,
         "feed": "Owner art" in titles(get("posts/")),
@@ -146,6 +149,7 @@ def _read(client: Client, world) -> dict:
 
 SEES_ALL = {
     "profile": 200,
+    "card": 200,
     "post": 200,
     "comments of the post": 200,
     "feed": True,
@@ -160,6 +164,7 @@ SEES_ALL = {
 }
 SEES_NOTHING = {
     "profile": 404,
+    "card": 404,
     "post": 404,
     "comments of the post": 404,
     "feed": False,
@@ -182,6 +187,43 @@ PUBLIC_ACCOUNT = {
     "blocker": {**SEES_NOTHING, "profile": 403},  # "You blocked this account"
     "blocked": SEES_NOTHING,
 }
+
+
+# A private account still takes part: its comments on other people's posts stay, and so does its
+# name in the Hall of Fame. Its profile and posts are for its followers, and by the Apex rules
+# the gallery and the winners' posts leave it out for everybody.
+NOT_ACCEPTED = {
+    **SEES_ALL,
+    "profile": 403,
+    "post": 404,
+    "comments of the post": 404,
+    "feed": False,
+    "feed of the owner": False,
+    "gallery": False,
+    "win": False,
+}
+ACCEPTED = {**SEES_ALL, "gallery": False, "win": False}
+PRIVATE_ACCOUNT = {
+    "signed out": NOT_ACCEPTED,
+    "stranger": NOT_ACCEPTED,
+    "requester": NOT_ACCEPTED,
+    "follower": ACCEPTED,
+    "owner": ACCEPTED,
+    "blocker": {**SEES_NOTHING, "profile": 403},
+    "blocked": SEES_NOTHING,
+}
+
+
+@pytest.mark.parametrize("role", PRIVATE_ACCOUNT)
+def test_private_account(world, role):
+    viewer = _viewer(role, world)
+    # Warmed while the account was public, which it is no longer.
+    _read(_client(None), world)
+    owner = _client(world["owner"])
+    owner.patch("/api/users/me/profile", {"is_private": True}, content_type="application/json")
+    _read(owner, world)
+    assert _read(_client(viewer), world) == PRIVATE_ACCOUNT[role]
+    assert _read(_client(None), world) == NOT_ACCEPTED
 
 
 @pytest.mark.parametrize("role", PUBLIC_ACCOUNT)

@@ -66,6 +66,18 @@ class PersonOut(Schema):
     avatar_url: str
 
 
+class PersonPageOut(Schema):
+    items: list[PersonOut]
+    next_cursor: str | None
+
+
+class ProfileCardOut(PersonOut):
+    """What everybody may see of an account, private or not."""
+
+    is_private: bool
+    is_requested: bool  # the viewer waits to be accepted
+
+
 class ProfileUpdateIn(Schema):
     # Every field is optional but never nullable: an explicit null is a 422, not a 500.
     # Limits mirror the User model columns.

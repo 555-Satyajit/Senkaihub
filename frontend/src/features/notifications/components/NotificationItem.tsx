@@ -23,6 +23,7 @@ import { notificationView } from "../model/notification-view";
 
 const ICONS: Record<NotificationKind, LucideIcon> = {
   follow: UserPlus,
+  follow_request: UserPlus,
   comment: MessageSquare,
   reply: Reply,
   clan_application: Users,

@@ -25,6 +25,7 @@ const href = (fields: Partial<AppNotification>) => notificationView({ ...base, .
 describe("notificationView", () => {
   it.each<[NotificationKind, string, string | null]>([
     ["follow", "Aki started following you", "/profile/aki"],
+    ["follow_request", "Aki asked to follow you", "/settings?section=private"],
     ["comment", "Aki commented on your post “Dragon”", "/post/p1"],
     ["reply", "Aki replied to you on “Dragon”", "/post/p1"],
     ["clan_application", "Aki asked to join Alpha", "/clan/alpha?tab=manage"],
