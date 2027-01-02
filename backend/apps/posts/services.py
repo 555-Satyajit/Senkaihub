@@ -492,7 +492,8 @@ def add_comment(
             replied_to_id = None
             if reply_to_id is not None:
                 parent = (
-                    PostComment.objects.select_for_update()
+                    # `self`, because the filter joins the author, whom a like locks after the post.
+                    PostComment.objects.select_for_update(of=("self",))
                     .only("id", "post_id", "is_deleted", "author_id")
                     .filter(not_hidden_q(user, "author"), id=reply_to_id, post_id=post.id)
                     .first()
