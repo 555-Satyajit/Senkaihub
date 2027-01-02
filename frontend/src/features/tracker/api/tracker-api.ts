@@ -1,6 +1,6 @@
 import { apiClient } from "@/lib/api/client";
 import { ApiRequestError } from "@/lib/api/errors";
-import type { Progress, SeriesKind, SeriesPage } from "../model/series";
+import type { Progress, SeriesDetail, SeriesKind, SeriesPage } from "../model/series";
 
 export interface SeriesSearchParams {
   q?: string;
@@ -22,6 +22,19 @@ export async function searchSeries(
         ...(params.cursor ? { cursor: params.cursor } : {}),
       },
     },
+    signal,
+  });
+  if (error) throw new ApiRequestError(response.status, error);
+  return data;
+}
+
+/** Fetches one series' full detail record (synopsis, banner, trailer, relations). */
+export async function fetchSeriesDetail(
+  seriesId: number,
+  signal?: AbortSignal,
+): Promise<SeriesDetail> {
+  const { data, error, response } = await apiClient.GET("/api/tracker/series/{series_id}", {
+    params: { path: { series_id: seriesId } },
     signal,
   });
   if (error) throw new ApiRequestError(response.status, error);

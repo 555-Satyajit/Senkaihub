@@ -1,4 +1,4 @@
-from datetime import datetime
+from datetime import date, datetime
 from typing import Annotated, Literal
 
 from ninja import Field, Schema
@@ -6,7 +6,8 @@ from ninja import Field, Schema
 from apps.tracker.list_files import MAX_ENTRIES
 from apps.tracker.selectors import MAX_ID
 
-SeriesKindName = Literal["anime", "manga"]
+SeriesKindName = Literal["anime", "manga", "manhwa", "manhua"]
+SeriesStatusName = Literal["airing", "upcoming", "finished", "hiatus", "unknown"]
 
 
 class SeriesOut(Schema):
@@ -14,8 +15,29 @@ class SeriesOut(Schema):
     title: str
     title_native: str
     kind: SeriesKindName
+    subtype: str = ""
+    status: SeriesStatusName = "unknown"
+    genres: list[str] = Field(default_factory=list)
+    popularity_rank: int | None = None
+    poster_url: str = ""
+    blur_data_url: str = ""
+    accent_color: str = ""
     total_units: int | None  # null when unknown or still running
     total_confirmed: bool  # only a confirmed total limits progress
+
+
+class SeriesRelationOut(Schema):
+    role: str
+    series: SeriesOut
+
+
+class SeriesDetailOut(SeriesOut):
+    synopsis: str = ""
+    start_date: date | None = None
+    banner_url: str = ""
+    youtube_trailer_id: str = ""
+    seasons: list[SeriesOut] = Field(default_factory=list)
+    relations: list[SeriesRelationOut] = Field(default_factory=list)
 
 
 class SeriesPageOut(Schema):

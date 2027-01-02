@@ -196,3 +196,63 @@ def encode_post(image: Image.Image) -> PostImages:
         thumb=_webp(_shrink(image, POST_THUMB_WIDTH), 80, icc_profile),
         blur_data_url=f"data:image/webp;base64,{base64.b64encode(_webp(blur, 60)).decode('ascii')}",
     )
+
+
+@dataclass(frozen=True)
+class SeriesArt:
+    """Processed WebP cover/banner for Chronicles plus its inline blur and dominant hex color."""
+
+    webp: bytes
+    width: int
+    height: int
+    blur_data_url: str
+    accent_color: str
+
+
+def _dominant_hex(thumb_rgb: Image.Image) -> str:
+    """Pick a vibrant #RRGGBB color from a tiny RGB thumbnail, falling back to mean."""
+    raw_pixels = getattr(thumb_rgb, "get_flattened_data", thumb_rgb.getdata)()
+    pixels = list(raw_pixels)
+    if not pixels:
+        return "#18191e"
+    # Prefer saturated, mid-brightness pixels so dark borders don't wash out the accent glow.
+    best_r, best_g, best_b, best_weight = 0.0, 0.0, 0.0, 0.0
+    sum_r, sum_g, sum_b = 0, 0, 0
+    for r, g, b in pixels:
+        sum_r += r
+        sum_g += g
+        sum_b += b
+        hi, lo = max(r, g, b), min(r, g, b)
+        sat = (hi - lo) / 255.0
+        lum = (hi + lo) / 510.0
+        if sat >= 0.25 and 0.15 <= lum <= 0.85:
+            w = sat * (1.0 - abs(lum - 0.5))
+            best_r += r * w
+            best_g += g * w
+            best_b += b * w
+            best_weight += w
+    if best_weight > 0:
+        r_out = round(best_r / best_weight)
+        g_out = round(best_g / best_weight)
+        b_out = round(best_b / best_weight)
+    else:
+        n = len(pixels)
+        r_out, g_out, b_out = round(sum_r / n), round(sum_g / n), round(sum_b / n)
+    return f"#{r_out:02x}{g_out:02x}{b_out:02x}"
+
+
+def encode_series_art(data: bytes, *, max_width: int = POST_THUMB_WIDTH) -> SeriesArt:
+    """Decode, resize, and encode a Chronicles poster/banner as WebP with blur + accent hex."""
+    image = open_image(data)
+    image, icc_profile = _rgb_profile(image)
+    rgb = flatten(image)
+    resized = _shrink(rgb, max_width)
+    blur = resized.copy()
+    blur.thumbnail((BLUR_SIZE, BLUR_SIZE), Image.Resampling.LANCZOS)
+    return SeriesArt(
+        webp=_webp(resized, WEBP_QUALITY, icc_profile),
+        width=resized.width,
+        height=resized.height,
+        blur_data_url=f"data:image/webp;base64,{base64.b64encode(_webp(blur, 60)).decode('ascii')}",
+        accent_color=_dominant_hex(blur),
+    )

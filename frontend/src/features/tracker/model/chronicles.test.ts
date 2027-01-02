@@ -14,6 +14,11 @@ const makeSeries = (overrides: Partial<Series> = {}): Series => ({
   title: "Frieren",
   title_native: "葬送のフリーレン",
   kind: "anime",
+  subtype: "tv",
+  status: "finished",
+  poster_url: "",
+  blur_data_url: "",
+  accent_color: "",
   total_units: 28,
   total_confirmed: true,
   ...overrides,
@@ -47,8 +52,14 @@ describe("filterProgressByKind and countProgressByKind", () => {
     expect(filterProgressByKind(items, "manga")).toEqual([manga]);
   });
 
-  it("counts anime, manga, and total", () => {
-    expect(countProgressByKind(items)).toEqual({ all: 2, anime: 1, manga: 1 });
+  it("counts anime, manga, manhwa, manhua, and total", () => {
+    expect(countProgressByKind(items)).toEqual({
+      all: 2,
+      anime: 1,
+      manga: 1,
+      manhwa: 0,
+      manhua: 0,
+    });
   });
 });
 

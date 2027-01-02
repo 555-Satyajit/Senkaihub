@@ -857,12 +857,15 @@ cd frontend; pnpm test -- --run
 ## Step 28: Series and Progress
 * **What it is:** The anime and manga that spoiler vaults are about (Step 29), and how far each person is in them. A unit is an episode for anime and a chapter for manga.
 * **Endpoints** (`/api/tracker`):
-  * `GET /series?q=&kind=anime|manga&cursor=` (public): `{ "items": [{ id, title, title_native, kind, total_units | null, total_confirmed }], "next_cursor" }`, 20 per page. Exact titles first, then titles that start with `q`, then the rest. An `x` also finds `×` ("Spy × Family").
+  * `GET /series?q=&kind=anime|manga|manhwa|manhua&cursor=` (public): `{ "items": [{ id, title, title_native, kind, subtype, status, genres, popularity_rank, poster_url, blur_data_url, accent_color, total_units | null, total_confirmed }], "next_cursor" }`, 20 per page. With `q`, exact titles come first, then prefix matches, then the rest (`x` also finds `×`); without `q`, ordered by `popularity_rank`.
+  * `GET /series/{series_id}` (public): `200` with full catalogue record (`SeriesDetailOut`: all `SeriesOut` fields plus `synopsis`, `start_date`, `banner_url`, `youtube_trailer_id`, and `relations: [{ role, series }]`); `404` `series_not_found`.
   * `GET /me/progress` (signed in): `[{ series, unit, source: "self" | "file", updated_at }]`, last changed first.
   * `PUT /me/progress/{series_id}` with `{ "unit" }` (session + CSRF + onboarding): `200` with the saved row. Creates or updates, and may go down. 0 means not started.
   * `DELETE /me/progress/{series_id}` (session + CSRF + onboarding): `204`, also when there was nothing.
 * **Status Codes:** `400` `unit_too_high` (above a confirmed total, or above 10,000 without one), `invalid_cursor`; `401`; `403` `onboarding_required`; `404` `series_not_found`; `422` `validation_error`
-* **Filling the catalogue:** run `python manage.py import_wikidata_series` by hand. `--limit 400` takes at most 400 anime and 400 manga, for local use. It prints what was created, updated, unchanged and skipped, and why.
+* **Filling the catalogue:**
+  * **Kitsu sync (primary, posters + banners in R2):** run `python manage.py sync_kitsu_catalogue --per-kind 100` (defaults to 100 each of `anime`, `manga`, `manhwa`, `manhua` sorted by `popularityRank`; also scheduled daily via `tracker-sync-kitsu-catalogue` in `CELERY_BEAT_SCHEDULE` using `KitsuSyncState.next_offset`). Converts posters (`480px`) and banners (`1280px`) to WebP via `apps.media.images.encode_series_art`, generates `blur_data_url` + dominant `accent_color`, uploads to R2 under `chronicles/posters/` and `chronicles/banners/`, and skips `is_curated=True` rows.
+  * **Wikidata sync:** run `python manage.py import_wikidata_series` by hand (`--limit 400` for local use). Reads `query.wikidata.org` (CC0) and never changes curated series.
   * It reads `query.wikidata.org` with a generic client name and no personal details. Wikidata is public domain (CC0). No AniList or MyAnimeList API is used, and no cover images.
   * It matches on the Wikidata id, so it is safe to run again, also after an error. It never deletes, and never changes a series an admin edited (`is_curated`).
   * Skipped: items without an English label, items with both an anime and a manga ID, and items that changed between the two. An ID that belongs to another series is left out and reported.

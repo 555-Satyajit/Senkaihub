@@ -1,4 +1,4 @@
-import type { Progress, Series, SeriesKind } from "./series";
+import { isAnime, type Progress, type Series, type SeriesKind } from "./series";
 
 export type ChroniclesTab = "journal" | "oracle" | "akashic";
 export type KindFilter = "all" | SeriesKind;
@@ -13,7 +13,26 @@ export const KIND_FILTERS: readonly { id: KindFilter; label: string }[] = [
   { id: "all", label: "All" },
   { id: "anime", label: "Anime" },
   { id: "manga", label: "Manga" },
+  { id: "manhwa", label: "Manhwa" },
+  { id: "manhua", label: "Manhua" },
 ];
+
+const STATUS_LABELS: Record<NonNullable<Series["status"]>, string | null> = {
+  airing: "Airing",
+  upcoming: "Upcoming",
+  finished: "Finished",
+  hiatus: "Hiatus",
+  unknown: null,
+};
+
+export function seriesStatusLabel(
+  status: Series["status"],
+  kind?: SeriesKind,
+): string | null {
+  if (!status) return null;
+  if (status === "airing" && kind && !isAnime(kind)) return "Ongoing";
+  return STATUS_LABELS[status];
+}
 
 export function parseChroniclesTab(value: string | null | undefined): ChroniclesTab {
   if (value === "oracle" || value === "akashic" || value === "journal") return value;
@@ -25,23 +44,23 @@ export function filterProgressByKind(items: Progress[], filter: KindFilter): Pro
   return items.filter((item) => item.series.kind === filter);
 }
 
-export function countProgressByKind(items: Progress[]): {
-  all: number;
-  anime: number;
-  manga: number;
-} {
-  let anime = 0;
-  let manga = 0;
+export function countProgressByKind(items: Progress[]): Record<KindFilter, number> {
+  const counts: Record<KindFilter, number> = {
+    all: items.length,
+    anime: 0,
+    manga: 0,
+    manhwa: 0,
+    manhua: 0,
+  };
   for (const item of items) {
-    if (item.series.kind === "manga") manga += 1;
-    else anime += 1;
+    counts[item.series.kind] += 1;
   }
-  return { all: items.length, anime, manga };
+  return counts;
 }
 
 /** Short label like "Ep 12 / 24" or "Ch 5" when the total is unconfirmed. */
 export function progressSummary(series: Series, unit: number): string {
-  const prefix = series.kind === "manga" ? "Ch" : "Ep";
+  const prefix = isAnime(series.kind) ? "Ep" : "Ch";
   if (series.total_confirmed && series.total_units) {
     return `${prefix} ${unit} / ${series.total_units}`;
   }

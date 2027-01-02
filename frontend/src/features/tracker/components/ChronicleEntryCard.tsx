@@ -1,13 +1,20 @@
 "use client";
 
-import { Check, Pencil, Plus, Trash2 } from "lucide-react";
+import Link from "next/link";
+import { Check, Pencil, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
   isSeriesCompleted,
   progressPercent,
   progressSummary,
 } from "../model/chronicles";
-import { highestUnit, unitName, type Progress } from "../model/series";
+import {
+  highestUnit,
+  isAnime,
+  kindDisplayName,
+  unitName,
+  type Progress,
+} from "../model/series";
 import { SeriesTile } from "./SeriesTile";
 
 interface ChronicleEntryCardProps {
@@ -34,20 +41,30 @@ export function ChronicleEntryCard({
   const unitWord = unitName(series.kind);
 
   return (
-    <article className="flex min-w-0 flex-col gap-3 border-b border-border/50 pb-4 sm:flex-row sm:items-center sm:gap-4">
-      <SeriesTile
-        series={series}
-        className="h-24 w-full shrink-0 rounded-[12px] border border-border/40 sm:h-24 sm:w-36"
-      />
+    <article className="group flex min-w-0 flex-row items-center gap-3.5 border-b border-border/50 pb-4 sm:gap-4">
+      <Link
+        href={`/chronicles/${series.id}`}
+        className="block shrink-0 rounded-[10px] focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+      >
+        <SeriesTile
+          series={series}
+          posterOnly={Boolean(series.poster_url)}
+          sizes="80px"
+          className="h-24 w-17 shrink-0 rounded-[10px] border border-border/40 sm:h-28 sm:w-20"
+        />
+      </Link>
 
       <div className="flex min-w-0 flex-1 flex-col gap-2">
         <div className="flex min-w-0 items-start justify-between gap-2">
           <div className="min-w-0">
-            <h3 className="truncate font-heading text-base font-bold text-foreground">
+            <Link
+              href={`/chronicles/${series.id}`}
+              className="block truncate font-heading text-base font-bold text-foreground hover:text-primary"
+            >
               {series.title}
-            </h3>
+            </Link>
             <p className="truncate text-xs text-muted-foreground">
-              {series.kind === "manga" ? "Manga" : "Anime"}
+              {kindDisplayName(series.kind)}
               {entry.source === "file" ? " · Imported" : ""}
               {completed ? " · Completed" : ""}
             </p>
@@ -88,10 +105,9 @@ export function ChronicleEntryCard({
               disabled={isBusy || !canIncrement}
               onClick={() => onIncrement(entry)}
               aria-label={`Add one ${unitWord} to ${series.title}`}
-              className="h-8 rounded-[8px] px-3 text-xs font-semibold"
+              className="h-8 rounded-[8px] px-3 text-xs font-bold tabular-nums"
             >
-              <Plus aria-hidden="true" className="size-3.5" />
-              +1 {series.kind === "manga" ? "Ch" : "Ep"}
+              +1 {isAnime(series.kind) ? "Ep" : "Ch"}
             </Button>
           )}
 

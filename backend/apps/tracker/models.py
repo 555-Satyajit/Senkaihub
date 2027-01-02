@@ -12,15 +12,38 @@ TITLE_MAX = 200
 class SeriesKind(models.TextChoices):
     ANIME = "anime", "Anime"  # counted in episodes
     MANGA = "manga", "Manga"  # counted in chapters
+    MANHWA = "manhwa", "Manhwa"  # counted in chapters
+    MANHUA = "manhua", "Manhua"  # counted in chapters
+
+
+class SeriesStatus(models.TextChoices):
+    AIRING = "airing", "Airing / Ongoing"
+    UPCOMING = "upcoming", "Upcoming"
+    FINISHED = "finished", "Finished"
+    HIATUS = "hiatus", "Hiatus"
+    UNKNOWN = "unknown", "Unknown"
 
 
 class Series(models.Model):
-    """One anime or manga. Most come from Wikidata (import_wikidata_series), some from admins."""
+    """One anime, manga, manhwa, or manhua. Synced from Kitsu/Wikidata or curated by admins."""
 
     # Not unique: a remake can share its title with the original.
     title = models.CharField(max_length=TITLE_MAX)
     title_native = models.CharField(max_length=TITLE_MAX, blank=True)
     kind = models.CharField(max_length=10, choices=SeriesKind)
+    subtype = models.CharField(max_length=20, blank=True, default="")
+    status = models.CharField(
+        max_length=16, choices=SeriesStatus, default=SeriesStatus.UNKNOWN, blank=True
+    )
+    synopsis = models.TextField(blank=True, default="")
+    genres = models.JSONField(default=list, blank=True)
+    start_date = models.DateField(null=True, blank=True)
+    popularity_rank = models.PositiveIntegerField(null=True, blank=True, db_index=True)
+    youtube_trailer_id = models.CharField(max_length=32, blank=True, default="")
+    poster_url = models.URLField(max_length=500, blank=True, default="")
+    banner_url = models.URLField(max_length=500, blank=True, default="")
+    blur_data_url = models.TextField(blank=True, default="")
+    accent_color = models.CharField(max_length=7, blank=True, default="")
     # Episodes or chapters. Null when unknown or still running.
     total_units = models.PositiveIntegerField(null=True, blank=True)
     # Only a confirmed total limits progress: an imported one is a hint that goes out of date.
@@ -52,9 +75,10 @@ class SeriesExternalId(models.Model):
     class Provider(models.TextChoices):
         MAL = "mal", "MyAnimeList"
         ANILIST = "anilist", "AniList"
+        KITSU = "kitsu", "Kitsu"
 
     series = models.ForeignKey(Series, on_delete=models.CASCADE, related_name="external_ids")
-    # Both sites number anime and manga separately.
+    # Sites number anime and comics separately.
     kind = models.CharField(max_length=10, choices=SeriesKind)
     provider = models.CharField(max_length=10, choices=Provider)
     external_id = models.CharField(max_length=20)
@@ -68,6 +92,47 @@ class SeriesExternalId(models.Model):
 
     def __str__(self) -> str:
         return f"{self.provider} {self.kind} {self.external_id}"
+
+
+class SeriesRelation(models.Model):
+    """Links seasons, prequels, sequels, and adaptations between two Series rows."""
+
+    class Role(models.TextChoices):
+        SEQUEL = "sequel", "Sequel"
+        PREQUEL = "prequel", "Prequel"
+        ADAPTATION = "adaptation", "Adaptation"
+        SIDE_STORY = "side_story", "Side story"
+        SPINOFF = "spinoff", "Spin-off"
+        OTHER = "other", "Related"
+
+    from_series = models.ForeignKey(
+        Series, on_delete=models.CASCADE, related_name="outgoing_relations"
+    )
+    to_series = models.ForeignKey(
+        Series, on_delete=models.CASCADE, related_name="incoming_relations"
+    )
+    role = models.CharField(max_length=20, choices=Role, default=Role.OTHER)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(
+                fields=["from_series", "to_series", "role"], name="tracker_series_relation_unique"
+            ),
+        ]
+
+    def __str__(self) -> str:
+        return f"{self.from_series_id} -{self.role}-> {self.to_series_id}"
+
+
+class KitsuSyncState(models.Model):
+    """Tracks the next pagination offset per SeriesKind for daily incremental Kitsu syncs."""
+
+    kind = models.CharField(max_length=10, choices=SeriesKind, unique=True)
+    next_offset = models.PositiveIntegerField(default=0)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    def __str__(self) -> str:
+        return f"Kitsu {self.kind} @ offset {self.next_offset}"
 
 
 class UserProgress(models.Model):

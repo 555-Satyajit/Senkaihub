@@ -121,10 +121,17 @@ export function ChroniclesContainer() {
   return (
     <div className="mx-auto flex w-full max-w-6xl flex-col gap-5">
       {/* Compact Header */}
-      <header className="flex items-center justify-between">
+      <header className="flex items-center justify-between gap-3">
         <h1 className="font-heading text-2xl font-black tracking-tight text-foreground sm:text-3xl">
           Chronicles
         </h1>
+        {user && activeTab === "journal" && entries.length > 0 && (
+          <ImportListContainer
+            size="sm"
+            label="Import"
+            onChanged={() => progressQuery.refetch()}
+          />
+        )}
       </header>
 
       {/* Underline Tab Bar */}
@@ -201,32 +208,25 @@ export function ChroniclesContainer() {
           ) : (
             <>
               {entries.length > 0 && (
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <div className="flex flex-wrap items-center gap-2">
-                    {KIND_FILTERS.map((filter) => {
-                      const active = journalFilter === filter.id;
-                      return (
-                        <button
-                          key={filter.id}
-                          type="button"
-                          aria-pressed={active}
-                          onClick={() => setJournalFilter(filter.id)}
-                          className={`h-8 cursor-pointer rounded-[8px] px-3 text-xs font-semibold tabular-nums transition-colors ${
-                            active
-                              ? "bg-primary text-primary-foreground"
-                              : "bg-secondary/50 text-muted-foreground hover:bg-secondary hover:text-foreground"
-                          }`}
-                        >
-                          {filter.label} ({counts[filter.id]})
-                        </button>
-                      );
-                    })}
-                  </div>
-                  <ImportListContainer
-                    size="sm"
-                    label="Import"
-                    onChanged={() => progressQuery.refetch()}
-                  />
+                <div className="no-scrollbar flex flex-nowrap items-center gap-1.5 overflow-x-auto pb-0.5">
+                  {KIND_FILTERS.map((filter) => {
+                    const active = journalFilter === filter.id;
+                    return (
+                      <button
+                        key={filter.id}
+                        type="button"
+                        aria-pressed={active}
+                        onClick={() => setJournalFilter(filter.id)}
+                        className={`h-8 shrink-0 cursor-pointer rounded-[8px] px-3 text-xs font-semibold whitespace-nowrap tabular-nums transition-colors ${
+                          active
+                            ? "bg-primary text-primary-foreground"
+                            : "bg-secondary/50 text-muted-foreground hover:bg-secondary hover:text-foreground"
+                        }`}
+                      >
+                        {filter.label} ({counts[filter.id]})
+                      </button>
+                    );
+                  })}
                 </div>
               )}
 
@@ -299,11 +299,13 @@ export function ChroniclesContainer() {
           trackedUnits={trackedUnits}
           isPending={browse.isPending}
           isRefreshing={browse.isRefreshing}
-          isError={browse.isError}
+          isInitialError={browse.isInitialError}
+          isNextPageError={browse.isNextPageError}
           hasNextPage={browse.hasNextPage}
           isFetchingNextPage={browse.isFetchingNextPage}
           onLoadMore={browse.fetchNextPage}
-          onRetry={browse.retry}
+          onRetryInitial={browse.retryInitial}
+          onRetryNextPage={browse.retryNextPage}
           onSelectSeries={(series, currentUnit) => {
             if (!user) {
               router.push("/login");
