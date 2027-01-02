@@ -30,7 +30,7 @@ export function SearchSeriesRow({ series, onNavigate }: SearchSeriesRowProps) {
 
   return (
     <Link
-      href="/tracker"
+      href="/chronicles?tab=akashic"
       onClick={onNavigate}
       className="flex min-w-0 items-center gap-3 px-1 py-2.5 transition-colors hover:bg-secondary/30"
     >

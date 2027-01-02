@@ -1,3 +1,4 @@
+export { ChroniclesContainer } from "./containers/ChroniclesContainer";
 export { ImportListContainer } from "./containers/ImportListContainer";
 export { SeriesPickerContainer } from "./containers/SeriesPickerContainer";
 export { SeriesTile } from "./components/SeriesTile";

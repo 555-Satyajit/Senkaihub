@@ -23,7 +23,7 @@ const mobileNavItems: NavItem[] = [
   { icon: Home, label: "Feeds", href: "/feed" },
   { icon: ClanBannerGuildIcon, label: "Clans", href: "/clans" },
   { icon: Trophy, label: "The Apex", href: "/apex" },
-  { icon: Tv, label: "Tracker", href: "/tracker" },
+  { icon: Tv, label: "Chronicles", href: "/chronicles" },
   { label: "Profile", href: "/profile", isAvatar: true },
 ];
 

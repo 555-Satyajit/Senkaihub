@@ -1,13 +1,36 @@
 import { apiClient } from "@/lib/api/client";
 import { ApiRequestError } from "@/lib/api/errors";
-import type { Progress, SeriesPage } from "../model/series";
+import type { Progress, SeriesKind, SeriesPage } from "../model/series";
 
-/** The first page of matches, best ones first. */
-export async function searchSeries(q: string, signal?: AbortSignal): Promise<SeriesPage> {
+export interface SeriesSearchParams {
+  q?: string;
+  kind?: SeriesKind | null;
+  cursor?: string | null;
+}
+
+/** Searches the catalogue, exact matches first. Supports kind filter and cursor pagination. */
+export async function searchSeries(
+  qOrParams: string | SeriesSearchParams,
+  signal?: AbortSignal,
+): Promise<SeriesPage> {
+  const params = typeof qOrParams === "string" ? { q: qOrParams } : qOrParams;
   const { data, error, response } = await apiClient.GET("/api/tracker/series", {
-    params: { query: { q } },
+    params: {
+      query: {
+        q: params.q ?? "",
+        ...(params.kind ? { kind: params.kind } : {}),
+        ...(params.cursor ? { cursor: params.cursor } : {}),
+      },
+    },
     signal,
   });
+  if (error) throw new ApiRequestError(response.status, error);
+  return data;
+}
+
+/** Fetches the signed-in user's own progress list (never visible to other users). */
+export async function fetchMyProgress(signal?: AbortSignal): Promise<Progress[]> {
+  const { data, error, response } = await apiClient.GET("/api/tracker/me/progress", { signal });
   if (error) throw new ApiRequestError(response.status, error);
   return data;
 }
@@ -24,4 +47,11 @@ export async function saveProgress({ seriesId, unit }: ProgressChange): Promise<
   });
   if (error) throw new ApiRequestError(response.status, error);
   return data;
+}
+
+export async function deleteProgress(seriesId: number): Promise<void> {
+  const { error, response } = await apiClient.DELETE("/api/tracker/me/progress/{series_id}", {
+    params: { path: { series_id: seriesId } },
+  });
+  if (error) throw new ApiRequestError(response.status, error);
 }

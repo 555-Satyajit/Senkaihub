@@ -134,14 +134,30 @@ function ImportForm({ onChanged, onDone }: ImportFormProps) {
   );
 }
 
+interface ImportListContainerProps {
+  onChanged: () => Promise<unknown>;
+  size?: "sm" | "lg";
+  label?: string;
+}
+
 /** Raises progress in many series at once from a list kept somewhere else. */
-export function ImportListContainer({ onChanged }: { onChanged: () => Promise<unknown> }) {
+export function ImportListContainer({
+  onChanged,
+  size = "lg",
+  label = "Import a list",
+}: ImportListContainerProps) {
   const [isOpen, setIsOpen] = useState(false);
   return (
     <>
-      <Button type="button" size="lg" variant="outline" onClick={() => setIsOpen(true)}>
-        <FileUp aria-hidden="true" />
-        Import a list
+      <Button
+        type="button"
+        size={size}
+        variant="outline"
+        onClick={() => setIsOpen(true)}
+        className={size === "sm" ? "h-8 rounded-[8px] px-3 text-xs font-semibold" : undefined}
+      >
+        <FileUp aria-hidden="true" className={size === "sm" ? "size-3.5" : undefined} />
+        {label}
       </Button>
       <Dialog open={isOpen} onOpenChange={setIsOpen}>
         <DialogContent className="max-h-[90dvh] overflow-y-auto sm:max-w-lg">
