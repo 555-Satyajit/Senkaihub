@@ -80,7 +80,7 @@ const server = vi.hoisted(() => {
         const message = "Downloads aren't available right now.";
         return Response.json({ code: "export_unavailable", message }, { status: 503 });
       }
-      state.dataExport = { id: "e1", status: "pending", created_at: "2027-01-02T10:00:00Z" };
+      state.dataExport = { status: "pending", created_at: "2027-01-02T10:00:00Z", file: null };
       return Response.json(state.dataExport, { status: 201 });
     }
     if (pathname === "/api/exports/e1/link") {
@@ -415,6 +415,15 @@ it("deletes the account only after the username was typed, then goes to the logi
   expect(screen.queryByText("Log in to see your settings.")).toBeNull();
 });
 
+it("offers the download but no deletion while that is switched off", async () => {
+  server.flags = { "account.deletion": false };
+  open();
+  await screen.findByRole("button", { name: /^Download my data/ });
+  await waitFor(() =>
+    expect(screen.queryByRole("button", { name: /^Delete account/ })).toBeNull(),
+  );
+});
+
 it("tells a clan leader what to do first", async () => {
   server.leads = "Alpha";
   open();
@@ -435,7 +444,9 @@ it("asks for a copy of the data, and downloads it once it is ready", async () =>
   expect(screen.queryByRole("button", { name: "Ask for my data" })).toBeNull();
 
   unmount();
-  server.dataExport = { ...server.dataExport, status: "ready", size: 2048 };
+  server.dataExport = { ...server.dataExport, status: "ready",
+    file: { id: "e1", size: 2048, expires_at: "2027-01-09T10:00:00Z" },
+  };
   open();
   fireEvent.click(await screen.findByRole("button", { name: "Download" }));
   await waitFor(() => expect(window.location.hash).toBe("#the-file"));

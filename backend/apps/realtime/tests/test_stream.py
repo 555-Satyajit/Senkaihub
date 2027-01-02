@@ -16,6 +16,7 @@ from apps.realtime.hub import get_hub
 from apps.realtime.publisher import clan_channel, publish, publish_now, user_channel
 from apps.realtime.tests.fake_broker import FakeBroker
 from apps.users.models import User
+from apps.users.session_services import sign_out_everywhere
 from apps.users.tests.factories import UserFactory
 
 URL = "/api/realtime/stream"
@@ -167,7 +168,10 @@ class StreamTests(TestCase):
         def deactivate(request):
             User.objects.filter(pk=self.member.pk).update(is_active=False)
 
-        for act in (lambda request: request.session.delete(), deactivate):
+        def sign_out_all(request):
+            sign_out_everywhere(User.objects.get(pk=self.member.pk))
+
+        for act in (lambda request: request.session.delete(), sign_out_all, deactivate):
             await self.async_client.aforce_login(self.member)
 
             def let_in_then(request, act=act):

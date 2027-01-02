@@ -37,6 +37,8 @@ class User(AbstractUser):
     # can't be used, but until `erased_from` its owner can sign in and keep it. It has nothing to do
     # with `is_active`, which locks an account and which nobody can undo for themselves.
     deletion_requested_at = models.DateTimeField(null=True, blank=True)
+    # Raising it ends every session of this account (session_services.sign_out_everywhere).
+    session_version = models.PositiveIntegerField(default=0, db_default=0, editable=False)
 
     class Meta(AbstractUser.Meta):
         constraints = [
@@ -49,6 +51,17 @@ class User(AbstractUser):
                 name="users_user_deletion_idx",
             ),
         ]
+
+    def get_session_auth_hash(self):
+        return self._with_session_version(super().get_session_auth_hash())
+
+    def get_session_auth_fallback_hash(self):
+        for session_hash in super().get_session_auth_fallback_hash():
+            yield self._with_session_version(session_hash)
+
+    def _with_session_version(self, session_hash: str) -> str:
+        """Each session keeps the hash it began with, and Django refuses it once the two differ."""
+        return f"{session_hash}:{self.session_version}" if self.session_version else session_hash
 
     @property
     def needs_onboarding(self) -> bool:

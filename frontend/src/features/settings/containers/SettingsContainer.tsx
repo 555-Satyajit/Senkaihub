@@ -27,6 +27,7 @@ export function SettingsContainer() {
   const linked = useSearchParams().get("section");
   const { user, isLoading, isError, refetch } = useCurrentUser();
   const hasNotifications = useFeatureFlag("notifications");
+  const canDelete = useFeatureFlag("account.deletion");
   const push = usePushAvailability();
   // Here and not in a row: the rows are gone once the person is, and with them what comes next.
   const logout = useLogout();
@@ -91,13 +92,17 @@ export function SettingsContainer() {
       title: "Danger zone",
       items: [
         sectionRow("data"),
-        {
-          onSelect: () => setIsAskingToDelete(true),
-          isBusy: deletion.isPending,
-          label: "Delete account",
-          description: "Hidden now, erased after 30 days",
-          icon: Trash2,
-        },
+        ...(canDelete
+          ? [
+              {
+                onSelect: () => setIsAskingToDelete(true),
+                isBusy: deletion.isPending,
+                label: "Delete account",
+                description: "Hidden now, erased after 30 days",
+                icon: Trash2,
+              },
+            ]
+          : []),
       ],
     },
   ];

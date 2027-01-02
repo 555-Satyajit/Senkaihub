@@ -294,7 +294,7 @@ cd frontend; pnpm test -- --run
   ```
 - **Caching:** Stored in Valkey under key `flags:all` (TTL `300` seconds). Automatically invalidated on `FeatureFlag` save/delete or Django Admin bulk actions.
 - **Hierarchy:** If a parent flag (e.g. `clans`) is disabled, all child flags (`clans.*`) evaluate to `false`.
-- **Defaults:** `python manage.py seed_flags` creates every missing flag and leaves existing ones alone. All start **on**, except `clans.chat`, `clans.vaults`, `clans.wars` and `notifications.push`, which start **off**. Before turning on `notifications.push`, see "Running push" in Step 25. Before turning on `clans.wars`, see "Running it" in Step 33. The `flags.0002` migration also turns those three off where an earlier seed created them.
+- **Defaults:** `python manage.py seed_flags` creates every missing flag and leaves existing ones alone. All start **on**, except `account.deletion`, `clans.chat`, `clans.vaults`, `clans.wars` and `notifications.push`, which start **off**. Before turning on `notifications.push`, see "Running push" in Step 25. Before turning on `clans.wars`, see "Running it" in Step 33. The `flags.0002` migration also turns those three off where an earlier seed created them.
 - **Missing flags count as on:** `is_feature_enabled` returns `true` for a key with no row, so run `seed_flags` on **every** environment after deploying.
 - **On the server:** a route behind `@require_feature(key)` answers `400` with code `FEATURE_DISABLED` while the flag is off.
 
@@ -1167,6 +1167,7 @@ cd frontend; pnpm test -- --run
   * `POST /api/users/me/deletion` (onboarding required) with `{ "confirm_username" }`: `204`. Hides the account now, to be erased after 30 days, and signs its owner out everywhere.
   * `DELETE /api/users/me/deletion`: `200` with the same body as `GET /api/users/me`. Keeps the account. Works without onboarding, because that is how the account answers meanwhile.
   * `GET /api/users/me` has `erased_from`: the time after which it can't be kept any more, or `null`.
+* **Flag:** `account.deletion`, off at first: the task that erases accounts after the 30 days doesn't exist yet. While it is off, `POST` answers `400` `FEATURE_DISABLED` and Settings has no "Delete account". `DELETE` always works, so nobody is stuck. A migration creates the flag, because a missing one counts as on.
 * **Status Codes:** `400` `username_mismatch`, `401`, `403`, `409` `leads_a_clan` (hand over or disband an active clan first) or `deletion_final` (the 30 days are over), `422`
 * **Meanwhile** (`User.deletion_requested_at` is set):
   * Nobody sees the profile, posts, comments, quotes, chat messages, clan seat or name, and comment counts leave it out. Wins in the Hall of Fame and war results stay, without the name. `users/visibility.py` holds the rule, next to the one for blocks, and is applied after reading shared caches.
@@ -1175,6 +1176,7 @@ cd frontend; pnpm test -- --run
 * **After the 30 days:** Signing in with Google is refused with `account_deleted`.
 * **How it works & Security (Interview-Grade):**
   * **Not `is_active`:** That field means "locked by an admin, or too young". Keeping an account never changes it, so nobody unlocks themselves by deleting and coming back.
+  * **Signing out everywhere:** `User.session_version` is part of the hash that Django compares with each session. Raising it refuses all of them at once, without reading the sessions of others.
   * **Races:** Asking locks the clan before the user, like every change of a clan's leader. So nobody is handed a clan while their account goes.
 * **Where it lives:** `backend/apps/users/deletion_services.py`, `session_services.py`, `visibility.py`. **Frontend:** `features/settings/containers/SettingsContainer.tsx` ("Danger zone"), `features/auth/components/KeepAccountCard.tsx`.
 
@@ -1185,11 +1187,11 @@ cd frontend; pnpm test -- --run
   * `POST /api/exports/` (CSRF): `201` with an export. A Celery task builds the ZIP.
   * `GET /api/exports/latest`: the newest export, or `null` before the first one and after it was deleted.
   * `GET /api/exports/{id}/link`: `{ "url" }`, a presigned link to the file that works for 5 minutes. `Cache-Control: no-store`.
-  * An export is `{ id, status: "pending" | "ready" | "failed", size, created_at, expires_at, next_request_at }`.
+  * An export is `{ status: "pending" | "ready" | "failed", created_at, next_request_at, file: { id, size, expires_at } | null }`. `status` is about the newest one. `file` can be downloaded, and may be an earlier one while the newest is being built or after it failed.
 * **Status Codes:** `401`, `403`, `404` `export_not_found` (somebody else's, not ready, or gone), `409` `export_in_progress`, `429` `export_too_soon` (one per day; a failed one doesn't count), `503` `export_unavailable` (no private bucket)
 * **The ZIP:** `data.json` and `images/`, with every processed image the person uploaded, proofs included. An image whose file is gone is listed in `missing_images`.
 * **How it works & Security (Interview-Grade):**
-  * **Nothing private of others:** `exports/contents.py` reads only what the person wrote, chose or did. Posts of others are public ids, and people are usernames that the person sees on the website too. Quoted messages, who reported them, report outcomes, strikes and the trust level are left out.
+  * **Nothing private of others:** `exports/contents.py` reads only what the person wrote, chose or did. Posts of others are public ids, and people are usernames that the person sees on the website too. Quoted messages, who reported them, report outcomes, strikes and the trust level are left out. So is the slot of a war entry until its war is published (Step 34).
   * **New models:** Every link from a model to a user is in a section or in `LEFT_OUT`, with the reason. A test walks Django's model registry and fails when one is in neither. The same goes for the columns of the account.
   * **Storage:** Only in `R2_PRIVATE_BUCKET`, as `exports/{random id}.zip`. Without that bucket the request fails; the public one is never used.
   * **Failing:** The task is tried four times, then the export is `failed` and can be asked for again. Running it twice writes the same file and tells once.

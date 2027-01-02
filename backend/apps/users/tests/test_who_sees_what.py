@@ -100,7 +100,7 @@ def _viewer(role: str, world):
 def _client(user) -> Client:
     client = Client()
     if user is not None:
-        client.force_login(user)
+        client.force_login(User.objects.get(pk=user.pk))  # as signing in does
     return client
 
 

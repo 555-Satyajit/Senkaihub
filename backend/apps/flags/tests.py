@@ -78,7 +78,7 @@ class ClanFlagDefaultTests(TestCase):
         self.assertTrue(flags["clans"])
         self.assertTrue(flags["clans.create"])
         off = {key for key, on in flags.items() if not on}
-        self.assertEqual(off, {*self.UNBUILT, "notifications.push"})
+        self.assertEqual(off, {*self.UNBUILT, "notifications.push", "account.deletion"})
 
     def test_seeding_again_keeps_what_an_admin_chose(self) -> None:
         call_command("seed_flags", stdout=StringIO())
@@ -87,6 +87,12 @@ class ClanFlagDefaultTests(TestCase):
         call_command("seed_flags", stdout=StringIO())
         self.assertTrue(is_feature_enabled("clans.chat"))
         self.assertFalse(is_feature_enabled("feed"))
+
+    def test_deleting_accounts_starts_off_without_seeding(self) -> None:
+        migration = import_module("apps.flags.migrations.0003_account_deletion_starts_off")
+        migration.create_switched_off(apps, None)
+        cache.delete(FLAGS_CACHE_KEY)
+        self.assertEqual(get_all_flags(), {"account.deletion": False})
 
     def test_migration_turns_off_flags_that_already_exist(self) -> None:
         # pytest runs with --no-migrations, so call the migration's function directly.

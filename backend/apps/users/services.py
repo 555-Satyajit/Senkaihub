@@ -16,7 +16,7 @@ from apps.users import age, selectors
 from apps.users.block_services import user_not_found
 from apps.users.follow_services import accept_waiting_requests
 from apps.users.models import User
-from apps.users.session_services import end_sessions
+from apps.users.session_services import delete_sessions
 from apps.users.trust import compute_trust_level
 from apps.users.visibility import blocked_by, is_hidden
 from common.blocklist import contains_blocked_term
@@ -175,7 +175,7 @@ def _save_onboarding(user: User, username: str, avatar_url: str, date_of_birth: 
 
 def _erase_new_account(user: User) -> None:
     """Delete an account that never finished signing up. The email and Google link go with it."""
-    end_sessions(user)
+    delete_sessions(user)
     invalidate_profile_on_commit(user.username)  # made from the name or email Google gave us
     User.objects.filter(pk=user.pk).delete()
 

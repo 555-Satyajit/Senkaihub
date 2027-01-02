@@ -7,16 +7,19 @@ import pytest
 from allauth.headless.socialaccount.internal import complete_login
 from allauth.socialaccount.adapter import get_adapter
 from allauth.socialaccount.models import SocialAccount, SocialLogin
-from django.contrib.sessions.models import Session
+from django.db import connection
 from django.test import Client
+from django.test.utils import CaptureQueriesContext
 from django.utils import timezone
 
 from apps.chat.tests.helpers import ChatApi, main_room, say
 from apps.clans.models import Clan, ClanBan
 from apps.clans.tests.api_client import Api
 from apps.clans.tests.factories import add_user, leader_of, make_clan
+from apps.flags.models import FeatureFlag
 from apps.notifications.models import Notification, PushSubscription
 from apps.users.models import Follow, User
+from apps.users.session_services import sign_out_everywhere
 from apps.users.tests.factories import UserFactory
 
 pytestmark = pytest.mark.django_db
@@ -26,7 +29,7 @@ URL = "/api/users/me/deletion"
 
 def _client(user) -> Client:
     client = Client()
-    client.force_login(user)
+    client.force_login(User.objects.get(pk=user.pk))  # as signing in does, with the saved row
     return client
 
 
@@ -70,8 +73,38 @@ def test_every_sign_in_and_popup_ends():
     )
     assert response.status_code == 204
     assert [c.get("/api/users/me").status_code for c in (phone, laptop, others)] == [401, 401, 200]
-    assert Session.objects.count() == 1
     assert [s.user for s in PushSubscription.objects.all()] == [other]
+
+
+def test_signing_out_everywhere_does_not_read_the_sessions_of_others(django_assert_num_queries):
+    user = UserFactory()
+    with CaptureQueriesContext(connection) as alone:
+        sign_out_everywhere(user)
+    for _ in range(3):
+        _client(UserFactory())
+    with django_assert_num_queries(len(alone)) as captured:
+        sign_out_everywhere(user)
+    assert not any("django_session" in query["sql"] for query in captured)
+
+
+def test_old_sessions_stay_ended_after_keeping_it():
+    user = UserFactory()
+    old = _client(user)
+    _ask(user)
+    new = _client(User.objects.get(pk=user.pk))
+    assert new.delete(URL).status_code == 200
+    assert new.get("/api/users/me").status_code == 200
+    assert old.get("/api/users/me").status_code == 401
+
+
+def test_while_it_is_switched_off_an_account_can_still_be_kept():
+    FeatureFlag.objects.create(key="account.deletion", name="Delete account", is_enabled=False)
+    user = UserFactory()
+    refused = _ask(user)
+    assert (refused.status_code, refused.json()["code"]) == (400, "FEATURE_DISABLED")
+    user.refresh_from_db()
+    assert user.deletion_requested_at is None
+    assert _client(_asked_days_ago(3)).delete(URL).status_code == 200
 
 
 def test_signing_in_again_only_offers_to_keep_it():

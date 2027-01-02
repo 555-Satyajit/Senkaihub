@@ -7,6 +7,7 @@ from ninja import Router, Status
 from ninja.decorators import decorate_view
 from ninja.security import django_auth
 
+from apps.flags.decorators import require_feature
 from apps.users import (
     artist_link_services,
     block_services,
@@ -161,6 +162,7 @@ def delete_artist_link(request, link_id: int):
     response={204: None, 400: ErrorOut, 401: ErrorOut, 403: ErrorOut, 409: ErrorOut, 422: ErrorOut},
     auth=onboarded_auth,
 )
+@require_feature("account.deletion")
 def delete_account(request, payload: DeletionIn):
     """Hide the caller's account now and erase it in 30 days. Signs them out everywhere."""
     with transaction.atomic():  # together, as in logout
@@ -171,7 +173,8 @@ def delete_account(request, payload: DeletionIn):
 
 @router.delete("/me/deletion", response={200: MeOut, 401: ErrorOut, 403: ErrorOut, 409: ErrorOut})
 def keep_account(request):
-    """Keep an account that waits to be erased, with everything in it."""
+    """Keep an account that waits to be erased, with everything in it. Also while the flag for
+    deleting is off: nobody may be stuck half deleted."""
     return deletion_services.keep_account(request.auth)
 
 

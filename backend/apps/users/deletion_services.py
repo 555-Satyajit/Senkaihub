@@ -7,7 +7,7 @@ from django.utils import timezone
 from apps.clans.access import lock_user
 from apps.clans.models import Clan, ClanMembership, ClanRole
 from apps.users.models import User
-from apps.users.session_services import end_sessions
+from apps.users.session_services import sign_out_everywhere
 from common.errors import RuleViolation
 
 
@@ -27,7 +27,7 @@ def request_deletion(user: User, *, confirm_username: str) -> None:
         if user.deletion_requested_at is None:
             user.deletion_requested_at = timezone.now()
             user.save(update_fields=["deletion_requested_at"])
-        end_sessions(user)
+        sign_out_everywhere(user)
 
 
 def _check_leads_no_clan(user: User) -> None:
