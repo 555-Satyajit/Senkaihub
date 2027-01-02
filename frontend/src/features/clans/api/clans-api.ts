@@ -7,6 +7,7 @@ import type {
   ClanCardData,
   ClanCreatePayload,
   ClanDetails,
+  ClanFocus,
   ClanMember,
   ClanUpdatePayload,
   MyClan,
@@ -34,6 +35,13 @@ export async function fetchClans(
     },
     signal,
   });
+  if (error) throw new ApiRequestError(response.status, error);
+  return data;
+}
+
+/** The focus tags to choose from, in the admins' order. */
+export async function fetchClanFocuses(): Promise<ClanFocus[]> {
+  const { data, error, response } = await apiClient.GET("/api/clans/focuses");
   if (error) throw new ApiRequestError(response.status, error);
   return data;
 }

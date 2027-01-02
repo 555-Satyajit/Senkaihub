@@ -16,9 +16,7 @@ import {
 import { Separator } from "@/components/ui/separator";
 import { FieldError } from "@/features/auth";
 import {
-  CLAN_FOCUSES,
   CLAN_ROLES,
-  FOCUS_LABELS,
   JOIN_POLICIES,
   JOIN_POLICY_LABELS,
   ROLE_LABELS,
@@ -35,6 +33,7 @@ import { ClanTextField } from "./ClanTextField";
 
 interface CreateClanFormProps {
   images: ReactNode;
+  focusField: ReactNode;
   /** A problem with the whole request, not with one input. */
   error?: string;
   isUploading: boolean;
@@ -45,6 +44,7 @@ interface CreateClanFormProps {
 
 export function CreateClanForm({
   images,
+  focusField,
   error,
   isUploading,
   isCreating,
@@ -91,32 +91,7 @@ export function CreateClanForm({
       />
 
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-        <div className="flex flex-col gap-1.5">
-          <Label htmlFor={`${id}-focus`}>Focus</Label>
-          <Controller
-            control={control}
-            name="focus"
-            render={({ field }) => (
-              <Select
-                items={FOCUS_LABELS}
-                value={field.value}
-                onValueChange={field.onChange}
-                inputRef={field.ref}
-              >
-                <SelectTrigger id={`${id}-focus`} className="w-full data-[size=default]:h-10">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  {CLAN_FOCUSES.map((focus) => (
-                    <SelectItem key={focus} value={focus}>
-                      {FOCUS_LABELS[focus]}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            )}
-          />
-        </div>
+        {focusField}
 
         <div className="flex flex-col gap-1.5">
           <Label htmlFor={`${id}-policy`}>Who can join</Label>

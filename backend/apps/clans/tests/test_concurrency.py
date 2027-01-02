@@ -161,6 +161,7 @@ def _check_consistent():
         assert clan.memberships.filter(role="leader").count() == 1
 
 
+@pytest.mark.usefixtures("clan_focus")
 def test_one_user_creating_two_clans():
     for _ in _rounds():
         user = UserFactory(trust_level=1)
@@ -169,6 +170,7 @@ def test_one_user_creating_two_clans():
         assert Clan.objects.count() == ClanMembership.objects.count() == 1
 
 
+@pytest.mark.usefixtures("clan_focus")
 @pytest.mark.parametrize(
     ("name", "tag", "expected"),
     [

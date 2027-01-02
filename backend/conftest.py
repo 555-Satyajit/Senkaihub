@@ -88,3 +88,11 @@ def _clear_cache():
     cache.clear()
     yield
     cache.clear()
+
+
+@pytest.fixture
+def clan_focus(db):
+    """The tag a clan gets without a choice. Migrations, which add it, don't run in tests."""
+    from apps.clans.tests.factories import ClanFocusFactory
+
+    return ClanFocusFactory()

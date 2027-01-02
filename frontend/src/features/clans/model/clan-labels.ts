@@ -1,21 +1,11 @@
 import type {
   ClanCardData,
   ClanDetails,
-  ClanFocus,
   ClanPerson,
   ClanRole,
   JoinPolicy,
   RoleTitles,
 } from "./clan";
-
-export const FOCUS_LABELS: Record<ClanFocus, string> = {
-  art: "Art",
-  cosplay: "Cosplay",
-  theory: "Theory",
-  watch_along: "Watch-along",
-  general: "General",
-};
-export const CLAN_FOCUSES = Object.keys(FOCUS_LABELS) as ClanFocus[];
 
 export const JOIN_POLICY_LABELS: Record<JoinPolicy, string> = {
   open: "Open to join",

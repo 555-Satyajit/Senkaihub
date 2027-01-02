@@ -7,7 +7,8 @@ from pydantic import model_validator
 
 from apps.tracker.schemas import SeriesOut
 
-Focus = Literal["art", "cosplay", "theory", "watch_along", "general"]
+# Which ones exist is up to the admins (apps.clans.focuses); this only bounds the request.
+FocusSlug = Annotated[str, Field(max_length=40, pattern=r"^[-a-zA-Z0-9_]+$")]
 JoinPolicy = Literal["open", "approval", "invite"]
 Role = Literal["leader", "co_leader", "officer", "member"]
 DirectorySort = Literal["newest", "members"]
@@ -15,6 +16,11 @@ DirectorySort = Literal["newest", "members"]
 # Real limits are checked after cleaning (apps.clans.text); these only bound the request.
 ShortText = Annotated[str, Field(max_length=500)]
 LongText = Annotated[str, Field(max_length=5000)]
+
+
+class ClanFocusOut(Schema):
+    slug: str
+    name: str
 
 
 class ClanMiniOut(Schema):
@@ -26,7 +32,7 @@ class ClanMiniOut(Schema):
 
 class ClanCardOut(ClanMiniOut):
     motto: str
-    focus: Focus
+    focus: ClanFocusOut
     join_policy: JoinPolicy
     banner_url: str
     member_count: int
@@ -94,7 +100,7 @@ class ClanCreateIn(Schema):
     tag: ShortText
     motto: ShortText = ""
     description: LongText = ""
-    focus: Focus = "general"
+    focus: FocusSlug | None = None  # null: the default one
     join_policy: JoinPolicy = "approval"
     role_titles: dict[Role, ShortText] = {}
     crest_upload_id: UUID | None = None
@@ -107,7 +113,7 @@ class ClanUpdateIn(Schema):
     name: ShortText = None
     motto: ShortText = None
     description: LongText = None
-    focus: Focus = None
+    focus: FocusSlug = None
     join_policy: JoinPolicy = None
     role_titles: dict[Role, ShortText] = None
     # The exception: null removes the image.

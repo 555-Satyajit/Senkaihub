@@ -6,6 +6,7 @@ from ninja import Query, Router, Status
 
 from apps.clans import (
     application_services,
+    focuses,
     invite_services,
     membership_services,
     post_selectors,
@@ -24,6 +25,7 @@ from apps.clans.schemas import (
     ClanDetailOut,
     ClanDisbandIn,
     ClanEventPageOut,
+    ClanFocusOut,
     ClanInviteIn,
     ClanInviteOut,
     ClanInvitePreviewOut,
@@ -37,7 +39,7 @@ from apps.clans.schemas import (
     ClanVaultIn,
     ClanVaultOut,
     DirectorySort,
-    Focus,
+    FocusSlug,
     MyClanOut,
 )
 from apps.flags.decorators import require_feature
@@ -73,7 +75,7 @@ def create_clan(request: HttpRequest, payload: ClanCreateIn):
 def list_clans(
     request: HttpRequest,
     q: Annotated[str, Query(max_length=100)] = "",
-    focus: Focus | None = None,
+    focus: FocusSlug | None = None,
     sort: DirectorySort = "newest",
     cursor: str | None = None,
     limit: Annotated[int, Query(ge=1, le=50)] = 20,
@@ -83,6 +85,13 @@ def list_clans(
 
 
 # Fixed paths come before /{slug}; services.RESERVED_SLUGS keeps clans from taking them.
+@router.get("/focuses", response={200: list[ClanFocusOut], **_errors()}, auth=None)
+@require_feature("clans")
+def list_focuses(request: HttpRequest):
+    """The focus tags a clan can choose from, in the admins' order."""
+    return focuses.active_focuses()
+
+
 @router.get("/me", response={200: MyClanOut, **_errors(401)}, auth=onboarded_auth)
 @require_feature("clans")
 def my_clan(request: HttpRequest):

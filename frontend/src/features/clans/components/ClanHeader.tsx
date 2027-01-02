@@ -7,7 +7,7 @@ import { ArrowLeft, ShieldCheck, Users } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import type { ClanDetails } from "../model/clan";
-import { displayName, FOCUS_LABELS, memberCountLabel, roleTitle } from "../model/clan-labels";
+import { displayName, memberCountLabel, roleTitle } from "../model/clan-labels";
 import { ClanCrest } from "./ClanCrest";
 import { ClanAwards, ClanSeasonPlace } from "./ClanSeason";
 
@@ -106,7 +106,7 @@ export function ClanHeader({ clan, action, menu, moreTrigger }: ClanHeaderProps)
               <span>{memberCountLabel(clan)}</span>
             </span>
             <span aria-hidden="true">·</span>
-            <span>{FOCUS_LABELS[clan.focus]}</span>
+            <span>{clan.focus.name}</span>
             <ClanSeasonPlace clan={clan} />
           </div>
 

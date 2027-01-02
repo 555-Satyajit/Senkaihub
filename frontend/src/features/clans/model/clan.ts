@@ -31,7 +31,7 @@ export type ChatMessagePage = Schemas["ChatMessagePageOut"];
 export type ChatReportReason = Schemas["ChatReportIn"]["reason"];
 export type MuteHours = Schemas["ChatMuteIn"]["hours"];
 
-export type ClanFocus = ClanCardData["focus"];
+export type ClanFocus = Schemas["ClanFocusOut"];
 export type JoinPolicy = ClanCardData["join_policy"];
 export type ClanRole = ClanMember["role"];
 /** Every role but leader, which only changes hands through a transfer. */

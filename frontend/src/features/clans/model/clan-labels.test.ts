@@ -1,8 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
-  CLAN_FOCUSES,
   CLAN_ROLES,
-  FOCUS_LABELS,
   JOIN_POLICIES,
   JOIN_POLICY_LABELS,
   awardLabel,
@@ -35,14 +33,7 @@ describe("roleTitle", () => {
 });
 
 describe("labels", () => {
-  it("names every focus and join policy", () => {
-    expect(CLAN_FOCUSES.map((focus) => FOCUS_LABELS[focus])).toEqual([
-      "Art",
-      "Cosplay",
-      "Theory",
-      "Watch-along",
-      "General",
-    ]);
+  it("names every join policy", () => {
     expect(JOIN_POLICIES.map((policy) => JOIN_POLICY_LABELS[policy])).toEqual([
       "Open to join",
       "By application",

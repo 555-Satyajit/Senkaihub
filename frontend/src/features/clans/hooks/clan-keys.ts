@@ -27,5 +27,7 @@ export const clanKeys = {
   chatMessages: (slug: string, username: string) => ["clan-chat", username, slug] as const,
   chatRoomLog: (slug: string, username: string, roomId: number) =>
     ["clan-chat", username, slug, roomId] as const,
+  /** Outside `all`: nothing that happens to a clan changes the tags. */
+  focuses: ["clan-focuses"] as const,
   bans: (slug: string) => ["clans", "bans", slug] as const,
 };

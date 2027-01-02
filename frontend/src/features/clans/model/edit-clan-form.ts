@@ -8,7 +8,7 @@ export function clanFormDefaults(clan: ClanDetails): ClanFormValues {
     name: clan.name,
     tag: clan.tag,
     motto: clan.motto,
-    focus: clan.focus,
+    focus: clan.focus.slug,
     joinPolicy: clan.join_policy,
     description: clan.description,
     roleTitles: {

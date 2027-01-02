@@ -5,7 +5,15 @@ from django.core.exceptions import PermissionDenied
 from unfold.admin import ModelAdmin
 
 from apps.clans import safety_services
-from apps.clans.models import Clan, ClanApplication, ClanBan, ClanEvent, ClanMembership, ClanVault
+from apps.clans.models import (
+    Clan,
+    ClanApplication,
+    ClanBan,
+    ClanEvent,
+    ClanFocus,
+    ClanMembership,
+    ClanVault,
+)
 from common.errors import RuleViolation
 
 
@@ -45,10 +53,27 @@ class DeletedWithUserAdmin(ReadOnlyAdmin):
         return actions
 
 
+@admin.register(ClanFocus)
+class ClanFocusAdmin(ModelAdmin):
+    """Switch a tag off to retire it: one that clans use can't be deleted."""
+
+    list_display = ("name", "slug", "is_active", "order")
+    list_editable = ("is_active", "order")
+    list_filter = ("is_active",)
+    search_fields = ("name", "slug")
+
+    def get_readonly_fields(self, request, obj=None):
+        return ("slug",) if obj else ()
+
+    def get_prepopulated_fields(self, request, obj=None):
+        return {} if obj else {"slug": ("name",)}
+
+
 @admin.register(Clan)
 class ClanAdmin(ReadOnlyAdmin):
     list_display = ("name", "tag", "status", "focus", "join_policy", "member_count", "created_at")
     list_filter = ("status", "focus", "join_policy")
+    list_select_related = ("focus",)
     search_fields = ("name", "tag", "created_by__username")
     actions = ["suspend", "unsuspend", "reset_name", "clear_images"]
 

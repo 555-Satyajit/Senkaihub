@@ -15,6 +15,7 @@ from apps.chat.room_services import create_main_room
 from apps.clans import access, text
 from apps.clans.applications import close_applications
 from apps.clans.events import record_event
+from apps.clans.focuses import focus_to_use
 from apps.clans.membership_services import check_has_no_clan
 from apps.clans.models import Clan, ClanApplication, ClanEvent, ClanMembership, ClanRole
 from apps.media.models import MediaUpload
@@ -23,7 +24,7 @@ from apps.realtime.publisher import publish_access_changed
 from common.errors import RuleViolation
 
 # Slugs that are, or will be, pages and API paths of their own.
-RESERVED_SLUGS = frozenset({"me", "invites", "new", "create", "wars"})
+RESERVED_SLUGS = frozenset({"me", "invites", "focuses", "new", "create", "wars"})
 SLUG_STEM_MAX = 45  # leaves room for a tag and a number within Clan.slug
 CREATE_ATTEMPTS = 5
 
@@ -164,13 +165,14 @@ def _insert_clan(user, fields: dict, uploads: dict[str, UUID | None]) -> Clan:
     return clan
 
 
-def create_clan(user, *, name: str, tag: str, **fields) -> Clan:
+def create_clan(user, *, name: str, tag: str, focus: str | None = None, **fields) -> Clan:
     uploads = _split_images(fields)
     fields = {
         key: text.CLEANERS[key](value) if key in text.CLEANERS else value
         for key, value in {"name": name, **fields}.items()
     }
     fields["tag"] = text.clean_tag(tag)
+    fields["focus"] = focus_to_use(focus)
     for _ in range(CREATE_ATTEMPTS):
         try:
             return _insert_clan(user, fields, uploads)
@@ -193,6 +195,10 @@ def update_clan(user, slug: str, **fields) -> Clan:
             key: text.CLEANERS[key](value) if key in text.CLEANERS else value
             for key, value in fields.items()
         }
+        if "focus" in cleaned:
+            # A clan may keep a tag that was switched off since it chose it.
+            kept = cleaned["focus"] == clan.focus.slug
+            cleaned["focus"] = clan.focus if kept else focus_to_use(cleaned["focus"])
         changed = [key for key, value in cleaned.items() if getattr(clan, key) != value]
         if "name" in changed:
             release_expired_names(Q(same_name(cleaned["name"])))

@@ -20,26 +20,28 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import type { ClanFocus } from "../model/clan";
-import { CLAN_FOCUSES, FOCUS_LABELS } from "../model/clan-labels";
+import type { ClanFocusList } from "../hooks/use-clan-focuses";
 import {
   countDirectoryPanelFilters,
   DIRECTORY_SORTS,
   type DirectoryFilters,
   type DirectorySort,
 } from "../model/directory-filters";
+import { ClanFocusFilter } from "./ClanFocusFilter";
 
 interface ClanDirectoryFiltersProps {
   filters: DirectoryFilters;
+  focuses: ClanFocusList;
   text: string;
   onSearch: (text: string) => void;
-  onChange: (changes: { focus?: ClanFocus | null; sort?: DirectorySort }) => void;
+  onChange: (changes: { focus?: string | null; sort?: DirectorySort }) => void;
   onClear: () => void;
 }
 
 /** Mobile Filters button + dialog (holds Search, Sort, and Focus without adding a second search bar on the page). */
 export function ClanDirectoryFilters({
   filters,
+  focuses,
   text,
   onSearch,
   onChange,
@@ -124,24 +126,12 @@ export function ClanDirectoryFilters({
 
           <div className="flex flex-col gap-2" role="group" aria-label="Focus">
             <span className="text-sm font-medium text-foreground">Focus</span>
-            <div className="flex flex-wrap gap-2">
-              {(["all" as const, ...CLAN_FOCUSES]).map((focus) => {
-                const active = focus === "all" ? filters.focus === null : filters.focus === focus;
-                return (
-                  <Button
-                    key={focus}
-                    type="button"
-                    size="sm"
-                    variant={active ? "default" : "secondary"}
-                    aria-pressed={active}
-                    onClick={() => onChange({ focus: focus === "all" ? null : focus })}
-                    className="rounded-full"
-                  >
-                    {focus === "all" ? "All" : FOCUS_LABELS[focus]}
-                  </Button>
-                );
-              })}
-            </div>
+            <ClanFocusFilter
+              list={focuses}
+              value={filters.focus}
+              onChange={(focus) => onChange({ focus })}
+              layout="pills"
+            />
           </div>
         </div>
 

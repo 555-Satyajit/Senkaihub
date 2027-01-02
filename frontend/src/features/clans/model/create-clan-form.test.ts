@@ -92,6 +92,10 @@ describe("toCreatePayload", () => {
   });
 });
 
+it("leaves the focus to the server when none was chosen", () => {
+  expect(toCreatePayload(values(), { crest: null, banner: null }).focus).toBeNull();
+});
+
 describe("clanFormFailure", () => {
   const fail = (status: number, code: string, fields: Record<string, string[]> | null = null) =>
     clanFormFailure(new ApiRequestError(status, { code, message: "From the server.", fields }));

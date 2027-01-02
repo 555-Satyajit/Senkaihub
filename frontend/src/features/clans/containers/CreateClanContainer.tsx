@@ -4,8 +4,10 @@ import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { FormProvider, useForm } from "react-hook-form";
+import { ClanFocusField } from "../components/ClanFocusField";
 import { ClanHeaderImagePicker } from "../components/ClanHeaderImagePicker";
 import { CreateClanForm } from "../components/CreateClanForm";
+import { useClanFocuses } from "../hooks/use-clan-focuses";
 import { useClanImages } from "../hooks/use-clan-images";
 import { useCreateClan } from "../hooks/use-create-clan";
 import {
@@ -30,6 +32,7 @@ export function CreateClanContainer({ onCreated, onCancel }: CreateClanContainer
   const router = useRouter();
   const [failure, setFailure] = useState<ClanFormFailure | null>(null);
   const images = useClanImages();
+  const focuses = useClanFocuses();
   const create = useCreateClan();
   const form = useForm<ClanFormValues>({
     resolver: zodResolver(clanFormSchema),
@@ -85,6 +88,7 @@ export function CreateClanContainer({ onCreated, onCancel }: CreateClanContainer
     <FormProvider {...form}>
       <CreateClanForm
         images={<ClanHeaderImagePicker crest={makeSlot("crest")} banner={makeSlot("banner")} />}
+        focusField={<ClanFocusField list={focuses} />}
         error={formState.errors.root?.server?.message}
         isUploading={images.isBusy}
         isCreating={create.isPending}

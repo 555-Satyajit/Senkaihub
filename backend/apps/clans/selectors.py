@@ -72,7 +72,7 @@ def _clan_card(clan: Clan, place: standings.Place | None) -> dict:
     return {
         **clan_mini(clan),
         "motto": clan.motto,
-        "focus": clan.focus,
+        "focus": {"slug": clan.focus.slug, "name": clan.focus.name},
         "join_policy": clan.join_policy,
         "banner_url": clan.banner_url,
         "member_count": clan.member_count,
@@ -182,12 +182,12 @@ def list_clans(
     *, q: str = "", focus: str | None = None, sort: str = "newest", cursor: str | None, limit: int
 ) -> dict:
     """One page of the directory. Active clans only, in two queries whatever the page size."""
-    clans = Clan.objects.filter(status=Clan.Status.ACTIVE)
+    clans = Clan.objects.select_related("focus").filter(status=Clan.Status.ACTIVE)
     q = q.replace("\x00", "").strip()  # Postgres refuses NUL characters
     if q:
         clans = clans.filter(Q(name__icontains=q) | Q(tag=q.upper()))
     if focus:
-        clans = clans.filter(focus=focus)
+        clans = clans.filter(focus__slug=focus)
 
     field = "member_count" if sort == "members" else "created_at"
     if cursor:
