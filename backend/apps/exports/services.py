@@ -11,7 +11,7 @@ from uuid import UUID
 from django.conf import settings
 from django.core.serializers.json import DjangoJSONEncoder
 from django.db import transaction
-from django.db.models import Q
+from django.db.models import Q, QuerySet
 from django.utils import timezone
 
 from apps.clans.access import lock_user
@@ -142,7 +142,19 @@ def purge_exports() -> None:
         | Q(status=Status.FAILED, created_at__lt=now - EXPORT_EVERY)
         | (finished & Q(user__isnull=True))
     )
-    for export in over:
+    _delete(over)
+
+
+def erase_exports(user: User) -> bool:
+    """Delete every copy of an account that is about to be erased. False if one is still there."""
+    own = DataExport.objects.filter(user=user)
+    own.filter(status=Status.PENDING).update(status=Status.FAILED)  # so that nobody finishes it
+    _delete(own.all())
+    return not own.exists()
+
+
+def _delete(exports: QuerySet[DataExport]) -> None:
+    for export in exports:
         try:
             storage.delete(export.key, private=True)
         except storage.STORAGE_ERRORS:

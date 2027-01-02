@@ -1,15 +1,33 @@
 """Real simultaneous requests. SQLite ignores select_for_update, so these need Postgres."""
 
+from concurrent.futures import ThreadPoolExecutor
+from datetime import timedelta
+from functools import partial
+from threading import Barrier
+
 import pytest
+from django.conf import settings
 from django.db import connection
 from django.test import Client
+from django.utils import timezone
 
 from apps.clans.models import ClanRole
 from apps.clans.tests.factories import add_user, leader_of, make_clan
 from apps.clans.tests.test_concurrency import _together
 from apps.exports.tasks import build_export_task
-from apps.users.models import Block, Follow, FollowRequest
+from apps.posts.models import PollOption, SoulShard
+from apps.posts.services import (
+    add_comment,
+    toggle_comment_soul_shard,
+    toggle_soul_shard,
+    vote_poll,
+)
+from apps.posts.tests.factories import PostFactory
+from apps.users.deletion_services import keep_account
+from apps.users.erase_services import erase_due_accounts
+from apps.users.models import Block, Follow, FollowRequest, User
 from apps.users.tests.factories import UserFactory
+from common.errors import RuleViolation
 
 pytestmark = [
     pytest.mark.django_db(transaction=True),
@@ -110,3 +128,63 @@ def test_nobody_is_handed_a_clan_while_deleting_their_account():
         heir.refresh_from_db()
         is_leader = clan.memberships.get(user=heir).role == ClanRole.LEADER
         assert is_leader == (heir.deletion_requested_at is None), answers
+
+
+def _at_once(*calls) -> None:
+    """Like _together, for calls that aren't requests. Being refused is fine."""
+    barrier = Barrier(len(calls))
+
+    def run(call):
+        barrier.wait(timeout=10)
+        try:
+            call()
+        except RuleViolation:
+            pass
+        finally:
+            connection.close()
+
+    with ThreadPoolExecutor(len(calls)) as pool:
+        list(pool.map(run, calls))
+
+
+def test_an_account_is_kept_or_erased_but_never_half():
+    """At the moment the 30 days end, both may be tried at once."""
+    for wait in (0, 5, 10, 20, 30, 50):
+        user = UserFactory()
+        like = SoulShard.objects.create(post=PostFactory(), user=user)
+        days = timedelta(days=settings.ACCOUNT_DELETION_DAYS)
+        user.deletion_requested_at = timezone.now() - days + timedelta(milliseconds=wait)
+        user.save()
+        _at_once(partial(keep_account, user), erase_due_accounts)
+        erase_due_accounts()
+        left = User.objects.filter(pk=user.pk).first()
+        assert (left is not None) == SoulShard.objects.filter(pk=like.pk).exists()
+        assert left is None or left.deletion_requested_at is None
+
+
+def _act(user, post, option, comment) -> list:
+    return [
+        partial(add_comment, user, post.public_id, "me too", reply_to_id=comment.pk),
+        partial(vote_poll, user, post.public_id, option.pk),
+        partial(toggle_soul_shard, user, post.public_id),
+        partial(toggle_comment_soul_shard, user, comment.pk),
+    ]
+
+
+def test_counts_are_right_when_others_act_while_somebody_is_erased():
+    for _ in range(6):
+        gone, fan, author = UserFactory(), UserFactory(), UserFactory()
+        post = PostFactory(author=author)
+        option = PollOption.objects.create(post=post, text="Yes")
+        first = add_comment(author, post.public_id, "first")
+        for act in _act(gone, post, option, first):
+            act()
+        long_ago = timezone.now() - timedelta(days=31)
+        User.objects.filter(pk=gone.pk).update(deletion_requested_at=long_ago)
+        _at_once(erase_due_accounts, *_act(fan, post, option, first))
+        erase_due_accounts()  # in case it lost to one of them
+        assert not User.objects.filter(pk=gone.pk).exists()
+        for row in (post, option, first, author):
+            row.refresh_from_db()
+        assert (post.likes_count, post.comments_count, option.votes_count) == (1, 2, 1)
+        assert (first.like_count, first.reply_count, author.shards_earned) == (1, 1, 1)

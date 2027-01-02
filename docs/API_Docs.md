@@ -87,7 +87,7 @@
   * **Never trust client validation:** Frontend validates with Zod (`onboarding-schema.ts`) for instant UX, **and** Django re-validates everything in `services.complete_onboarding` (because an attacker can bypass the UI and send raw `curl` requests).
   * **Race condition & `409 Conflict`:** Even if `username-availability` returned `available: true` 1 second ago, two users might submit the same username at the exact same millisecond. PostgreSQL's `UNIQUE` constraint catches this, and Django returns **`409 Conflict`** (resource already exists) instead of `400 Bad Request` (malformed input).
   * **Minimum age:** The server decides, with today's date in UTC. Somebody who turns 16 today may sign up. The form doesn't say which age passes before it is sent, and the refusal comes only from the API.
-  * **Too young, new account:** The user row is deleted in the same transaction, with the email address and the Google link, together with the person's sessions (Google's id for them is in the session data). The page then explains it. Nothing is kept, so they can sign in with Google again.
+  * **Too young, new account:** The user row is deleted in the same transaction, with the email address and the Google link, together with the person's sessions (Google's id for them is in the session data). The page then explains it. Nothing is kept, so they can sign in with Google again. The only exception is the record of an earlier strike or ban, which stays (Step 40).
   * **Too young, older account:** The account is locked (`is_active = false`) and signed out, but nothing is erased, because it may have posts or clans. The date is kept, so that support can see the reason and correct it in the Django admin. Signing in again leads to `/login?error=account_locked`.
   * **Both `sessionid` + `X-CSRFToken` required:** Missing `sessionid` $\rightarrow$ `401`; missing/bad `X-CSRFToken` $\rightarrow$ `403`.
 
@@ -294,7 +294,7 @@ cd frontend; pnpm test -- --run
   ```
 - **Caching:** Stored in Valkey under key `flags:all` (TTL `300` seconds). Automatically invalidated on `FeatureFlag` save/delete or Django Admin bulk actions.
 - **Hierarchy:** If a parent flag (e.g. `clans`) is disabled, all child flags (`clans.*`) evaluate to `false`.
-- **Defaults:** `python manage.py seed_flags` creates every missing flag and leaves existing ones alone. All start **on**, except `account.deletion`, `clans.chat`, `clans.vaults`, `clans.wars` and `notifications.push`, which start **off**. Before turning on `notifications.push`, see "Running push" in Step 25. Before turning on `clans.wars`, see "Running it" in Step 33. The `flags.0002` migration also turns those three off where an earlier seed created them.
+- **Defaults:** `python manage.py seed_flags` creates every missing flag and leaves existing ones alone. All start **on**, except `clans.chat`, `clans.vaults`, `clans.wars` and `notifications.push`, which start **off**. Before turning on `notifications.push`, see "Running push" in Step 25. Before turning on `clans.wars`, see "Running it" in Step 33. The `flags.0002` migration also turns those three off where an earlier seed created them.
 - **Missing flags count as on:** `is_feature_enabled` returns `true` for a key with no row, so run `seed_flags` on **every** environment after deploying.
 - **On the server:** a route behind `@require_feature(key)` answers `400` with code `FEATURE_DISABLED` while the flag is off.
 
@@ -476,6 +476,7 @@ cd frontend; pnpm test -- --run
   - While banned, an author's posts stay in the feed but leave The Apex: `eligible_author_q` / `is_author_apex_eligible` (ranking), live checks on every gallery read and on the feed boost, the review of provisional Hall of Fame entries, and `403` `apex_banned` on opting in (Steps 11 and 12). Hall of Fame entries that are already published stay until an admin revokes them. The ban isn't exposed in any API response.
   - **Double clicks:** the strike goes through `decide_post`, which locks the post and needs open signals the admin has seen. A second click finds none (`already_reviewed`, 409).
   - Admin: "Moderation → Strikes" adds a strike by hand or revokes one; strikes can't be edited. The signals list has a "Confirm + strike author" action, which gives one strike per post and needs all of that post's open signals selected. It skips posts whose only evidence is AI use they didn't hide. The queue shows each author's active strikes and links to users who reached the limit.
+  - **Deleted accounts:** Active strikes, an Apex ban and a lock outlive the account as a `KeptRecord` that names nobody, and apply again if the person returns (Step 40).
   - **Env vars:** `STRIKE_DURATION_DAYS` (default `90`), `STRIKE_REVIEW_THRESHOLD` (`3`), `APEX_BAN_DAYS` (`30`).
 - **Trust Levels (`backend/apps/users/trust.py`):**
   - `compute_trust_level(...)` is pure. TL0: not onboarded, onboarded fewer than `TRUST_TL1_MIN_DAYS` ago, or no activity (activity = posts + non-deleted comments). TL1 otherwise. TL2: onboarded at least `TRUST_TL2_MIN_DAYS` ago, activity ≥ `TRUST_TL2_MIN_ACTIVITY`, and `reports_rejected <= max(TRUST_TL2_MAX_REJECTED_REPORTS, reports_upheld)`. TL3: `is_verified_artist` and at least TL1. Active strikes are subtracted (floor 0).
@@ -598,7 +599,7 @@ cd frontend; pnpm test -- --run
   * **Review:** The integrity queue (Step 15) shows a pending proof with its own **Approve** / **Reject** form, for staff with `moderation.change_integritysignal`. Only they get image links: presigned GET URLs that expire after 5 minutes. Approving is refused for an excluded post. A review never resolves signals or changes the Apex status.
   * **One at a Time:** A partial unique constraint allows one pending proof per post. After a rejection the author can send another; after an approval they can't.
   * **Losing the Badge:** A hold keeps it. Exclusion (`exclude_post`) removes it for good. The author isn't told about an exclusion. With no approved proof they can still submit; with one, the API (`proof_approved`) and the dialog only say the proof was already reviewed, whether or not the post was excluded later.
-  * **Deleting Files:** Rejecting a proof, or deleting its post or its author, deletes the files after the transaction commits. Failed deletes, including those of originals, are retried by the hourly purge while the upload's row exists. Deleting an account also deletes its unsubmitted proofs, but removes the rows, so there the delete is tried once. Uploads never confirmed are deleted after 1 hour, and ready ones never submitted after 24 hours. As a backstop, add an R2 lifecycle rule to the private bucket that deletes `uploads/` after a day. Approved proofs are kept as evidence for disputes.
+  * **Deleting Files:** Rejecting a proof, or deleting its post or its author, deletes the files after the transaction commits. Failed deletes, including those of originals, are retried by the hourly purge while the upload's row exists. The daily task that erases accounts (Step 40) deletes the files before the rows. Only when an admin deletes an account directly is the delete tried once. Uploads never confirmed are deleted after 1 hour, and ready ones never submitted after 24 hours. As a backstop, add an R2 lifecycle rule to the private bucket that deletes `uploads/` after a day. Approved proofs are kept as evidence for disputes.
   * **Frontend:** `frontend/src/features/verified-oc/` (dialog, form, rules in `model/proof.ts`) and `features/media/hooks/use-proof-uploads.ts` (up to 3 uploads side by side, each with its own retry and remove). Authors open **Verify as OC** from the menu on a feed card or the post page. The dialog reads the proof first, so it shows the form, "being reviewed", or that the last one was rejected. Previews are local object URLs.
 * **Env vars:** `R2_PRIVATE_BUCKET`.
 
@@ -1167,18 +1168,31 @@ cd frontend; pnpm test -- --run
   * `POST /api/users/me/deletion` (onboarding required) with `{ "confirm_username" }`: `204`. Hides the account now, to be erased after 30 days, and signs its owner out everywhere.
   * `DELETE /api/users/me/deletion`: `200` with the same body as `GET /api/users/me`. Keeps the account. Works without onboarding, because that is how the account answers meanwhile.
   * `GET /api/users/me` has `erased_from`: the time after which it can't be kept any more, or `null`.
-* **Flag:** `account.deletion`, off at first: the task that erases accounts after the 30 days doesn't exist yet. While it is off, `POST` answers `400` `FEATURE_DISABLED` and Settings has no "Delete account". `DELETE` always works, so nobody is stuck. A migration creates the flag, because a missing one counts as on.
+* **Flag:** `account.deletion`, on by default. While it is off, `POST` answers `400` `FEATURE_DISABLED` and Settings has no "Delete account". `DELETE` and the daily task always work, so nobody is stuck.
 * **Status Codes:** `400` `username_mismatch`, `401`, `403`, `409` `leads_a_clan` (hand over or disband an active clan first) or `deletion_final` (the 30 days are over), `422`
 * **Meanwhile** (`User.deletion_requested_at` is set):
   * Nobody sees the profile, posts, comments, quotes, chat messages, clan seat or name, and comment counts leave it out. Wins in the Hall of Fame and war results stay, without the name. `users/visibility.py` holds the rule, next to the one for blocks, and is applied after reading shared caches.
   * Every session, open tab and popup device of the account ends. `needs_onboarding` is `true`, so each endpoint treats the owner like a visitor, and the website sends them to `/onboarding`, which offers to keep the account.
   * They keep their seat in the clan, can't be made leader and aren't picked for a war. The username stays taken.
-* **After the 30 days:** Signing in with Google is refused with `account_deleted`.
+* **After the 30 days:** Signing in with Google is refused with `account_deleted` until the daily task has erased the account. After that the same Google account can sign up again.
+* **Erasing** (`erase_deleted_accounts_task`, daily at 02:30 UTC; `users/erase_services.py`), in this order:
+  1. **Files.** Everything the person uploaded, in both buckets, and every data download. A crest or banner that a clan uses is copied first, to an address without the person's id, and the clan keeps the copy.
+  2. **What they did elsewhere.** Soul Shards, poll votes and comments on other people's posts, one post at a time. Each counter is counted again from the rows that are left, and the author's Soul Shards with it. Replies to their comments stay. They also leave the shard sets and logs in Valkey.
+  3. **Sessions**, which hold Google's id for them.
+  4. **The account**, in one transaction: their clan seat, posts, messages, reports and evidence about them with the copied text, the lines about them in the admin's history, and everything else that hangs on the row.
+* **What stays:** Places in the Hall of Fame (rank, numbers and category, without the name, title and picture), war results and votes without the voter, and reports they made about others, without their name.
+* **Record of a strike, ban or lock** (`moderation/kept_records.py`, `KeptRecord`): Kept only when the account has an active strike, an Apex ban or is locked by an admin. It holds a keyed hash of the Google account's id, the reasons and dates of the strikes, the end of the ban, and whether it was locked. No name, email or content.
+  * **Coming back** with the same Google account: strikes and ban apply to the new account again. A locked person is refused with `account_locked`.
+  * **Until:** the last strike or ban runs out, or 2 years (`LOCKED_RECORD_DAYS`) after erasing a locked account. `purge_kept_records_task` (daily at 02:15 UTC) deletes it then.
+  * It is written whenever a user row is deleted, in the admin too. An account locked only because its owner is too young leaves none.
 * **How it works & Security (Interview-Grade):**
   * **Not `is_active`:** That field means "locked by an admin, or too young". Keeping an account never changes it, so nobody unlocks themselves by deleting and coming back.
   * **Signing out everywhere:** `User.session_version` is part of the hash that Django compares with each session. Raising it refuses all of them at once, without reading the sessions of others.
-  * **Races:** Asking locks the clan before the user, like every change of a clan's leader. So nobody is handed a clan while their account goes.
-* **Where it lives:** `backend/apps/users/deletion_services.py`, `session_services.py`, `visibility.py`. **Frontend:** `features/settings/containers/SettingsContainer.tsx` ("Danger zone"), `features/auth/components/KeepAccountCard.tsx`.
+  * **Races:** Asking locks the clan before the user, like every change of a clan's leader. So nobody is handed a clan while their account goes. Keeping an account is refused from the same moment that the task may take it, and both lock the user.
+  * **Going on after a failure:** Steps 1 to 3 can be repeated. An upload's row keeps its keys until the files are gone, and the account goes only after them, so no file is forgotten. An account that fails is logged and tried again the next day, and the others don't wait for it.
+  * **Keyed hash:** Google's ids are numbers, so a plain hash could be reversed by trying them. `HMAC-SHA256(ACCOUNT_HASH_SECRET, ...)` can't be without the secret.
+* **Env vars:** `ACCOUNT_HASH_SECRET`, by default derived from `DJANGO_SECRET_KEY`. Set a long random value in production before the first account is erased. Changing it makes the existing records useless.
+* **Where it lives:** `backend/apps/users/deletion_services.py`, `erase_services.py`, `session_services.py`, `visibility.py`, `adapters.py`; `erase_services.py` in `posts`, `clans`, `wars` and `moderation`; `moderation/kept_records.py`. **Frontend:** `features/settings/containers/SettingsContainer.tsx` ("Danger zone"), `features/auth/components/KeepAccountCard.tsx`.
 
 ---
 

@@ -22,8 +22,9 @@ class MediaUpload(models.Model):
         DISCARDED = "discarded"  # replaced or never used; R2 objects deleted
 
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    # Null for an image that a clan kept when its uploader's account was erased.
     owner = models.ForeignKey(
-        settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="uploads"
+        settings.AUTH_USER_MODEL, on_delete=models.CASCADE, null=True, related_name="uploads"
     )
     kind = models.CharField(max_length=20, choices=Kind.choices)
     status = models.CharField(max_length=20, choices=Status.choices, default=Status.PENDING)

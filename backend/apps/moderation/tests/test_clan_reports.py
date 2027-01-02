@@ -103,7 +103,7 @@ def test_viewing_reports_doesnt_allow_resolving_them(client, clan):
     assert _resolve(client, _staff("view_clanreport"), "confirm_reports").status == "open"
 
 
-def test_deleting_a_user_takes_their_reports_invites_and_notifications(client, clan):
+def test_deleting_a_user_takes_their_invites_and_notifications(client, clan):
     user = add_user(make_clan())
     _report(user)
     ClanInvite.objects.create(
@@ -118,6 +118,5 @@ def test_deleting_a_user_takes_their_reports_invites_and_notifications(client, c
     url = reverse("admin:users_user_delete", args=[user.pk])
     assert client.post(url, {"post": "yes"}).status_code == 302
     assert not User.objects.filter(pk=user.pk).exists()
-    assert not (
-        ClanReport.objects.exists() or ClanInvite.objects.exists() or Notification.objects.exists()
-    )
+    assert not (ClanInvite.objects.exists() or Notification.objects.exists())
+    assert ClanReport.objects.get().reporter is None  # what they reported stays, without them

@@ -24,6 +24,12 @@ WAR_BALLOT_SECRET = (
     env("WAR_BALLOT_SECRET", default="")
     or hashlib.sha256(f"war-ballot:{SECRET_KEY}".encode()).hexdigest()
 )
+# Key for recognising a Google account that was erased while banned (moderation.kept_records).
+# Changing it makes those records useless.
+ACCOUNT_HASH_SECRET = (
+    env("ACCOUNT_HASH_SECRET", default="")
+    or hashlib.sha256(f"account-hash:{SECRET_KEY}".encode()).hexdigest()
+)
 DEBUG = env.bool("DJANGO_DEBUG", default=False)
 ALLOWED_HOSTS = env.list("DJANGO_ALLOWED_HOSTS", default=[])
 
@@ -230,6 +236,16 @@ CELERY_BEAT_SCHEDULE = {
         "task": "apps.users.tasks.recompute_trust_levels_task",
         "schedule": crontab(minute=0, hour=3),
     },
+    # Accounts deleted more than ACCOUNT_DELETION_DAYS ago. One that fails is tried again next day.
+    "erase-deleted-accounts": {
+        "task": "apps.users.tasks.erase_deleted_accounts_task",
+        "schedule": crontab(minute=30, hour=2),
+    },
+    # What was kept of erased accounts that were banned, once the ban is over.
+    "moderation-purge-kept-records": {
+        "task": "apps.moderation.tasks.purge_kept_records_task",
+        "schedule": crontab(minute=15, hour=2),
+    },
     # Copies of people's data: retries failed R2 deletes, drops expired ones and those of erased
     # accounts.
     "purge-data-exports": {
@@ -382,6 +398,8 @@ SAUCENAO_MIN_INTERVAL_SECONDS = env.int("SAUCENAO_MIN_INTERVAL_SECONDS", default
 STRIKE_DURATION_DAYS = env.int("STRIKE_DURATION_DAYS", default=90)
 STRIKE_REVIEW_THRESHOLD = env.int("STRIKE_REVIEW_THRESHOLD", default=3)
 APEX_BAN_DAYS = env.int("APEX_BAN_DAYS", default=30)
+# How long an erased account that was locked stays locked out (apps.moderation.kept_records).
+LOCKED_RECORD_DAYS = 2 * 365
 
 # Clans (apps.clans)
 CLAN_MAX_MEMBERS = env.int("CLAN_MAX_MEMBERS", default=50)

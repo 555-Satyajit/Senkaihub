@@ -94,7 +94,9 @@ def _overruled_reporters(post: Post) -> QuerySet[Report]:
     if post.apex_status == Post.ApexStatus.ELIGIBLE and post.apex_status_changed_at:
         # An eligible post's last status change is its release.
         overruled |= Q(created_at__lte=post.apex_status_changed_at)
-    return Report.objects.filter(overruled, post=post).order_by().values("reporter_id")
+    # Without the null of an erased account, which would make SQL's NOT IN leave out everyone.
+    reports = Report.objects.filter(overruled, post=post, reporter__isnull=False)
+    return reports.order_by().values("reporter_id")
 
 
 def reports_settled(post: Post) -> bool:

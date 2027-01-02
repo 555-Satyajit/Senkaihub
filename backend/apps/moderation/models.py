@@ -110,8 +110,9 @@ class Report(models.Model):
         SPAM = "spam"
         OTHER = "other"
 
+    # Null once their account is erased.
     reporter = models.ForeignKey(
-        settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="reports_made"
+        settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, related_name="reports_made"
     )
     post = models.ForeignKey("posts.Post", on_delete=models.CASCADE, related_name="reports")
     reason = models.CharField(max_length=20, choices=Reason.choices)
@@ -156,8 +157,12 @@ class ClanReport(models.Model):
         CONFIRMED = "confirmed", "Confirmed"
         DISMISSED = "dismissed", "Dismissed"
 
+    # Null once their account is erased.
     reporter = models.ForeignKey(
-        settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="clan_reports_made"
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        related_name="clan_reports_made",
     )
     clan = models.ForeignKey("clans.Clan", on_delete=models.CASCADE, related_name="reports")
     reason = models.CharField(max_length=20, choices=Reason)
@@ -205,8 +210,12 @@ class MemberReport(models.Model):
         PERSON = "person", "Person"
         COMMENT = "comment", "Comment"
 
+    # Null once their account is erased.
     reporter = models.ForeignKey(
-        settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="member_reports_made"
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        related_name="member_reports_made",
     )
     about = models.CharField(max_length=10, choices=About)
     # Who is reported: for a comment, its author.
@@ -296,3 +305,21 @@ class Strike(models.Model):
 
     def __str__(self) -> str:
         return f"{self.reason} strike #{self.pk} for user {self.user_id}"
+
+
+class KeptRecord(models.Model):
+    """What stays of an erased account that was struck, banned or locked, so that its owner can't
+    come back with a clean record. Written and read by kept_records.
+
+    It names nobody: the hash only tells whether a Google account that signs up is the same one.
+    """
+
+    account_hash = models.CharField(max_length=64, unique=True)
+    strikes = models.JSONField(default=list)  # reason, created_at and expires_at of each
+    apex_banned_until = models.DateTimeField(null=True)
+    was_locked = models.BooleanField(default=False)
+    # When the last of them is over, and this row goes.
+    keep_until = models.DateTimeField(db_index=True)
+
+    def __str__(self) -> str:
+        return f"Kept record #{self.pk}"

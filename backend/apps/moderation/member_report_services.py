@@ -84,7 +84,7 @@ def resolve_member_report(report_id: int, *, confirmed: bool, by) -> bool:
             return False
         reporter_id, about = MemberReport.objects.values_list("reporter", "about").get(pk=report_id)
         notify(
-            [reporter_id],
+            [] if reporter_id is None else [reporter_id],  # their account was erased
             Notification.Kind.REPORT_DECIDED,
             data={"about": about, "is_upheld": confirmed},
             dedupe_key=f"report:{report_id}",

@@ -198,6 +198,16 @@ class FakeValkey:
             if parse(entry_id) >= low and (high is None or parse(entry_id) <= high)
         ]
 
+    def xdel(self, key, *ids):
+        stream = self.data.get(_b(key), [])
+        kept = [entry for entry in stream if entry[0] not in {_b(i) for i in ids}]
+        removed = len(stream) - len(kept)
+        stream[:] = kept  # Valkey keeps an empty stream
+        return removed
+
+    def scan_iter(self, match="*", count=None):
+        yield from self.keys(match)
+
     def pipeline(self):
         return _Pipeline(self)
 

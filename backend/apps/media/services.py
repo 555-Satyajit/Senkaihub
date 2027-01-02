@@ -542,6 +542,51 @@ def purge_leftover_files() -> None:
             _delete_results(upload)
 
 
+def erase_uploads(owner) -> bool:
+    """Delete every file of an account that is about to be erased. False if one is still there.
+
+    The rows keep the keys of the files that are left, so call it again until it says True, and
+    only then delete the owner. Nothing may run in a transaction here: a file can't be rolled back.
+    """
+    own = MediaUpload.objects.filter(owner=owner)
+    own.exclude(status__in=DEAD_STATUSES).update(
+        status=MediaUpload.Status.DISCARDED, updated_at=timezone.now()
+    )
+    for upload in own.exclude(source_key="", result_key="", thumb_key=""):
+        _delete_source(upload)
+        _delete_results(upload)
+    return not own.exclude(source_key="", result_key="", thumb_key="").exists()
+
+
+def copy_for_clan(upload: MediaUpload) -> MediaUpload:
+    """A copy of a clan's image that belongs to nobody, for when its uploader is erased.
+
+    The address of the original has the uploader's id in it. Raises like storage.download.
+    """
+    data = storage.download(upload.result_key, max_bytes=2 * settings.MEDIA_BANNER_MAX_BYTES)
+    # Recorded first, so that a copy nobody gets to use is found and deleted (fail_abandoned).
+    copy = MediaUpload.objects.create(
+        owner=None,
+        kind=upload.kind,
+        status=MediaUpload.Status.PROCESSING,
+        content_type=upload.content_type,
+        result_key=f"clans/{uuid.uuid4().hex}.webp",
+        blur_data_url=upload.blur_data_url,
+        width=upload.width,
+        height=upload.height,
+        bytes=upload.bytes,
+    )
+    _upload_webp(copy.result_key, data)
+    return copy
+
+
+def use_copy(copy: MediaUpload) -> None:
+    """Call it in the transaction that gives the copy to the clan."""
+    now = timezone.now()
+    copy.status, copy.claimed_at = MediaUpload.Status.READY, now
+    copy.save(update_fields=["status", "claimed_at", "updated_at"])
+
+
 def fail_abandoned_uploads() -> None:
     """Time out uploads that were never confirmed, or whose worker died, and delete their files.
 
