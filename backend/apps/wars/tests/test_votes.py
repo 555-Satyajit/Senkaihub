@@ -148,6 +148,7 @@ def test_clan_members_cannot_vote_now_or_back_then(
         assert error(response) == (403, "cannot_vote")
 
 
+@pytest.mark.usefixtures("clan_focus")
 def test_creating_a_clan_records_what_voting_needs(db):
     user = voter()
     clan = create_clan(user, name="New Crew", tag="NEW")

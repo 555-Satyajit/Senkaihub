@@ -1,8 +1,19 @@
 import factory
 
-from apps.clans.models import Clan, ClanMembership, ClanRole, ClanVault
+from apps.clans.models import Clan, ClanFocus, ClanMembership, ClanRole, ClanVault
 from apps.tracker.tests.factories import SeriesFactory
 from apps.users.tests.factories import UserFactory
+
+
+class ClanFocusFactory(factory.django.DjangoModelFactory):
+    """The tag with this slug; made the first time it is asked for."""
+
+    class Meta:
+        model = ClanFocus
+        django_get_or_create = ("slug",)
+
+    slug = "general"
+    name = factory.LazyAttribute(lambda focus: focus.slug.replace("_", " ").capitalize())
 
 
 class ClanFactory(factory.django.DjangoModelFactory):
@@ -14,6 +25,7 @@ class ClanFactory(factory.django.DjangoModelFactory):
     name = factory.Sequence(lambda n: f"Test Clan {n}")
     slug = factory.Sequence(lambda n: f"test-clan-{n}")
     tag = factory.Sequence(lambda n: f"T{n}")
+    focus = factory.SubFactory(ClanFocusFactory)  # focus__slug="art" for another one
 
 
 class ClanMembershipFactory(factory.django.DjangoModelFactory):

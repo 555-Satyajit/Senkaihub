@@ -6,7 +6,12 @@ from django.utils import timezone
 from apps.clans import services
 from apps.clans.models import Clan, ClanApplication, ClanEvent, ClanMembership
 from apps.clans.tests.api_client import Api, error
-from apps.clans.tests.factories import ClanFactory, ClanMembershipFactory, make_clan
+from apps.clans.tests.factories import (
+    ClanFactory,
+    ClanFocusFactory,
+    ClanMembershipFactory,
+    make_clan,
+)
 from apps.flags.models import FeatureFlag
 from apps.users.tests.factories import UserFactory
 
@@ -17,6 +22,8 @@ VALID = {"name": "Blue Lock", "tag": "blu"}
 
 @pytest.fixture
 def user():
+    ClanFocusFactory(slug="art")
+    ClanFocusFactory()
     return UserFactory(trust_level=1)
 
 
@@ -46,7 +53,7 @@ def test_create_makes_the_caller_the_leader(user):
         "banner_url": "",
         "motto": "Be the best",
         "description": "Line one\nline two",
-        "focus": "art",
+        "focus": {"slug": "art", "name": "Art"},
         "join_policy": "open",
         "member_count": 1,
         "max_members": 50,
@@ -68,7 +75,8 @@ def test_create_makes_the_caller_the_leader(user):
 
 def test_defaults(user):
     data = _create(user).json()
-    assert (data["focus"], data["join_policy"], data["role_titles"]) == ("general", "approval", {})
+    assert data["focus"]["slug"] == "general"
+    assert (data["join_policy"], data["role_titles"]) == ("approval", {})
 
 
 def test_create_cancels_pending_applications(user):
@@ -155,6 +163,7 @@ def test_unknown_role_title_is_refused(user):
     assert error(_create(user, role_titles={"king": "King"})) == (422, "validation_error")
 
 
+@pytest.mark.usefixtures("clan_focus")
 def test_trust_level_is_needed_but_not_mentioned():
     res = _create(UserFactory(trust_level=0))
     assert error(res) == (403, "cannot_create_clan")

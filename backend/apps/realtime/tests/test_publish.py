@@ -60,6 +60,7 @@ def test_disbanding_closes_every_members_streams(run):
     assert sorted(events[:3]) == _closed(*members)
 
 
+@pytest.mark.usefixtures("clan_focus")
 def test_founding_a_clan(run):
     founder = UserFactory(trust_level=1)
     assert _access(run(create_clan, founder, name="New Dawn", tag="ND")) == _closed(founder)

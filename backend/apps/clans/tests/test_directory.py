@@ -35,7 +35,7 @@ def test_card_shape():
                 "tag": "ALP",
                 "crest_url": "",
                 "motto": "Hi",
-                "focus": "general",
+                "focus": {"slug": "general", "name": "General"},
                 "join_policy": "approval",
                 "banner_url": "",
                 "member_count": 3,
@@ -56,16 +56,18 @@ def test_only_active_clans_are_listed():
 
 
 def test_search_and_focus():
-    ClanFactory(name="Blue Lock", tag="BLU", focus="art")
+    ClanFactory(name="Blue Lock", tag="BLU", focus__slug="art")
     ClanFactory(name="Deep blue", tag="SEA")
-    ClanFactory(name="Titans", tag="AOT", focus="art")
+    ClanFactory(name="Titans", tag="AOT", focus__slug="art")
     assert set(_names(q="BLUE")) == {"Blue Lock", "Deep blue"}
     assert _names(q="aot") == ["Titans"]
     assert _names(q="ao") == []  # a tag has to match whole
     assert _names(q=" blue ", focus="art") == ["Blue Lock"]
     assert _names(q="%") == []
     assert _names(q="\x00aot") == ["Titans"]
-    assert error(Api().get(focus="singing")) == (422, "validation_error")
+    assert _names(focus="singing") == []
+    for junk in ("a\x00", "a b", "x" * 41):
+        assert error(Api().get(focus=junk)) == (422, "validation_error")
 
 
 @pytest.mark.parametrize("sort", ["newest", "members"])

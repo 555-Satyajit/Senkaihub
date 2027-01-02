@@ -51,6 +51,7 @@ def create_people(count: int) -> tuple[list[tuple[int, str]], list[int]]:
     from django.contrib.sessions.backends.db import SessionStore
     from django.utils import timezone
 
+    from apps.clans.focuses import focus_to_use
     from apps.clans.models import Clan, ClanMembership
     from apps.users.models import User
 
@@ -65,8 +66,15 @@ def create_people(count: int) -> tuple[list[tuple[int, str]], list[int]]:
         )
         for i in range(count)
     )
+    focus = focus_to_use(None)
     clans = Clan.objects.bulk_create(
-        Clan(name=f"{PREFIX} {i}", slug=f"{PREFIX}-{i}", tag=f"ZL{i}", member_count=CLAN_SIZE)
+        Clan(
+            name=f"{PREFIX} {i}",
+            slug=f"{PREFIX}-{i}",
+            tag=f"ZL{i}",
+            focus=focus,
+            member_count=CLAN_SIZE,
+        )
         for i in range((count + CLAN_SIZE - 1) // CLAN_SIZE)
     )
     ClanMembership.objects.bulk_create(

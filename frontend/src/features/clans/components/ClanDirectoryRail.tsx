@@ -2,7 +2,6 @@
 
 import { useId } from "react";
 import Link from "next/link";
-import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import {
   Select,
@@ -11,23 +10,31 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import type { ClanCardData, ClanFocus } from "../model/clan";
-import { CLAN_FOCUSES, FOCUS_LABELS, memberCountLabel } from "../model/clan-labels";
+import type { ClanFocusList } from "../hooks/use-clan-focuses";
+import type { ClanCardData } from "../model/clan";
+import { memberCountLabel } from "../model/clan-labels";
 import {
   DIRECTORY_SORTS,
   type DirectoryFilters,
   type DirectorySort,
 } from "../model/directory-filters";
 import { ClanCrest } from "./ClanCrest";
+import { ClanFocusFilter } from "./ClanFocusFilter";
 
 interface ClanDirectoryRailProps {
   myClan: ClanCardData | null;
   filters: DirectoryFilters;
-  onChange: (changes: { focus?: ClanFocus | null; sort?: DirectorySort }) => void;
+  focuses: ClanFocusList;
+  onChange: (changes: { focus?: string | null; sort?: DirectorySort }) => void;
 }
 
 /** Desktop right-hand rail holding Your clan, Sort, and Focus filters. */
-export function ClanDirectoryRail({ myClan, filters, onChange }: ClanDirectoryRailProps) {
+export function ClanDirectoryRail({
+  myClan,
+  filters,
+  focuses,
+  onChange,
+}: ClanDirectoryRailProps) {
   const sortId = useId();
   const sortLabel = DIRECTORY_SORTS.find((item) => item.value === filters.sort)?.label ?? "Newest";
 
@@ -93,24 +100,12 @@ export function ClanDirectoryRail({ myClan, filters, onChange }: ClanDirectoryRa
         <span className="px-2 pb-1 text-[11px] font-bold tracking-wider text-muted-foreground uppercase">
           Focus
         </span>
-        {(["all" as const, ...CLAN_FOCUSES]).map((focus) => {
-          const active = focus === "all" ? filters.focus === null : filters.focus === focus;
-          return (
-            <Button
-              key={focus}
-              type="button"
-              variant={active ? "secondary" : "ghost"}
-              size="sm"
-              aria-pressed={active}
-              onClick={() => onChange({ focus: focus === "all" ? null : focus })}
-              className={`w-full justify-start ${
-                active ? "font-semibold text-foreground" : "text-muted-foreground"
-              }`}
-            >
-              {focus === "all" ? "All" : FOCUS_LABELS[focus]}
-            </Button>
-          );
-        })}
+        <ClanFocusFilter
+          list={focuses}
+          value={filters.focus}
+          onChange={(focus) => onChange({ focus })}
+          layout="column"
+        />
       </div>
     </aside>
   );

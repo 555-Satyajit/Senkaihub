@@ -4,7 +4,9 @@ import { useState } from "react";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { FormProvider, useForm } from "react-hook-form";
 import { toast } from "@/components/ui/toast";
+import { ClanFocusField } from "../components/ClanFocusField";
 import { ClanProfileForm } from "../components/ClanProfileForm";
+import { useClanFocuses } from "../hooks/use-clan-focuses";
 import { useClanImages } from "../hooks/use-clan-images";
 import { useUpdateClan } from "../hooks/use-clan-actions";
 import type { ClanDetails } from "../model/clan";
@@ -17,6 +19,7 @@ const KEPT = { crest: false, banner: false };
 /** Edits the clan. What is typed stays put when the clan is fetched again in the background. */
 export function ClanProfileContainer({ clan }: { clan: ClanDetails }) {
   const images = useClanImages();
+  const focuses = useClanFocuses();
   const update = useUpdateClan(clan.slug);
   const [initial, setInitial] = useState(() => clanFormDefaults(clan));
   const [removed, setRemoved] = useState(KEPT);
@@ -65,6 +68,13 @@ export function ClanProfileContainer({ clan }: { clan: ClanDetails }) {
               banner: removed.banner ? "" : clan.banner_url,
             }}
             onRemoveCurrent={(kind) => setRemoved({ ...removed, [kind]: true })}
+          />
+        }
+        focusField={
+          <ClanFocusField
+            list={focuses}
+            current={clan.focus}
+            className="rounded-[10px] border-border/50 bg-secondary/40 text-sm hover:bg-secondary/60"
           />
         }
         error={form.formState.errors.root?.server?.message}

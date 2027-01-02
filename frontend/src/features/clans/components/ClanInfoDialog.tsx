@@ -17,7 +17,6 @@ import type { ClanDetails } from "../model/clan";
 import {
   clanDate,
   displayName,
-  FOCUS_LABELS,
   JOIN_POLICY_LABELS,
   memberCountLabel,
   roleTitle,
@@ -115,7 +114,7 @@ export function ClanInfoDialog({ clan, label = "see more" }: ClanInfoDialogProps
           </dl>
 
           <div className="flex flex-wrap items-center gap-2 pt-0.5">
-            <Badge variant="secondary">{FOCUS_LABELS[clan.focus]}</Badge>
+            <Badge variant="secondary">{clan.focus.name}</Badge>
             <ClanSeasonPlace clan={clan} />
           </div>
 

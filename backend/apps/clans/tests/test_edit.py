@@ -86,7 +86,8 @@ def test_suspended_clan_cannot_be_edited(clan, leader):
         ({"name": "x"}, (400, "invalid_name")),
         ({"motto": "fuck"}, (400, "not_allowed")),
         ({"name": None}, (422, "validation_error")),
-        ({"focus": "singing"}, (422, "validation_error")),
+        ({"focus": "singing"}, (400, "invalid_focus")),
+        ({"focus": None}, (422, "validation_error")),
     ],
 )
 def test_validation(clan, leader, change, code):
@@ -116,6 +117,7 @@ def _upload(owner, kind="clan_crest", **fields):
     return upload
 
 
+@pytest.mark.usefixtures("clan_focus")
 def test_create_with_images(fake_r2):
     user = UserFactory(trust_level=1)
     crest, banner = _upload(user), _upload(user, "clan_banner")

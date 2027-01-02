@@ -27,6 +27,7 @@ def _names(response) -> list[str]:
     return [room["name"] for room in response.json()["rooms"]]
 
 
+@pytest.mark.usefixtures("clan_focus")
 def test_a_new_clan_has_its_main_room():
     clan = create_clan(UserFactory(trust_level=1), name="New Dawn", tag="ND")
     room = clan.chat_rooms.get()

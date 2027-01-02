@@ -128,7 +128,7 @@ const clan: ClanDetails = {
   tag: "ALP",
   motto: "",
   description: "",
-  focus: "general",
+  focus: { slug: "general", name: "General" },
   join_policy: "open",
   member_count: 3,
   max_members: 50,

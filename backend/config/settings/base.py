@@ -547,6 +547,7 @@ UNFOLD = {
                 "separator": True,
                 "items": [
                     {"title": "Clans", "icon": "groups", "link": "/admin/clans/clan/"},
+                    {"title": "Focus tags", "icon": "sell", "link": "/admin/clans/clanfocus/"},
                     {"title": "Members", "icon": "badge", "link": "/admin/clans/clanmembership/"},
                     {
                         "title": "Applications",

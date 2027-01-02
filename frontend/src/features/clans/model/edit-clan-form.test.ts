@@ -9,7 +9,7 @@ const clan: ClanDetails = {
   tag: "SG",
   crest_url: "https://cdn/crest.webp",
   motto: "We move in the dark.",
-  focus: "theory",
+  focus: { slug: "theory", name: "Theory" },
   join_policy: "approval",
   banner_url: "",
   member_count: 3,

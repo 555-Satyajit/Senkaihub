@@ -1078,6 +1078,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/clans/focuses": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Focuses
+         * @description The focus tags a clan can choose from, in the admins' order.
+         */
+        get: operations["apps_clans_api_list_focuses"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/clans/me": {
         parameters: {
             query?: never;
@@ -3487,11 +3507,7 @@ export interface components {
             crest_url: string;
             /** Motto */
             motto: string;
-            /**
-             * Focus
-             * @enum {string}
-             */
-            focus: "art" | "cosplay" | "theory" | "watch_along" | "general";
+            focus: components["schemas"]["ClanFocusOut"];
             /**
              * Join Policy
              * @enum {string}
@@ -3524,6 +3540,13 @@ export interface components {
             /** Awards */
             awards: components["schemas"]["ClanAwardOut"][];
             viewer: components["schemas"]["ClanViewerOut"];
+        };
+        /** ClanFocusOut */
+        ClanFocusOut: {
+            /** Slug */
+            slug: string;
+            /** Name */
+            name: string;
         };
         /** ClanPersonOut */
         ClanPersonOut: {
@@ -3562,12 +3585,8 @@ export interface components {
              * @default
              */
             description: string;
-            /**
-             * Focus
-             * @default general
-             * @enum {string}
-             */
-            focus: "art" | "cosplay" | "theory" | "watch_along" | "general";
+            /** Focus */
+            focus?: string | null;
             /**
              * Join Policy
              * @default approval
@@ -3598,11 +3617,7 @@ export interface components {
             crest_url: string;
             /** Motto */
             motto: string;
-            /**
-             * Focus
-             * @enum {string}
-             */
-            focus: "art" | "cosplay" | "theory" | "watch_along" | "general";
+            focus: components["schemas"]["ClanFocusOut"];
             /**
              * Join Policy
              * @enum {string}
@@ -3659,11 +3674,8 @@ export interface components {
             motto?: string;
             /** Description */
             description?: string;
-            /**
-             * Focus
-             * @enum {string}
-             */
-            focus?: "art" | "cosplay" | "theory" | "watch_along" | "general";
+            /** Focus */
+            focus?: string;
             /**
              * Join Policy
              * @enum {string}
@@ -7401,7 +7413,7 @@ export interface operations {
         parameters: {
             query?: {
                 q?: string;
-                focus?: ("art" | "cosplay" | "theory" | "watch_along" | "general") | null;
+                focus?: string | null;
                 sort?: "newest" | "members";
                 cursor?: string | null;
                 limit?: number;
@@ -7510,6 +7522,35 @@ export interface operations {
             };
             /** @description Too Many Requests */
             429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+        };
+    };
+    apps_clans_api_list_focuses: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ClanFocusOut"][];
+                };
+            };
+            /** @description Bad Request */
+            400: {
                 headers: {
                     [name: string]: unknown;
                 };

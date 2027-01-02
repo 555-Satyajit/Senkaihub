@@ -1,5 +1,5 @@
-import type { ClanFocus } from "./clan";
-import { CLAN_FOCUSES } from "./clan-labels";
+// What the server takes as a focus. Which ones exist is up to the admins.
+const FOCUS_SLUG = /^[-\w]{1,40}$/;
 
 export type DirectorySort = "newest" | "members";
 
@@ -10,16 +10,17 @@ export const DIRECTORY_SORTS: { value: DirectorySort; label: string }[] = [
 
 export interface DirectoryFilters {
   q: string;
-  focus: ClanFocus | null;
+  /** The tag's slug. */
+  focus: string | null;
   sort: DirectorySort;
 }
 
 /** Reads the filters from the URL. Anything it doesn't recognise counts as not set. */
 export function parseDirectoryFilters(params: { get(name: string): string | null }): DirectoryFilters {
-  const focus = params.get("focus");
+  const focus = params.get("focus") ?? "";
   return {
     q: (params.get("q") ?? "").trim(),
-    focus: CLAN_FOCUSES.find((known) => known === focus) ?? null,
+    focus: FOCUS_SLUG.test(focus) ? focus : null,
     sort: params.get("sort") === "members" ? "members" : "newest",
   };
 }

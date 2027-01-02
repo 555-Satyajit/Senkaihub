@@ -10,6 +10,7 @@ import { ClanRoleFields } from "./ClanRoleFields";
 
 interface ClanProfileFormProps {
   images: ReactNode;
+  focusField: ReactNode;
   /** A problem with the whole request, not with one input. */
   error?: string;
   isUploading: boolean;
@@ -20,6 +21,7 @@ interface ClanProfileFormProps {
 /** Borderless hairline-divided form for editing a clan's identity, joining rules, and role titles. */
 export function ClanProfileForm({
   images,
+  focusField,
   error,
   isUploading,
   isSaving,
@@ -40,7 +42,7 @@ export function ClanProfileForm({
           <h4 className="font-heading text-xs font-semibold tracking-wider text-muted-foreground uppercase">
             Identity
           </h4>
-          <ClanIdentityFields images={images} withTag={false} />
+          <ClanIdentityFields images={images} focusField={focusField} withTag={false} />
         </section>
 
         <section className="flex flex-col gap-5 py-7">

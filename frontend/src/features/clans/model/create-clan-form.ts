@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { ApiRequestError } from "@/lib/api/errors";
 import type { ClanCreatePayload, ClanRole, RoleTitles } from "./clan";
-import { CLAN_FOCUSES, CLAN_ROLES, JOIN_POLICIES } from "./clan-labels";
+import { CLAN_ROLES, JOIN_POLICIES } from "./clan-labels";
 import { clanErrorMessage } from "./clan-errors";
 
 // Mirrors backend apps/clans/text.py. The server re-checks everything, plus the blocklist.
@@ -29,7 +29,8 @@ export const clanFormSchema = z.object({
     .regex(/^[A-Za-z0-9]{2,5}$/, TAG_RULE)
     .transform((tag) => tag.toUpperCase()),
   motto: atMost(MOTTO_MAX),
-  focus: z.enum(CLAN_FOCUSES),
+  /** A tag's slug, or empty for the default one. The server checks that it can be chosen. */
+  focus: z.string(),
   roleTitles: z.object({ leader: title, co_leader: title, officer: title, member: title }),
   joinPolicy: z.enum(JOIN_POLICIES),
   description: atMost(DESCRIPTION_MAX),
@@ -41,7 +42,7 @@ export const EMPTY_CLAN_FORM: ClanFormValues = {
   name: "",
   tag: "",
   motto: "",
-  focus: "general",
+  focus: "",
   roleTitles: { leader: "", co_leader: "", officer: "", member: "" },
   joinPolicy: "approval",
   description: "",
@@ -90,7 +91,7 @@ export function toCreatePayload(
     tag: values.tag,
     motto: values.motto,
     description: values.description,
-    focus: values.focus,
+    focus: values.focus || null,
     join_policy: values.joinPolicy,
     role_titles: filledTitles(values.roleTitles),
     crest_upload_id: images.crest,

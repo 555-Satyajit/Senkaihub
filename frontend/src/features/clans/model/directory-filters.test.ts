@@ -26,8 +26,8 @@ describe("directory filters in the URL", () => {
     expect(directoryHref({ q: "", focus: "art", sort: "newest" })).toBe("/clans?focus=art");
   });
 
-  it("ignores values it doesn't know", () => {
-    expect(parse("focus=pirates&sort=rating")).toEqual({ q: "", focus: null, sort: "newest" });
+  it("ignores values the server would refuse", () => {
+    expect(parse("focus=sea%20pirates&sort=rating")).toEqual({ q: "", focus: null, sort: "newest" });
   });
 
   it("knows when the list is narrowed; sorting alone isn't", () => {

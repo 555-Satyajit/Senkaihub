@@ -13,7 +13,7 @@ import { runClanAction } from "../hooks/use-clan-actions";
 import { useAcceptInvite, useDeclineInvite, useInvite } from "../hooks/use-clan-invites";
 import { useMyClan } from "../hooks/use-clans";
 import { clanErrorCode } from "../model/clan-errors";
-import { FOCUS_LABELS, memberCountLabel } from "../model/clan-labels";
+import { memberCountLabel } from "../model/clan-labels";
 import { inviteState } from "../model/invite-state";
 
 const ABOUT_YOU = { already_in_clan: "You're already in a clan. Leave it first." };
@@ -144,7 +144,7 @@ export function InviteContainer({ code }: { code: string }) {
         </h1>
         {clan.motto && <p className="text-sm break-words text-muted-foreground">{clan.motto}</p>}
         <p className="text-xs text-muted-foreground">
-          {FOCUS_LABELS[clan.focus]} · {memberCountLabel(clan)}
+          {clan.focus.name} · {memberCountLabel(clan)}
         </p>
       </div>
       {answer()}

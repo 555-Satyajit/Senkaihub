@@ -10,6 +10,7 @@ import { ClanCard } from "../components/ClanCard";
 import { ClanDirectoryFilters } from "../components/ClanDirectoryFilters";
 import { ClanDirectoryRail } from "../components/ClanDirectoryRail";
 import { ClanResults } from "../components/ClanResults";
+import { useClanFocuses } from "../hooks/use-clan-focuses";
 import { useClans, useMyClan } from "../hooks/use-clans";
 import { useDirectoryFilters } from "../hooks/use-directory-filters";
 import { clanErrorMessage } from "../model/clan-errors";
@@ -22,6 +23,7 @@ export function ClanDirectoryContainer() {
   const { filters, text, search, change, clear } = useDirectoryFilters();
   const directory = useClans(filters);
   const mine = useMyClan();
+  const focuses = useClanFocuses();
   const [mobileTab, setMobileTab] = useState<MobileTab>("all");
 
   const activeMobileTab: MobileTab = mine.clan ? mobileTab : "all";
@@ -36,6 +38,7 @@ export function ClanDirectoryContainer() {
           {activeMobileTab === "all" && (
             <ClanDirectoryFilters
               filters={filters}
+              focuses={focuses}
               text={text}
               onSearch={search}
               onChange={change}
@@ -99,7 +102,12 @@ export function ClanDirectoryContainer() {
           />
         </section>
 
-        <ClanDirectoryRail myClan={mine.clan} filters={filters} onChange={change} />
+        <ClanDirectoryRail
+          myClan={mine.clan}
+          filters={filters}
+          focuses={focuses}
+          onChange={change}
+        />
       </div>
     </div>
   );

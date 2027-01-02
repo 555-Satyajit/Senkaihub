@@ -11,15 +11,26 @@ class ClanRole(models.TextChoices):
     MEMBER = "member", "Member"
 
 
+class ClanFocus(models.Model):
+    """What a clan is about. Written by admins."""
+
+    name = models.CharField(max_length=40, unique=True)
+    # Never changes after creation: it is in the addresses of filtered directories.
+    slug = models.SlugField(max_length=40, unique=True)
+    # Clans keep a tag that is switched off, but nobody can choose it any more.
+    is_active = models.BooleanField(default=True)
+    order = models.PositiveIntegerField(default=0)
+
+    class Meta:
+        ordering = ["order", "name"]
+        verbose_name_plural = "clan focuses"
+
+    def __str__(self) -> str:
+        return self.name
+
+
 class Clan(models.Model):
     """A crew of fans. Services that change its members or role counts lock this row first."""
-
-    class Focus(models.TextChoices):
-        ART = "art", "Art"
-        COSPLAY = "cosplay", "Cosplay"
-        THEORY = "theory", "Theory"
-        WATCH_ALONG = "watch_along", "Watch-along"
-        GENERAL = "general", "General"
 
     class JoinPolicy(models.TextChoices):
         OPEN = "open", "Open"
@@ -37,7 +48,7 @@ class Clan(models.Model):
     tag = models.CharField(max_length=5)  # stored uppercase
     motto = models.CharField(max_length=160, blank=True)
     description = models.CharField(max_length=1000, blank=True)
-    focus = models.CharField(max_length=20, choices=Focus, default=Focus.GENERAL)
+    focus = models.ForeignKey(ClanFocus, on_delete=models.PROTECT, related_name="clans")
     join_policy = models.CharField(max_length=20, choices=JoinPolicy, default=JoinPolicy.APPROVAL)
     status = models.CharField(max_length=20, choices=Status, default=Status.ACTIVE)
     # Optional custom title per role key. Cosmetic: permissions.py decides what a role can do.
