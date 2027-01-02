@@ -1,3 +1,6 @@
+from datetime import datetime, timedelta
+
+from django.conf import settings
 from django.contrib.auth.models import AbstractUser
 from django.db import models
 from django.db.models.functions import Lower
@@ -30,14 +33,52 @@ class User(AbstractUser):
     reports_upheld = models.PositiveIntegerField(default=0, db_default=0)
     reports_rejected = models.PositiveIntegerField(default=0, db_default=0)
 
+    # Set when its owner deletes the account. It is hidden from then on (apps.users.visibility) and
+    # can't be used, but until `erased_from` its owner can sign in and keep it. It has nothing to do
+    # with `is_active`, which locks an account and which nobody can undo for themselves.
+    deletion_requested_at = models.DateTimeField(null=True, blank=True)
+    # Raising it ends every session of this account (session_services.sign_out_everywhere).
+    session_version = models.PositiveIntegerField(default=0, db_default=0, editable=False)
+
     class Meta(AbstractUser.Meta):
         constraints = [
             models.UniqueConstraint(Lower("username"), name="users_user_username_ci_unique"),
         ]
+        indexes = [
+            models.Index(
+                fields=["deletion_requested_at"],
+                condition=models.Q(deletion_requested_at__isnull=False),
+                name="users_user_deletion_idx",
+            ),
+        ]
+
+    def get_session_auth_hash(self):
+        return self._with_session_version(super().get_session_auth_hash())
+
+    def get_session_auth_fallback_hash(self):
+        for session_hash in super().get_session_auth_fallback_hash():
+            yield self._with_session_version(session_hash)
+
+    def _with_session_version(self, session_hash: str) -> str:
+        """Each session keeps the hash it began with, and Django refuses it once the two differ."""
+        return f"{session_hash}:{self.session_version}" if self.session_version else session_hash
 
     @property
     def needs_onboarding(self) -> bool:
-        return self.onboarded_at is None or self.date_of_birth is None
+        """They can't use the account until they have answered something: to finish signing up, or
+        whether to keep an account they deleted."""
+        return (
+            self.onboarded_at is None
+            or self.date_of_birth is None
+            or self.deletion_requested_at is not None
+        )
+
+    @property
+    def erased_from(self) -> datetime | None:
+        """When a deleted account can't be kept any more. None for every other account."""
+        if self.deletion_requested_at is None:
+            return None
+        return self.deletion_requested_at + timedelta(days=settings.ACCOUNT_DELETION_DAYS)
 
     @property
     def needs_only_date_of_birth(self) -> bool:
@@ -57,6 +98,46 @@ class Follow(models.Model):
 
     def __str__(self) -> str:
         return f"{self.follower_id} -> {self.following_id}"
+
+
+class FollowRequest(models.Model):
+    """Somebody waiting to follow a private account. Accepting turns it into a Follow."""
+
+    sender = models.ForeignKey(User, on_delete=models.CASCADE, related_name="follow_requests_sent")
+    target = models.ForeignKey(
+        User, on_delete=models.CASCADE, related_name="follow_requests_received"
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=["sender", "target"], name="users_followrequest_unique"),
+        ]
+        indexes = [
+            models.Index(fields=["target", "-created_at"], name="users_followrequest_inbox_idx"),
+        ]
+
+    def __str__(self) -> str:
+        return f"{self.sender_id} asks {self.target_id}"
+
+
+class Block(models.Model):
+    """Somebody who doesn't want to see another person or be reached by them.
+
+    It hides each from the other (apps.users.visibility). Only the blocker ever learns of it.
+    """
+
+    blocker = models.ForeignKey(User, on_delete=models.CASCADE, related_name="blocks_made")
+    blocked = models.ForeignKey(User, on_delete=models.CASCADE, related_name="blocks_received")
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=["blocker", "blocked"], name="users_block_unique"),
+        ]
+
+    def __str__(self) -> str:
+        return f"{self.blocker_id} blocked {self.blocked_id}"
 
 
 class ArtistLink(models.Model):

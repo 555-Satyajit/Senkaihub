@@ -18,6 +18,7 @@ DIRTY_VIEWS = "views:dirty_posts"
 # Shard event log for anomaly checks: a capped stream per post that expires after 30 days.
 SHARD_LOG_MAXLEN = 5000
 SHARD_LOG_TTL = 30 * 24 * 60 * 60
+SCAN_BATCH = 1000
 
 
 def get_client():
@@ -32,11 +33,11 @@ def get_client():
         return None
 
 
-def post_key(post_id: int) -> str:
+def post_key(post_id: int | str) -> str:
     return f"shards:post:{post_id}:users"
 
 
-def comment_key(comment_id: int) -> str:
+def comment_key(comment_id: int | str) -> str:
     return f"shards:comment:{comment_id}:users"
 
 
@@ -44,7 +45,7 @@ def view_delta_key(post_id: int) -> str:
     return f"views:post:{post_id}:delta"
 
 
-def shard_log_key(post_id: int) -> str:
+def shard_log_key(post_id: int | str) -> str:
     return f"shards:log:{post_id}"
 
 
@@ -113,3 +114,25 @@ def members(r, key: str) -> set[int]:
 
 def pop_dirty(r, dirty_key: str, count: int) -> list[int]:
     return [int(_text(raw)) for raw in (r.spop(dirty_key, count) or [])]
+
+
+def forget_user(r, user_id: int) -> None:
+    """Take an erased account out of every shard set and event log.
+
+    Reads all of them, so it is for background tasks. The flush then corrects the counts of the
+    sets that changed.
+    """
+    uid = str(user_id)
+    sets = ((post_key("*"), DIRTY_POSTS), (comment_key("*"), DIRTY_COMMENTS))
+    for pattern, dirty_key in sets:
+        for key in r.scan_iter(match=pattern, count=SCAN_BATCH):
+            if r.srem(key, uid):
+                r.sadd(dirty_key, _text(key).split(":")[2])
+    for key in r.scan_iter(match=shard_log_key("*"), count=SCAN_BATCH):
+        own = [
+            event_id
+            for event_id, fields in r.xrange(key)
+            if uid in (_text(v) for k, v in fields.items() if _text(k) == "user")
+        ]
+        if own:
+            r.xdel(key, *own)

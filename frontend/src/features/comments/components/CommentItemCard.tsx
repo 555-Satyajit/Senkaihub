@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useRef, useState } from "react";
 import Link from "next/link";
 import { 
   ChevronDown, 
@@ -44,6 +44,8 @@ interface CommentItemCardProps {
   onEditComment?: (commentId: string, newContent: string) => Promise<void>;
   onDeleteComment?: (commentId: string) => Promise<void>;
   onTogglePin?: (commentId: string) => void;
+  /** `menuButton` opened the menu; focus goes back to it. */
+  onReport: (commentId: string, menuButton: HTMLElement | null) => void;
 }
 
 function errorText(err: unknown, fallback: string): string {
@@ -60,6 +62,7 @@ export function CommentItemCard({
   onEditComment,
   onDeleteComment,
   onTogglePin,
+  onReport,
 }: CommentItemCardProps) {
   const [showReplies, setShowReplies] = useState(false);
   const [visibleRepliesCount, setVisibleRepliesCount] = useState(10);
@@ -67,7 +70,7 @@ export function CommentItemCard({
   const [isEditing, setIsEditing] = useState(false);
   const [editContent, setEditContent] = useState(comment.content);
   const [showSpoiler, setShowSpoiler] = useState(!comment.isSpoiler);
-  const [reported, setReported] = useState(false);
+  const menuButton = useRef<HTMLButtonElement>(null);
   const [isSaving, setIsSaving] = useState(false);
   const [actionError, setActionError] = useState<string | null>(null);
 
@@ -112,11 +115,6 @@ export function CommentItemCard({
     } catch (err) {
       setActionError(errorText(err, "Could not delete the comment."));
     }
-  };
-
-  const handleReport = () => {
-    setReported(true);
-    setTimeout(() => setReported(false), 3000);
   };
 
   return (
@@ -170,6 +168,7 @@ export function CommentItemCard({
           <DropdownMenu>
             <DropdownMenuTrigger render={
               <Button 
+                ref={menuButton}
                 variant="ghost" 
                 size="icon" 
                 aria-label="More options"
@@ -230,11 +229,11 @@ export function CommentItemCard({
               {/* Report option (Available for non-authors, or as standard community reporting) */}
               {!isAuthor && (
                 <DropdownMenuItem
-                  onClick={handleReport}
+                  onClick={() => onReport(comment.id, menuButton.current)}
                   className="flex items-center gap-2 text-xs py-2 px-2.5 cursor-pointer rounded-lg text-muted-foreground hover:text-foreground hover:bg-secondary/80"
                 >
                   <Flag className="w-3.5 h-3.5" />
-                  <span>{reported ? "Reported to Clan mods" : "Report"}</span>
+                  <span>Report</span>
                 </DropdownMenuItem>
               )}
             </DropdownMenuContent>
@@ -421,6 +420,7 @@ export function CommentItemCard({
                     onEditComment={onEditComment}
                     onDeleteComment={onDeleteComment}
                     onTogglePin={onTogglePin}
+                    onReport={onReport}
                   />
                 ))}
                 {visibleRepliesCount < replyCount && (

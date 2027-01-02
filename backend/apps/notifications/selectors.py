@@ -5,16 +5,23 @@ from datetime import datetime
 from django.db.models import Q, QuerySet
 
 from apps.clans.models import Clan, ClanMembership
+from apps.notifications.groups import ABOUT_OWN_CLAN
 from apps.notifications.models import Notification
 from apps.posts.models import Post
 from apps.posts.selectors import _visibility_q
+from apps.users.visibility import hidden_among, not_hidden_q
 from common.cursors import decode_time_cursor, encode_cursor
 
 
 def visible_notifications(user) -> QuerySet[Notification]:
-    """The user's notifications, without those about a post they can no longer see."""
+    """The user's notifications, without those about a post they can no longer see, or about what
+    somebody did who is hidden from them by now."""
     posts = Post.objects.filter(_visibility_q(user))
-    return Notification.objects.filter(Q(post__isnull=True) | Q(post__in=posts), recipient=user)
+    return Notification.objects.filter(
+        Q(post__isnull=True) | Q(post__in=posts),
+        Q(kind__in=ABOUT_OWN_CLAN) | not_hidden_q(user, "actor"),
+        recipient=user,
+    )
 
 
 def unread_count(user) -> int:
@@ -37,8 +44,12 @@ def _clan_out(clan: Clan | None, own_clan_id: int | None) -> dict | None:
     }
 
 
-def _notification_out(notification: Notification, own_clan_id: int | None) -> dict:
+def _notification_out(
+    notification: Notification, own_clan_id: int | None, hidden: set[int]
+) -> dict:
     actor, post, data = notification.actor, notification.post, notification.data
+    if notification.actor_id in hidden:
+        actor = None
     return {
         "id": notification.pk,
         "kind": notification.kind,
@@ -55,6 +66,9 @@ def _notification_out(notification: Notification, own_clan_id: int | None) -> di
         "is_new_leader": data.get("leader_id") == notification.recipient_id,
         "has_bye": data.get("has_bye", False),
         "war_outcome": data.get("outcome"),
+        "about": data.get("about"),
+        "is_upheld": data.get("is_upheld"),
+        "reason": data.get("reason"),
         "is_read": notification.read_at is not None,
         "created_at": notification.created_at,
     }
@@ -76,9 +90,9 @@ def list_notifications(
         found.select_related("actor", "clan", "post").order_by("-created_at", "-pk")[: limit + 1]
     )
     page = rows[:limit]
-    own_clan_id = _own_clan_id(user)
+    own_clan_id, hidden = _own_clan_id(user), hidden_among(user, (row.actor_id for row in page))
     return {
-        "items": [_notification_out(row, own_clan_id) for row in page],
+        "items": [_notification_out(row, own_clan_id, hidden) for row in page],
         "next_cursor": encode_cursor("notifications", page[-1].created_at, page[-1].pk)
         if len(rows) > limit
         else None,
@@ -88,7 +102,8 @@ def list_notifications(
 def get_notification(user, notification_id: int) -> dict:
     """One notification as the list shows it. Raises DoesNotExist if the list wouldn't."""
     found = visible_notifications(user).select_related("actor", "clan", "post")
-    return _notification_out(found.get(pk=notification_id), _own_clan_id(user))
+    row = found.get(pk=notification_id)
+    return _notification_out(row, _own_clan_id(user), hidden_among(user, [row.actor_id]))
 
 
 def unread_notification(user, notification_id: int, *, since: datetime) -> dict | None:
@@ -97,4 +112,4 @@ def unread_notification(user, notification_id: int, *, since: datetime) -> dict 
         pk=notification_id, read_at__isnull=True, created_at__gte=since
     )
     row = found.select_related("actor", "clan", "post").first()
-    return row and _notification_out(row, _own_clan_id(user))
+    return row and _notification_out(row, _own_clan_id(user), hidden_among(user, [row.actor_id]))

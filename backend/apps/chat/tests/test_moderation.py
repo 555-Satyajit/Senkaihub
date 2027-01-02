@@ -222,7 +222,9 @@ def test_admin_can_delete_a_user_with_chat_rows(clan, room, leader, member, admi
     assert admin.post(url, {"post": "yes"}).status_code == 302
     assert not User.objects.filter(pk=member.pk).exists()
     assert ChatMessage.objects.filter(room=room).count() == 2
-    assert ChatMessageReport.objects.get().body_snapshot == "mine"
+    # Both stay: what they reported without their name.
+    reports = ChatMessageReport.objects.order_by("pk").values_list("body_snapshot", "reporter")
+    assert list(reports) == [(other.body, None), ("mine", leader.pk)]
 
 
 @pytest.mark.parametrize("model", [ChatRoom, ChatMessage, ChatReadState, ChatMessageReport])

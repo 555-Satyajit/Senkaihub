@@ -4,6 +4,7 @@ from ninja import NinjaAPI
 
 from apps.chat.api import router as chat_router
 from apps.clans.api import router as clans_router
+from apps.exports.api import router as exports_router
 from apps.flags.api import router as flags_router
 from apps.media.api import router as media_router
 from apps.moderation.api import router as moderation_router
@@ -34,3 +35,4 @@ api.add_router("/chat", chat_router)
 api.add_router("/notifications", notifications_router)
 api.add_router("/tracker", tracker_router)
 api.add_router("/wars", wars_router)
+api.add_router("/exports", exports_router)

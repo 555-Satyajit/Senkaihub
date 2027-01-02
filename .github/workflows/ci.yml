@@ -106,4 +106,6 @@ jobs:
       - name: Postgres-only tests
         env:
           TEST_DATABASE_URL: postgres://senkaihub:senkaihub@localhost:5432/senkaihub
-        run: pytest -q apps/media/tests/test_phash.py apps/clans/tests/test_concurrency.py
+        run: >-
+          pytest -q apps/media/tests/test_phash.py apps/clans/tests/test_concurrency.py
+          apps/users/tests/test_concurrency.py

@@ -1,6 +1,7 @@
 """The only module that talks to Cloudflare R2, through its S3-compatible API."""
 
 from functools import cache
+from typing import BinaryIO
 
 import boto3
 from botocore.config import Config
@@ -65,11 +66,12 @@ def presigned_put_url(
     )
 
 
-def presigned_private_url(key: str, *, expires_in: int) -> str:
-    """A link that shows one private file until it expires."""
-    return _client().generate_presigned_url(
-        "get_object", Params={"Bucket": private_bucket(), "Key": key}, ExpiresIn=expires_in
-    )
+def presigned_private_url(key: str, *, expires_in: int, filename: str = "") -> str:
+    """A link that shows one private file until it expires, or saves it under `filename`."""
+    params = {"Bucket": private_bucket(), "Key": key}
+    if filename:
+        params["ResponseContentDisposition"] = f'attachment; filename="{filename}"'
+    return _client().generate_presigned_url("get_object", Params=params, ExpiresIn=expires_in)
 
 
 def download(key: str, *, max_bytes: int, private: bool = False) -> bytes:
@@ -90,7 +92,12 @@ def download(key: str, *, max_bytes: int, private: bool = False) -> bytes:
 
 
 def upload(
-    key: str, data: bytes, *, content_type: str, cache_control: str, private: bool = False
+    key: str,
+    data: bytes | BinaryIO,
+    *,
+    content_type: str,
+    cache_control: str,
+    private: bool = False,
 ) -> None:
     _client().put_object(
         Bucket=_bucket(private),

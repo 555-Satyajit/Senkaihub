@@ -1,5 +1,5 @@
 import { mapApiApexChampion } from "@/features/hall-of-fame";
-import type { Profile } from "../api/profile-api";
+import type { Profile, ProfileCard } from "../api/profile-api";
 import type { UserProfile } from "./profile-types";
 
 const countFormat = new Intl.NumberFormat("en-US");
@@ -25,6 +25,27 @@ export function toProfileView(profile: Profile): UserProfile {
     apexChampion: mapApiApexChampion(profile.apex_champion),
     isVerifiedArtist: profile.is_verified_artist,
     bio: profile.bio,
+    clanName: "",
+    level: "",
+    nextLevel: "",
+    levelProgress: 0,
+    posts: [],
+    achievements: [],
+  };
+}
+
+/** A private account as somebody sees it who isn't accepted: a picture and a name. */
+export function toPrivateView(card: ProfileCard): UserProfile {
+  return {
+    name: profileDisplayName(card),
+    handle: `@${card.username}`,
+    avatar: card.avatar_url,
+    bannerImage: "",
+    followers: "",
+    following: "",
+    shardsEarned: "",
+    isVerifiedArtist: false,
+    bio: "",
     clanName: "",
     level: "",
     nextLevel: "",

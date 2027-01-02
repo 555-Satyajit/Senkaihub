@@ -8,7 +8,7 @@ from django.test import Client
 
 from apps.flags.models import FeatureFlag
 from apps.notifications import preferences, services
-from apps.notifications.groups import GROUPS, Choice, Group
+from apps.notifications.groups import BELL_ONLY, GROUPS, Choice, Group
 from apps.notifications.models import Notification, NotificationChoice
 from apps.posts.services import add_comment
 from apps.posts.tests.factories import PostFactory
@@ -57,7 +57,7 @@ def notify(django_capture_on_commit_callbacks, published):
 
 def test_every_kind_has_exactly_one_group():
     grouped = [kind for rule in GROUPS.values() for kind in rule.kinds]
-    assert sorted(grouped) == sorted(Kind.values)
+    assert sorted([*grouped, *BELL_ONLY]) == sorted(Kind.values)
     assert set(GROUPS) == set(Group)
     assert all(rule.default in rule.choices for rule in GROUPS.values())
 

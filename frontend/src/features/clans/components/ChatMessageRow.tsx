@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
 import Link from "next/link";
+import { Button } from "@/components/ui/button";
 import { displayName } from "../model/clan-labels";
 import { messageTime, type ChatEntry } from "../model/message-groups";
 import { ChatMessageText } from "./ChatMessageText";
@@ -9,6 +10,10 @@ interface ChatMessageRowProps {
   isOwn: boolean;
   /** Show sender name at the top of the first bubble in another member's group. */
   showAuthor?: boolean;
+  /** Somebody the viewer blocked wrote it: `onShow` opens it. Missing for everybody else. */
+  onShow?: () => void;
+  /** The same for the message it quotes, which opens together with this one. */
+  isQuoteHidden?: boolean;
   /** Scroll to and briefly highlight the quoted message when tapped. */
   onJumpToQuote?: (messageId: number) => void;
   /** Reply, report and the like. */
@@ -22,6 +27,8 @@ export function ChatMessageRow({
   entry,
   isOwn,
   showAuthor = false,
+  onShow,
+  isQuoteHidden = false,
   onJumpToQuote,
   actions,
   status,
@@ -53,7 +60,7 @@ export function ChatMessageRow({
             </Link>
           )}
 
-          {quote && (
+          {quote && !onShow && (
             <button
               type="button"
               onClick={() => onJumpToQuote?.(quote.id)}
@@ -75,14 +82,31 @@ export function ChatMessageRow({
                 >
                   {displayName(quote.author)}
                 </span>
-                <span className="line-clamp-2">{quote.body ?? "Message deleted"}</span>
+                <span className="line-clamp-2">
+                  {isQuoteHidden
+                    ? "Message from a blocked account"
+                    : (quote.body ?? "Message deleted")}
+                </span>
               </span>
             </button>
           )}
 
           <div className="flex flex-wrap items-end justify-between gap-x-3 gap-y-0.5">
             <span className="min-w-0 flex-1">
-              {body === null ? (
+              {onShow ? (
+                <span className="flex flex-wrap items-center gap-x-2 text-muted-foreground italic">
+                  Message from a blocked account
+                  <Button
+                    type="button"
+                    variant="link"
+                    size="sm"
+                    onClick={onShow}
+                    className="h-auto p-0 not-italic"
+                  >
+                    Show
+                  </Button>
+                </span>
+              ) : body === null ? (
                 <span
                   className={
                     isOwn ? "italic text-primary-foreground/75" : "italic text-muted-foreground"

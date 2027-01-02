@@ -1,12 +1,12 @@
 import { ApiRequestError } from "@/lib/api/errors";
 import type { EditProfileField } from "./edit-profile-schema";
 
-export type ProfileLoadState = "private" | "not_found" | "error";
+export type ProfileLoadState = "private" | "blocked" | "not_found" | "error";
 
 /** Why a profile failed to load. Anything other than 403/404 is worth retrying. */
 export function profileLoadState(error: unknown): ProfileLoadState {
   if (error instanceof ApiRequestError) {
-    if (error.status === 403) return "private";
+    if (error.status === 403) return error.body?.code === "blocked_by_you" ? "blocked" : "private";
     if (error.status === 404) return "not_found";
   }
   return "error";

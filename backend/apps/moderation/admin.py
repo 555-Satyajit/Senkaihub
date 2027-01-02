@@ -7,7 +7,8 @@ from apps.clans.admin import DeletedWithUserAdmin
 from common.errors import RuleViolation
 
 from .clan_report_services import resolve_clan_report
-from .models import ClanReport, IntegritySignal, Report, Strike
+from .member_report_services import remove_reported_comment, resolve_member_report
+from .models import ClanReport, IntegritySignal, MemberReport, Report, Strike
 from .queue_services import (
     QueueAction,
     decide_post,
@@ -162,6 +163,57 @@ class ClanReportAdmin(DeletedWithUserAdmin):
     @admin.action(description="Dismiss selected reports", permissions=["resolve"])
     def dismiss_reports(self, request, queryset):
         self._resolve(request, queryset, confirmed=False)
+
+
+@admin.register(MemberReport)
+class MemberReportAdmin(DeletedWithUserAdmin):
+    """Reports about people and comments. The text is the one that was reported, even if it has
+    been edited or deleted since. Whoever reported it is told the decision."""
+
+    list_display = (
+        "id",
+        "status",
+        "about",
+        "reason",
+        "person",
+        "comment_snapshot",
+        "note",
+        "reporter",
+        "created_at",
+    )
+    list_filter = ("status", "about", "reason")
+    search_fields = ("person__username", "comment_snapshot", "reporter__username")
+    list_select_related = ("person", "reporter")
+    actions = ["confirm_reports", "dismiss_reports", "remove_comments"]
+
+    def has_resolve_permission(self, request):
+        return request.user.has_perm("moderation.change_memberreport")
+
+    def _resolve(self, request, queryset, *, confirmed: bool) -> None:
+        done = "Confirmed" if confirmed else "Dismissed"
+        resolved = 0
+        for report in queryset:
+            if resolve_member_report(report.pk, confirmed=confirmed, by=request.user):
+                self.log_change(request, report, done)
+                resolved += 1
+        self.message_user(request, f"{done} {resolved} report(s).")
+
+    @admin.action(description="Confirm selected reports", permissions=["resolve"])
+    def confirm_reports(self, request, queryset):
+        self._resolve(request, queryset, confirmed=True)
+
+    @admin.action(description="Dismiss selected reports", permissions=["resolve"])
+    def dismiss_reports(self, request, queryset):
+        self._resolve(request, queryset, confirmed=False)
+
+    @admin.action(description="Confirm, and remove the reported comments", permissions=["resolve"])
+    def remove_comments(self, request, queryset):
+        removed = 0
+        for report in queryset:
+            if remove_reported_comment(report, by=request.user):
+                self.log_change(request, report, "Removed the comment")
+                removed += 1
+        self.message_user(request, f"Removed {removed} comment(s).")
 
 
 @admin.register(Strike)

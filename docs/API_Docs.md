@@ -87,7 +87,7 @@
   * **Never trust client validation:** Frontend validates with Zod (`onboarding-schema.ts`) for instant UX, **and** Django re-validates everything in `services.complete_onboarding` (because an attacker can bypass the UI and send raw `curl` requests).
   * **Race condition & `409 Conflict`:** Even if `username-availability` returned `available: true` 1 second ago, two users might submit the same username at the exact same millisecond. PostgreSQL's `UNIQUE` constraint catches this, and Django returns **`409 Conflict`** (resource already exists) instead of `400 Bad Request` (malformed input).
   * **Minimum age:** The server decides, with today's date in UTC. Somebody who turns 16 today may sign up. The form doesn't say which age passes before it is sent, and the refusal comes only from the API.
-  * **Too young, new account:** The user row is deleted in the same transaction, with the email address and the Google link, together with the person's sessions (Google's id for them is in the session data). The page then explains it. Nothing is kept, so they can sign in with Google again.
+  * **Too young, new account:** The user row is deleted in the same transaction, with the email address and the Google link, together with the person's sessions (Google's id for them is in the session data). The page then explains it. Nothing is kept, so they can sign in with Google again. The only exception is the record of an earlier strike or ban, which stays (Step 40).
   * **Too young, older account:** The account is locked (`is_active = false`) and signed out, but nothing is erased, because it may have posts or clans. The date is kept, so that support can see the reason and correct it in the Django admin. Signing in again leads to `/login?error=account_locked`.
   * **Both `sessionid` + `X-CSRFToken` required:** Missing `sessionid` $\rightarrow$ `401`; missing/bad `X-CSRFToken` $\rightarrow$ `403`.
 
@@ -133,15 +133,15 @@ cd frontend; pnpm test -- --run
 * **Endpoint:** `GET /api/users/{username}/profile`
 * **Status Codes:**
   * `200 OK` (returns `ProfileOut`: `username`, `display_name`, `bio`, `avatar_url`, `banner_url`, `is_private`, `shards_earned`, `followers_count`, `following_count`, `is_following`, `apex_champion` (`{ count, best_rank, latest_period_type, latest_period_key } | null`), `is_verified_artist`, `artist_links` (verified links only: `[{ platform, handle, profile_url }]`, see Step 18), `date_joined`)
-  * `403 Forbidden` (profile has `is_private=True` and viewer is not the owner)
-  * `404 Not Found` (username does not exist)
+  * `403 Forbidden` (`private_profile`: the account is private and the viewer is neither its owner nor an accepted follower, see Step 38; `blocked_by_you`: the viewer blocked them, see Step 37)
+  * `404 Not Found` (username does not exist, or they blocked the viewer)
 * **Where it lives:**
   * **Backend:** `backend/apps/users/api.py` (`get_profile`, `auth=None`), `backend/apps/users/schemas.py` (`ProfileOut`), `backend/apps/users/models.py` (`User`, `Follow`)
   * **Frontend:** `frontend/src/app/profile/[username]/page.tsx`, `frontend/src/features/profile/api/profile-api.ts` (`fetchProfile`), `frontend/src/features/profile/hooks/use-profile.ts` (`useProfile`), `frontend/src/features/profile/containers/ProfileContainer.tsx`, `frontend/src/features/profile/components/ProfileHeaderCard.tsx` (shows `ApexChampionBadge` at `size="md"` next to the display name when `apexChampion` is non-null, linking to `/apex?tab=hall-of-fame&period=...&key=...`)
 * **How it works & Security (Interview-Grade):**
   * **Cache-Aside with Valkey (`TTL = 300s`):** `get_profile` checks `cache.get("profile:{username}")` first (guarded so a Valkey outage degrades cleanly to PostgreSQL). On cache miss, it queries PostgreSQL—including one batched `champion_summaries_for_users` query for `apex_champion`—and stores the profile in Valkey with a 5-minute TTL (required because Valkey runs `volatile-lru`). `invalidate_hof_cache` clears `profile:{username}` when a user wins a Hall of Fame slot, and the artist link services and the User admin clear it when verification changes. Cached profiles that lack a newer field (`PROFILE_CACHE_ADDED_KEYS`) are ignored and rebuilt. Shard recounts and verification changes also set a new `profile:{username}:ver` (TTL 600 s). A cached profile is only used under the version it was read with, so a reader that started before the change can't bring old data back.
   * **Why `email` is never in `ProfileOut`:** Public profile endpoints must never leak private PII like `email`. Only `/api/users/me` (`MeOut`) returns `email` to the authenticated owner.
-  * **Privacy Gate (`403`):** Even when cached, `get_profile` checks `profile["is_private"]` against `request.user.id` so private profiles are blocked for everyone except the owner.
+  * **Privacy Gate (`403`):** Even when cached, `get_profile` checks `profile["is_private"]` and the viewer's follow on every request, so a private profile is only for its owner and accepted followers. The switch clears the cached profile at once and again after the commit.
   * **Maintained `shards_earned`:** `User.shards_earned` stores the authoritative count of Soul Shards earned across the user's posts (`Post.apex_shards_count`, so only shards that count for The Apex: from other users at trust level 1 or higher, see Step 12) and non-deleted comments (`CommentSoulShard` where `user != comment.author`, at any trust level). Self-shards are excluded. It can therefore be lower than the likes shown on the user's posts. It is kept up to date by the shard flush tasks (`flush_soul_shards_task`, `flush_comment_soul_shards_task`), the synchronous fallback paths when Valkey is unavailable, and post/comment delete flows, invalidating `profile:{username}` on commit.
 
 ---
@@ -168,16 +168,16 @@ cd frontend; pnpm test -- --run
   * Follow: `POST /api/users/{username}/follow`
   * Unfollow: `DELETE /api/users/{username}/follow`
 * **Status Codes:**
-  * `204 No Content` (followed / unfollowed)
+  * `204 No Content` (followed / unfollowed; for a private account: asked / withdrawn, see Step 38)
   * `400 Bad Request` (cannot follow yourself)
   * `401 Unauthorized` (not logged in)
   * `403 Forbidden` (`onboarding_required`, see Step 3)
-  * `404 Not Found` (target username does not exist)
+  * `404 Not Found` (target username does not exist, or there is a block between the two, see Step 37)
 * **Where it lives:**
-  * **Backend:** `backend/apps/users/api.py` (`follow_user`, `unfollow_user`), `backend/apps/users/models.py` (`Follow` with `UniqueConstraint(fields=["follower", "following"])`), `backend/apps/users/migrations/0005_follow_model.py`
+  * **Backend:** `backend/apps/users/api.py` (`follow_user`, `unfollow_user`), `backend/apps/users/follow_services.py`, `backend/apps/users/models.py` (`Follow` with `UniqueConstraint(fields=["follower", "following"])`), `backend/apps/users/migrations/0005_follow_model.py`
   * **Frontend:** `frontend/src/features/profile/api/profile-api.ts` (`followUser`, `unfollowUser`), `frontend/src/features/profile/hooks/use-profile.ts` (`useFollowUser`, `useUnfollowUser`), `frontend/src/features/profile/components/ProfileHeaderCard.tsx`
 * **How it works & Security (Interview-Grade):**
-  * **Idempotency & Race Conditions:** `Follow.objects.get_or_create(...)` paired with PostgreSQL's `UniqueConstraint(follower, following)` prevents duplicate follow rows even if a user double-clicks.
+  * **Idempotency & Race Conditions:** Both users' rows are locked first (`lock_pair`, Step 37). Paired with PostgreSQL's `UniqueConstraint(follower, following)`, that prevents duplicate follow rows even if a user double-clicks.
   * **Self-Follow Guard:** Rejects `target.id == request.auth.id` with `400 Bad Request`.
   * **Guest Guard:** If a signed-out visitor clicks **Follow** or **Message**, the UI shows an inline warning (`"Please sign in to follow users."` / `"Please sign in to message users."`) instead of firing an unauthenticated mutation.
 
@@ -240,6 +240,7 @@ cd frontend; pnpm test -- --run
   * Toggle Soul Shard: `POST /api/posts/{public_id}/shard` -> `{ "sharded": bool, "likes_count": int }`
   * Vote on poll: `POST /api/posts/{public_id}/vote` with `{ "option_id": <int> }`
   * Toggle bookmark: `POST /api/posts/{public_id}/bookmark` -> `{ "bookmarked": bool }`
+  * Saved posts: `GET /api/posts/saved?cursor=` (session, onboarding required) -> `{ "items": FeedPostOut[], "next_cursor" }`, 10 per page, the latest saved first. Only ever the caller's own. It filters with `_visibility_q`, and also leaves out posts held or excluded from The Apex; they come back if released. `400` `invalid_cursor`. Shown by `features/settings/containers/SavedPostsContainer.tsx`
   * List comments (cursor-paginated): `GET /api/posts/{public_id}/comments?cursor=<token>&limit=20` (`limit` 1–50)
   * Add comment / WhatsApp-style reply: `POST /api/posts/{public_id}/comments` (optional `Idempotency-Key: <uuid>` header) with `{ "content": "<1..1000 chars>", "reply_to_id": <int|null> }`
   * Edit comment: `PATCH /api/posts/comments/{comment_id}` with `{ "content": "<1..1000 chars>" }`
@@ -475,6 +476,7 @@ cd frontend; pnpm test -- --run
   - While banned, an author's posts stay in the feed but leave The Apex: `eligible_author_q` / `is_author_apex_eligible` (ranking), live checks on every gallery read and on the feed boost, the review of provisional Hall of Fame entries, and `403` `apex_banned` on opting in (Steps 11 and 12). Hall of Fame entries that are already published stay until an admin revokes them. The ban isn't exposed in any API response.
   - **Double clicks:** the strike goes through `decide_post`, which locks the post and needs open signals the admin has seen. A second click finds none (`already_reviewed`, 409).
   - Admin: "Moderation → Strikes" adds a strike by hand or revokes one; strikes can't be edited. The signals list has a "Confirm + strike author" action, which gives one strike per post and needs all of that post's open signals selected. It skips posts whose only evidence is AI use they didn't hide. The queue shows each author's active strikes and links to users who reached the limit.
+  - **Deleted accounts:** Active strikes, an Apex ban and a lock outlive the account as a `KeptRecord` that names nobody, and apply again if the person returns (Step 40).
   - **Env vars:** `STRIKE_DURATION_DAYS` (default `90`), `STRIKE_REVIEW_THRESHOLD` (`3`), `APEX_BAN_DAYS` (`30`).
 - **Trust Levels (`backend/apps/users/trust.py`):**
   - `compute_trust_level(...)` is pure. TL0: not onboarded, onboarded fewer than `TRUST_TL1_MIN_DAYS` ago, or no activity (activity = posts + non-deleted comments). TL1 otherwise. TL2: onboarded at least `TRUST_TL2_MIN_DAYS` ago, activity ≥ `TRUST_TL2_MIN_ACTIVITY`, and `reports_rejected <= max(TRUST_TL2_MAX_REJECTED_REPORTS, reports_upheld)`. TL3: `is_verified_artist` and at least TL1. Active strikes are subtracted (floor 0).
@@ -534,7 +536,7 @@ cd frontend; pnpm test -- --run
   * **After a Decision:** A new report never joins a signal an admin already decided. It opens a new one (`report:<reason>:2`, then `:3`), so admins see it, and only undecided reports count toward a hold. Dismissing a signal from its own admin page (`queue_services.decide_signal`) also releases a post held for `reports`, once no report signal is open or was confirmed since the hold. A detector signal that holds a post by itself (a HIGH `reverse_image_match`, a `shard_anomaly` with `holds`, a `provenance_conflict`) counts the same way, whichever is dismissed first.
   * **Reporter Accuracy:** When a report signal is resolved, in the queue or on its own, a receiver of `integrity_signal_resolved` adds 1 to `reports_upheld` (confirmed) or `reports_rejected` (dismissed) for each of its reporters, with `F()` in the resolving transaction. A signal resolves only once, so each report counts once. The nightly trust task reads both counters (Step 15).
   * **Concurrency:** `report_post` locks the post row, as `decide_post` does, so simultaneous reports can't miss each other's weight or land on a signal while it is being decided. Decisions then lock all affected reporters in id order, like the nightly trust job.
-  * **Rate Limit:** 20 accepted reports per user per 24 hours (`REPORTS_PER_DAY`), counted in Valkey under `moderation:reports:<user_id>` (24 h TTL). If Valkey is unavailable, the user's `Report` rows from the last 24 hours are counted instead.
+  * **Rate Limit:** 20 accepted reports per user per 24 hours (`REPORTS_PER_DAY`), about posts, people and comments together (Step 39), counted in Valkey under `moderation:reports:<user_id>` (24 h TTL). If Valkey is unavailable, the user's `Report` and `MemberReport` rows from the last 24 hours are counted instead.
   * **Admin:** "Moderation → Reports" lists reports read-only with their links and notes. Staff who may delete posts or users can delete the reports that go with them, without `moderation.delete_report`.
 
 ---
@@ -597,7 +599,7 @@ cd frontend; pnpm test -- --run
   * **Review:** The integrity queue (Step 15) shows a pending proof with its own **Approve** / **Reject** form, for staff with `moderation.change_integritysignal`. Only they get image links: presigned GET URLs that expire after 5 minutes. Approving is refused for an excluded post. A review never resolves signals or changes the Apex status.
   * **One at a Time:** A partial unique constraint allows one pending proof per post. After a rejection the author can send another; after an approval they can't.
   * **Losing the Badge:** A hold keeps it. Exclusion (`exclude_post`) removes it for good. The author isn't told about an exclusion. With no approved proof they can still submit; with one, the API (`proof_approved`) and the dialog only say the proof was already reviewed, whether or not the post was excluded later.
-  * **Deleting Files:** Rejecting a proof, or deleting its post or its author, deletes the files after the transaction commits. Failed deletes, including those of originals, are retried by the hourly purge while the upload's row exists. Deleting an account also deletes its unsubmitted proofs, but removes the rows, so there the delete is tried once. Uploads never confirmed are deleted after 1 hour, and ready ones never submitted after 24 hours. As a backstop, add an R2 lifecycle rule to the private bucket that deletes `uploads/` after a day. Approved proofs are kept as evidence for disputes.
+  * **Deleting Files:** Rejecting a proof, or deleting its post or its author, deletes the files after the transaction commits. Failed deletes, including those of originals, are retried by the hourly purge while the upload's row exists. The daily task that erases accounts (Step 40) deletes the files before the rows. Only when an admin deletes an account directly is the delete tried once. Uploads never confirmed are deleted after 1 hour, and ready ones never submitted after 24 hours. As a backstop, add an R2 lifecycle rule to the private bucket that deletes `uploads/` after a day. Approved proofs are kept as evidence for disputes.
   * **Frontend:** `frontend/src/features/verified-oc/` (dialog, form, rules in `model/proof.ts`) and `features/media/hooks/use-proof-uploads.ts` (up to 3 uploads side by side, each with its own retry and remove). Authors open **Verify as OC** from the menu on a feed card or the post page. The dialog reads the proof first, so it shows the form, "being reviewed", or that the last one was rejected. Previews are local object URLs.
 * **Env vars:** `R2_PRIVATE_BUCKET`.
 
@@ -756,6 +758,7 @@ cd frontend; pnpm test -- --run
   | Kind | Who gets it |
   |---|---|
   | `follow` | the followed person, once per follower, ever |
+  | `follow_request` | the owner of a private account. One per sender: asking again brings it back, at most once a day |
   | `comment`, `reply` | the post's author, and the author of the comment replied to; only `reply` if they are the same person |
   | `clan_application` | members with `review_applications`, at most once a day per applicant |
   | `clan_accepted`, `clan_rejected` | the applicant |
@@ -765,13 +768,16 @@ cd frontend; pnpm test -- --run
   | `war_matched` | members of a clan that got an opponent, or none this time (`has_bye`), once per war (Step 33) |
   | `war_cancelled` | members of the registered clans, once per war |
   | `war_result` | members of every clan in the war, once per war, with `war_outcome` (`win`, `loss`, `draw` or `bye`) |
+  | `report_decided` | whoever reported a person or a comment, with `about` and `is_upheld` (Step 39) |
+  | `content_removed` | whoever wrote a comment or chat message that an admin removed, with `about` and `reason`. Links to `/support` |
+  | `export_ready` | whoever asked for a copy of their data, once it can be downloaded (Step 41). Links to `/settings?section=data` |
 
-* **Groups:** What people choose by on the settings page. Every kind is in exactly one (`groups.py`; a test fails otherwise).
+* **Groups:** What people choose by on the settings page. Every kind is in exactly one (`groups.py`; a test fails otherwise), except `report_decided`, `content_removed` and `export_ready` (`BELL_ONLY`): these always reach the bell, never pop up, and have no row in Settings.
 
   | Group | Kinds | Default | Can be `off` |
   |---|---|---|---|
   | `comments` | `comment`, `reply` | `popup` | Yes |
-  | `followers` | `follow` | `bell` | Yes |
+  | `followers` | `follow`, `follow_request` | `bell` | Yes |
   | `clan_requests` | `clan_invited`, `clan_application`, `clan_accepted`, `clan_rejected` | `popup` | Yes |
   | `clan_changes` | `clan_role_changed`, `clan_kicked`, `clan_leader_changed`, `clan_disbanded` | `popup` | No |
   | `clan_wars` | `war_matched`, `war_cancelled`, `war_result` | `popup` | Yes |
@@ -779,7 +785,7 @@ cd frontend; pnpm test -- --run
   `popup` is the bell and a popup, `bell` only the bell, `off` neither. Only choices that were made are stored (`notifications_notificationchoice`); without one the default holds. `notify` reads the choices of all recipients in one query and leaves out those who turned the group off: nothing is created or announced, and an existing notification isn't updated or made unread again. What is already in the bell stays.
 * **Where it lives:** `backend/apps/notifications/` (`services.notify`, `selectors.py`, `tasks.py`; for settings `groups.py`, `preferences.py`, `popup_settings.py`; for push `push_devices.py`, `push_text.py`, `push_delivery.py`, `signals.py`).
 * **Frontend:** `frontend/src/features/notifications/`: `model/notification-view.ts` (sentence and link for each kind), `hooks/use-notifications.ts` (the unread count: asked again when a `notification.created` event arrives (Step 31), and every 60 seconds while the tab is visible in case none does; never when signed out. A changed count reloads the lists, and opening the bell always does), `containers/NotificationListener.tsx` (in the root layout, listens for the event), `containers/NotificationsContainer.tsx` (the page and the popover), used by `components/layout/top-header.tsx`.
-* **Settings page:** `/settings`, from the sidebar or, on phones, the button in the `/notifications` header. `frontend/src/features/settings/` holds the menu (`containers/settings-sections.ts`; a new row is one entry there): a list that opens a section below 1024 px, side by side from there. A row opens a section, leads to a page or an email, or does something, like "Log out". The groups are Account, Notifications, Popups, Support and about, and Log out. Account details (`AccountDetailsContainer`) shows the email and username. "Edit profile" opens `/profile?edit=1`, where `ProfileContainer` shows its dialog. The notification sections come from `features/notifications/`: `NotificationGroupsContainer` ("What you get"), `PopupSettingsContainer` ("Popups": this device, hidden details) and `PopupTimesContainer` ("Pause and quiet hours"). The rows and cards are in `components/settings/`.
+* **Settings page:** `/settings`, from the sidebar or, on phones, the button in the `/notifications` header. `frontend/src/features/settings/` holds the menu (`containers/settings-sections.ts`; a new row is one entry there): a list that opens a section below 1024 px, side by side from there. A row opens a section, leads to a page or an email, or does something, like "Log out". The groups are Account, Privacy and safety, Notifications, Popups, Content, Support and about, Log out, and Danger zone. `/settings?section=<name>` opens a section. Account details (`AccountDetailsContainer`) shows the email and username. "Edit profile" opens `/profile?edit=1`, where `ProfileContainer` shows its dialog. The notification sections come from `features/notifications/`: `NotificationGroupsContainer` ("What you get"), `PopupSettingsContainer` ("Popups": this device, hidden details) and `PopupTimesContainer` ("Pause and quiet hours"). The rows and cards are in `components/settings/`.
   * **Saving:** Each change is saved at once, one after the other (`hooks/use-notification-settings.ts`). Until the answer arrives the page shows the saved settings with the change on top, so when saving fails the old value comes back by itself, with a message.
   * **Times:** A time field is saved when it is left, or a second after the last change. Every change to the quiet hours also saves the browser's time zone. When a timed pause should be over, a timer asks for the settings once more, and the server's clock decides whether it is.
   * The "Notifications" and "Popups" groups are hidden while `notifications` is off, and "Popups" also until the server has said that it can send pushes. The other groups never wait for that.
@@ -798,7 +804,7 @@ cd frontend; pnpm test -- --run
   * **Shared browsers:** Popups end with the session. The browser remembers who turned push on. Signing out unsubscribes it, and so does the next page load after somebody else has signed in. When a session expires (after two weeks) the server stops sending, and popups come back by themselves once the same person signs in again. On load, the same person's subscription is saved again in case the browser renewed it.
   * **iPhone and iPad:** Push needs iOS 16.4 or later and the site added to the Home Screen (`src/app/manifest.ts`, icons in `public/icons/` and `src/app/apple-icon.png`). In a Safari tab the steps are shown instead of the switch.
 * **How it works & Security (Interview-Grade):**
-  * **One function:** Any app calls `notify(recipient_ids, kind, actor=, clan=, post=, data=, dedupe_key=, replace=)`. Rows are written after the commit, so a rolled-back action notifies nobody, and a failure is logged without breaking the action. Nobody is told about their own action.
+  * **One function:** Any app calls `notify(recipient_ids, kind, actor=, clan=, post=, data=, dedupe_key=, replace=)`. Rows are written after the commit, so a rolled-back action notifies nobody, and a failure is logged without breaking the action. Nobody is told about their own action, or about somebody hidden from them (Step 37).
   * **No duplicates:** `(recipient, dedupe_key)` is unique when the key isn't empty. That is how following, unfollowing and following again notifies once. With `replace=True` the existing one gets the new content instead, and turns unread again at most once a day.
   * **Live:** Each new notification, and a replaced one that turns unread again, sends `notification.created` with its `id` and `kind` to the recipient's event stream. A dropped duplicate sends nothing.
   * **Nothing leaks:** Notifications about a post the reader can no longer see are left out of the list and the count (`_visibility_q`, Step 12). Comment text isn't stored. `clan` is `null` while the clan is suspended, except for its members, and its `slug` is `null` once it is disbanded. Rejections and removals don't name the officer.
@@ -1100,3 +1106,109 @@ cd frontend; pnpm test -- --run
 * **How it works & Security (Interview-Grade):**
   * **Counting again changes nothing:** Results are counted from the votes and the table is rebuilt from the matches, never added up. After voiding votes or excluding a post of a published war, "Recalculate the results" in the admin corrects the war, the season and its awards. Deleting a post or disbanding a clan later changes no result.
   * **Privacy** is checked on each request: a private artist is `null` with `private_creator: true`, a hidden or disbanded clan is `null`.
+
+---
+
+## Step 37: Block Somebody
+* **Endpoints** (session + onboarding; writes also need CSRF):
+  * `POST /api/users/{username}/block`: `204`, also when they are blocked already. Ends the follows in both directions.
+  * `DELETE /api/users/{username}/block`: `204`, also when they aren't blocked. The follows don't come back.
+  * `GET /api/users/me/blocks`: `[{ username, display_name, avatar_url }]`, the people the caller blocked, latest first. Nobody can ask who blocked them.
+* **Status Codes:** `400` `invalid` (oneself), `401`, `403` `onboarding_required`, `404` `not_found`
+* **What a block does**, whichever of the two did it:
+  * Neither sees the other's profile, posts or comments while signed in. Posts are missing from every list and answer `404`. A reply to a hidden comment stays, without the quote. Comment and reply counts leave hidden ones out.
+  * Neither can follow or ask to follow, comment on, reply to or directly invite the other.
+  * Neither gets notifications about what the other does, and older ones disappear. The exception is the group `clan_changes` (Step 25), which nobody can turn off: it arrives with `actor: null`.
+  * In the Hall of Fame and in war results the other is a "private creator", as a private account is.
+  * Clan membership, clan chat and wars stay as they are. Whoever chooses a lineup still sees every sealed entry.
+* **Nobody is told:** For the blocked person every endpoint answers as it does for a name or id that doesn't exist. The one who blocked gets `403` `blocked_by_you` for the profile, so that the page can offer to unblock.
+* **Clan chat:** The one part that happens in the browser. Messages are sent to the whole clan as before, and `ChatMessageRow` keeps those of blocked people closed behind "Show".
+* **Where it lives:** `backend/apps/users/visibility.py` (the rule), `block_services.py`, `models.Block`. **Frontend:** `features/privacy/` (requests), `features/profile/containers/ProfileMenuContainer.tsx`, `features/settings/containers/BlockedAccountsContainer.tsx`.
+* **How it works & Security (Interview-Grade):**
+  * **One rule:** `not_hidden_q(viewer, field)` filters any query by a link to a user, without a query of its own. `_visibility_q` (Step 12) contains it, so everything that reads posts follows it.
+  * **Shared caches hold nothing of it:** The comment page, the first gallery page, Hall of Fame rows and the public profile are cached once for everybody and filtered afterwards (`hidden_user_ids`). If somebody hidden is on a cached comment page, the viewer gets one loaded for them, so pages stay full and the cursors work. The gallery skips pages that end up empty.
+  * **Races:** Following and blocking lock both users' rows, in the order of their ids. A follow can't slip in beside a block, and two people who block each other at once can't deadlock.
+
+---
+
+## Step 38: Private Accounts and Follow Requests
+* **Endpoints** (session + onboarding, writes also CSRF; only the card is public):
+  * `PATCH /api/users/me/profile` with `{ "is_private": bool }`: the switch (Step 8).
+  * `GET /api/users/{username}/card`: `{ username, display_name, avatar_url, is_private, is_requested }`. All that somebody who isn't accepted gets of a private account.
+  * `POST /api/users/{username}/follow`: asks, if the account is private. `DELETE` withdraws (Step 9).
+  * `GET /api/users/me/follow-requests?cursor=` and `GET /api/users/me/followers?cursor=`: `{ items: [{ username, display_name, avatar_url }], next_cursor }`, 20 per page, latest first. Only ever the caller's own.
+  * `POST /api/users/me/follow-requests/{username}/accept`, `DELETE /api/users/me/follow-requests/{username}` (decline), `DELETE /api/users/me/followers/{username}` (remove): `204`. Nobody is told of a decline or a removal.
+* **Status Codes:** `400` `invalid_cursor`, `401`, `403` `onboarding_required`, `404` `not_found` or `follow_request_not_found` (withdrawn, or answered already)
+* **Rules:**
+  * Posts and the profile of a private account are for its owner and accepted followers. Its comments on other people's posts stay visible. The Apex and clan war rules for private accounts are unchanged.
+  * Going public accepts everybody who waits, in the same transaction. Going private keeps the followers.
+  * A block deletes requests in both directions.
+* **Where it lives:** `backend/apps/users/follow_services.py`, `models.FollowRequest`, `selectors.py` (lists). **Frontend:** `features/settings/containers/PrivateAccountContainer.tsx`, `features/privacy/hooks/use-followers.ts`, `features/profile/containers/ProfileContainer.tsx`. The notification opens `/settings?section=private`.
+* **How it works & Security (Interview-Grade):**
+  * **Races:** Asking, answering and blocking lock both users' rows, and the switch writes the owner's. So a request at the moment the account goes public is either accepted with the others or becomes a follow, and two requests at once create one.
+
+---
+
+## Step 39: Report a Person or a Comment
+* **Endpoints** (session + CSRF, onboarding required):
+  * `POST /api/moderation/person-reports` with `{ "username", "reason", "note"? }`. `reason`: `offensive`, `impersonation`, `politics_religion`, `harassment`, `spam`, `other`.
+  * `POST /api/moderation/comment-reports` with `{ "comment_id", "reason", "note"? }`. `reason`: the same without `impersonation`.
+* **Status Codes:** `201` `{ "id" }`, `400` `own_report` or `note_too_long` (500 characters), `401`, `403`, `404` `not_found` or `comment_not_found` (also when the reporter can't see it), `409` `already_reported` (an open report of the same), `422`, `429` `too_many_reports` (the limit of Step 17, shared)
+* **How it works & Security (Interview-Grade):**
+  * **Evidence:** `MemberReport` keeps the comment's text as it was reported (`comment_snapshot`). Editing, deleting or erasing the comment doesn't change it.
+  * **Who can be reported:** Only what the reporter can see. Somebody they blocked can still be reported as a person. Somebody who blocked them answers like a name that doesn't exist.
+  * **Deciding:** "Moderation → Member reports" in the admin: confirm, dismiss, or confirm and remove the comment, which also confirms the other open reports about it. Nothing happens automatically: no strike, no hold, no change to the trust level.
+  * **Who is told:** The reporter gets `report_decided`, without a name. Whoever wrote a removed comment gets `content_removed` with the reason and the way to appeal (`/support`), never that or by whom it was reported. That also holds for comments removed from the comment list in the admin, and for chat messages removed by an admin (Step 32).
+* **Where it lives:** `backend/apps/moderation/` (`member_report_services.py`, `models.MemberReport`, `admin.MemberReportAdmin`). **Frontend:** `features/report/` (`ReportSimpleDialogContainer` is shared with clan reports), opened from `ProfileMenuContainer` and `CommentThreadContainer`.
+
+---
+
+## Step 40: Delete an Account
+* **Endpoints** (session + CSRF):
+  * `POST /api/users/me/deletion` (onboarding required) with `{ "confirm_username" }`: `204`. Hides the account now, to be erased after 30 days, and signs its owner out everywhere.
+  * `DELETE /api/users/me/deletion`: `200` with the same body as `GET /api/users/me`. Keeps the account. Works without onboarding, because that is how the account answers meanwhile.
+  * `GET /api/users/me` has `erased_from`: the time after which it can't be kept any more, or `null`.
+* **Flag:** `account.deletion`, on by default. While it is off, `POST` answers `400` `FEATURE_DISABLED` and Settings has no "Delete account". `DELETE` and the daily task always work, so nobody is stuck.
+* **Status Codes:** `400` `username_mismatch`, `401`, `403`, `409` `leads_a_clan` (hand over or disband an active clan first) or `deletion_final` (the 30 days are over), `422`
+* **Meanwhile** (`User.deletion_requested_at` is set):
+  * Nobody sees the profile, posts, comments, quotes, chat messages, clan seat or name, and comment counts leave it out. Wins in the Hall of Fame and war results stay, without the name. `users/visibility.py` holds the rule, next to the one for blocks, and is applied after reading shared caches.
+  * Every session, open tab and popup device of the account ends. `needs_onboarding` is `true`, so each endpoint treats the owner like a visitor, and the website sends them to `/onboarding`, which offers to keep the account.
+  * They keep their seat in the clan, can't be made leader and aren't picked for a war. The username stays taken.
+* **After the 30 days:** Signing in with Google is refused with `account_deleted` until the daily task has erased the account. After that the same Google account can sign up again.
+* **Erasing** (`erase_deleted_accounts_task`, daily at 02:30 UTC; `users/erase_services.py`), in this order:
+  1. **Files.** Everything the person uploaded, in both buckets, and every data download. A crest or banner that a clan uses is copied first, to an address without the person's id, and the clan keeps the copy.
+  2. **What they did elsewhere.** Soul Shards, poll votes and comments on other people's posts, one post at a time. Each counter is counted again from the rows that are left, and the author's Soul Shards with it. Replies to their comments stay. They also leave the shard sets and logs in Valkey.
+  3. **Sessions**, which hold Google's id for them.
+  4. **The account**, in one transaction: their clan seat, posts, messages, reports and evidence about them with the copied text, the lines about them in the admin's history, and everything else that hangs on the row.
+* **What stays:** Places in the Hall of Fame (rank, numbers and category, without the name, title and picture), war results and votes without the voter, and reports they made about others, without their name.
+* **Record of a strike, ban or lock** (`moderation/kept_records.py`, `KeptRecord`): Kept only when the account has an active strike, an Apex ban or is locked by an admin. It holds a keyed hash of the Google account's id, the reasons and dates of the strikes, the end of the ban, and whether it was locked. No name, email or content.
+  * **Coming back** with the same Google account: strikes and ban apply to the new account again. A locked person is refused with `account_locked`.
+  * **Until:** the last strike or ban runs out, or 2 years (`LOCKED_RECORD_DAYS`) after erasing a locked account. `purge_kept_records_task` (daily at 02:15 UTC) deletes it then.
+  * It is written whenever a user row is deleted, in the admin too. An account locked only because its owner is too young leaves none.
+* **How it works & Security (Interview-Grade):**
+  * **Not `is_active`:** That field means "locked by an admin, or too young". Keeping an account never changes it, so nobody unlocks themselves by deleting and coming back.
+  * **Signing out everywhere:** `User.session_version` is part of the hash that Django compares with each session. Raising it refuses all of them at once, without reading the sessions of others.
+  * **Races:** Asking locks the clan before the user, like every change of a clan's leader. So nobody is handed a clan while their account goes. Keeping an account is refused from the same moment that the task may take it, and both lock the user.
+  * **Going on after a failure:** Steps 1 to 3 can be repeated. An upload's row keeps its keys until the files are gone, and the account goes only after them, so no file is forgotten. An account that fails is logged and tried again the next day, and the others don't wait for it.
+  * **Keyed hash:** Google's ids are numbers, so a plain hash could be reversed by trying them. `HMAC-SHA256(ACCOUNT_HASH_SECRET, ...)` can't be without the secret.
+* **Env vars:** `ACCOUNT_HASH_SECRET`, by default derived from `DJANGO_SECRET_KEY`. Set a long random value in production before the first account is erased. Changing it makes the existing records useless.
+* **Where it lives:** `backend/apps/users/deletion_services.py`, `erase_services.py`, `session_services.py`, `visibility.py`, `adapters.py`; `erase_services.py` in `posts`, `clans`, `wars` and `moderation`; `moderation/kept_records.py`. **Frontend:** `features/settings/containers/SettingsContainer.tsx` ("Danger zone"), `features/auth/components/KeepAccountCard.tsx`.
+
+---
+
+## Step 41: Download My Data
+* **Endpoints** (session + onboarding; only ever the caller's own):
+  * `POST /api/exports/` (CSRF): `201` with an export. A Celery task builds the ZIP.
+  * `GET /api/exports/latest`: the newest export, or `null` before the first one and after it was deleted.
+  * `GET /api/exports/{id}/link`: `{ "url" }`, a presigned link to the file that works for 5 minutes. `Cache-Control: no-store`.
+  * An export is `{ status: "pending" | "ready" | "failed", created_at, next_request_at, file: { id, size, expires_at } | null }`. `status` is about the newest one. `file` can be downloaded, and may be an earlier one while the newest is being built or after it failed.
+* **Status Codes:** `401`, `403`, `404` `export_not_found` (somebody else's, not ready, or gone), `409` `export_in_progress`, `429` `export_too_soon` (one per day; a failed one doesn't count), `503` `export_unavailable` (no private bucket)
+* **The ZIP:** `data.json` and `images/`, with every processed image the person uploaded, proofs included. An image whose file is gone is listed in `missing_images`.
+* **How it works & Security (Interview-Grade):**
+  * **Nothing private of others:** `exports/contents.py` reads only what the person wrote, chose or did. Posts of others are public ids, and people are usernames that the person sees on the website too. Quoted messages, who reported them, report outcomes, strikes and the trust level are left out. So is the slot of a war entry until its war is published (Step 34).
+  * **New models:** Every link from a model to a user is in a section or in `LEFT_OUT`, with the reason. A test walks Django's model registry and fails when one is in neither. The same goes for the columns of the account.
+  * **Storage:** Only in `R2_PRIVATE_BUCKET`, as `exports/{random id}.zip`. Without that bucket the request fails; the public one is never used.
+  * **Failing:** The task is tried four times, then the export is `failed` and can be asked for again. Running it twice writes the same file and tells once.
+  * **Deleting:** After `DATA_EXPORT_DAYS` (7), or when a newer one is ready. `purge_exports_task` (hourly) deletes the file first and the row after it, so a failed delete is tried again. Deleting a person only takes their name off the row (`SET_NULL`), so the file's key is never lost.
+* **Env vars:** `R2_PRIVATE_BUCKET`.
+* **Where it lives:** `backend/apps/exports/`. **Frontend:** `features/settings/containers/DataExportContainer.tsx`, `features/privacy/hooks/use-data-export.ts`.

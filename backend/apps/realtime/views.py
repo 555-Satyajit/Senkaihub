@@ -7,9 +7,10 @@ A plain async view, because Ninja has no streaming responses. It needs an ASGI s
 import asyncio
 
 from asgiref.sync import sync_to_async
-from django.contrib.auth import get_user_model
+from django.contrib.auth import HASH_SESSION_KEY, get_user_model
 from django.db import connections
 from django.http import JsonResponse, StreamingHttpResponse
+from django.utils.crypto import constant_time_compare
 from django.views.decorators.http import require_GET
 
 from apps.clans.models import ClanMembership
@@ -57,9 +58,12 @@ def _signed_in_user(request) -> User | None:
 
 
 def _is_still_signed_in(user_id: int, session) -> bool:
+    user = get_user_model().objects.filter(pk=user_id, is_active=True).first()
     return (
-        session.exists(session.session_key)
-        and get_user_model().objects.filter(pk=user_id, is_active=True).exists()
+        user is not None
+        and session.exists(session.session_key)
+        # Differs once they were signed out everywhere.
+        and constant_time_compare(session.get(HASH_SESSION_KEY, ""), user.get_session_auth_hash())
     )
 
 

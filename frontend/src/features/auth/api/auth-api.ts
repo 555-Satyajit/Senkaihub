@@ -28,6 +28,21 @@ export async function addDateOfBirth(dateOfBirth: string): Promise<CurrentUser> 
   return data;
 }
 
+/** Hides the account now; it is erased 30 days later. The server ends every session. */
+export async function requestAccountDeletion(username: string): Promise<void> {
+  const { error } = await apiClient.POST("/api/users/me/deletion", {
+    body: { confirm_username: username },
+  });
+  if (error) throw error;
+}
+
+/** Calls the deletion off. */
+export async function keepAccount(): Promise<CurrentUser> {
+  const { data, error } = await apiClient.DELETE("/api/users/me/deletion");
+  if (error) throw error;
+  return data;
+}
+
 export async function checkUsernameAvailability(
   username: string,
   signal?: AbortSignal,

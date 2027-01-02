@@ -1,5 +1,8 @@
 "use client";
 
+import { useRef, useState } from "react";
+import { toast } from "@/components/ui/toast";
+import { ReportCommentDialogContainer } from "@/features/report";
 import { useCommentThread } from "../hooks/useCommentThread";
 import { useCurrentUser } from "@/features/auth";
 import { CommentItemCard } from "../components/CommentItemCard";
@@ -37,6 +40,20 @@ export function CommentThreadContainer({
     loadMoreError,
     loadMore,
   } = useCommentThread(postId);
+
+  const reportedFrom = useRef<HTMLElement | null>(null);
+  const [reportedId, setReportedId] = useState<number | null>(null);
+  const [isReporting, setIsReporting] = useState(false);
+
+  const report = (commentId: string, menuButton: HTMLElement | null) => {
+    if (!resolvedUsername) {
+      toast.add({ type: "error", title: "Sign in to report a comment." });
+      return;
+    }
+    reportedFrom.current = menuButton;
+    setReportedId(Number(commentId));
+    setIsReporting(true);
+  };
 
   return (
     <div className="flex flex-col gap-5 w-full">
@@ -103,6 +120,7 @@ export function CommentThreadContainer({
               onEditComment={editComment}
               onDeleteComment={deleteComment}
               onTogglePin={togglePinComment}
+              onReport={report}
             />
           ))
         )}
@@ -126,6 +144,15 @@ export function CommentThreadContainer({
           </div>
         )}
       </div>
+
+      {reportedId !== null && (
+        <ReportCommentDialogContainer
+          commentId={reportedId}
+          open={isReporting}
+          onOpenChange={setIsReporting}
+          returnFocusRef={reportedFrom}
+        />
+      )}
     </div>
   );
 }

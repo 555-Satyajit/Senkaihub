@@ -1,11 +1,9 @@
 import logging
 import re
 import uuid
-from datetime import date, timedelta
+from datetime import date
 
 from django.conf import settings
-from django.contrib.auth import SESSION_KEY
-from django.contrib.sessions.models import Session
 from django.core.cache import cache
 from django.db import IntegrityError, transaction
 from django.db.models import Count, IntegerField, OuterRef, Subquery, Sum
@@ -14,11 +12,13 @@ from django.utils import timezone
 
 from apps.media import selectors as media_selectors
 from apps.media import services as media_services
-from apps.notifications.models import Notification
-from apps.notifications.services import notify
 from apps.users import age, selectors
-from apps.users.models import Follow, User
+from apps.users.block_services import user_not_found
+from apps.users.follow_services import accept_waiting_requests
+from apps.users.models import User
+from apps.users.session_services import delete_sessions
 from apps.users.trust import compute_trust_level
+from apps.users.visibility import blocked_by, is_hidden
 from common.blocklist import contains_blocked_term
 from common.errors import RuleViolation
 
@@ -175,11 +175,7 @@ def _save_onboarding(user: User, username: str, avatar_url: str, date_of_birth: 
 
 def _erase_new_account(user: User) -> None:
     """Delete an account that never finished signing up. The email and Google link go with it."""
-    # Sessions don't refer to their user, and Google's id for the person is in them.
-    created_since = user.date_joined + timedelta(seconds=settings.SESSION_COOKIE_AGE)
-    sessions = Session.objects.filter(expire_date__gte=created_since)
-    own = [s.pk for s in sessions.iterator() if s.get_decoded().get(SESSION_KEY) == str(user.pk)]
-    Session.objects.filter(pk__in=own).delete()
+    delete_sessions(user)
     invalidate_profile_on_commit(user.username)  # made from the name or email Google gave us
     User.objects.filter(pk=user.pk).delete()
 
@@ -209,7 +205,12 @@ def update_profile(user: User, **fields) -> User:
             setattr(user, name, value)
         if fields:
             user.save(update_fields=list(fields))
+            # At once, for the answer to this request, and again after the commit: until then a
+            # reader could cache the old profile, which may have been public.
             cache.delete(selectors.profile_cache_key(user.username))
+            invalidate_profile_on_commit(user.username)
+        if fields.get("is_private") is False:
+            accept_waiting_requests(user)
         if fields.get("banner_url", old_banner) != old_banner:
             # Delete the replaced uploaded banner's file once the new one is committed.
             transaction.on_commit(lambda: media_services.discard_banner_url(user, old_banner))
@@ -217,12 +218,23 @@ def update_profile(user: User, **fields) -> User:
 
 
 def view_profile(username: str, viewer: User | None) -> dict:
-    """A profile as `viewer` may see it. Private profiles are visible to their owner only."""
+    """A profile as `viewer` may see it. A private one is for its owner and their followers.
+
+    Whoever blocked them is told so. To the one who was blocked, the other doesn't exist.
+    """
     profile = selectors.public_profile(username)
     if profile is None:
-        raise RuleViolation("not_found", "User not found.", status=404)
+        raise user_not_found()
     viewer_id = viewer.id if viewer is not None and viewer.is_authenticated else None
-    if profile["is_private"] and viewer_id != profile["id"]:
+    if is_hidden(viewer, profile["id"]):
+        if viewer_id is not None and blocked_by(viewer).filter(pk=profile["id"]).exists():
+            raise RuleViolation("blocked_by_you", "You blocked this account.", status=403)
+        raise user_not_found()
+    is_own = viewer_id == profile["id"]
+    is_following = (
+        viewer_id is not None and not is_own and selectors.is_following(viewer_id, profile["id"])
+    )
+    if profile["is_private"] and not (is_own or is_following):
         raise RuleViolation("private_profile", "This profile is private.", status=403)
 
     followers, following = selectors.follow_counts(profile["id"])
@@ -230,40 +242,21 @@ def view_profile(username: str, viewer: User | None) -> dict:
         **profile,
         "followers_count": followers,
         "following_count": following,
-        "is_following": bool(viewer_id)
-        and viewer_id != profile["id"]
-        and selectors.is_following(viewer_id, profile["id"]),
+        "is_following": is_following,
     }
 
 
-def _follow_target(username: str) -> User:
-    target = selectors.user_by_username(username)
-    if target is None:
-        raise RuleViolation("not_found", "User not found.", status=404)
-    return target
-
-
-def follow(follower: User, username: str) -> None:
-    target = _follow_target(username)
-    if target.id == follower.id:
-        raise RuleViolation("invalid", "Cannot follow yourself.")
-    # Follow requests do not exist yet, so private accounts cannot be followed at all.
-    if target.is_private:
-        raise RuleViolation("private_profile", "This profile is private.", status=403)
-    _, is_new = Follow.objects.get_or_create(follower=follower, following=target)
-    if is_new:
-        # The key outlives the follow, so following again later doesn't notify again.
-        notify(
-            [target.pk],
-            Notification.Kind.FOLLOW,
-            actor=follower,
-            dedupe_key=f"follow:{follower.pk}",
-        )
-
-
-def unfollow(follower: User, username: str) -> None:
-    target = _follow_target(username)
-    Follow.objects.filter(follower=follower, following=target).delete()
+def view_card(username: str, viewer: User | None) -> dict:
+    """The little that everybody may see of a private account: enough to ask to follow it."""
+    profile = selectors.public_profile(username)
+    if profile is None or is_hidden(viewer, profile["id"]):
+        raise user_not_found()
+    return {
+        **profile,
+        "is_requested": viewer is not None
+        and viewer.is_authenticated
+        and selectors.has_requested(viewer.pk, profile["id"]),
+    }
 
 
 def invalidate_profile_on_commit(username: str) -> None:

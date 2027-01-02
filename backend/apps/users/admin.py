@@ -12,7 +12,12 @@ from common.errors import RuleViolation
 
 @admin.register(User)
 class UserAdmin(BaseUserAdmin, ModelAdmin):
-    list_display = (*BaseUserAdmin.list_display, "trust_level", "is_verified_artist")
+    list_display = (
+        *BaseUserAdmin.list_display,
+        "trust_level",
+        "is_verified_artist",
+        "deletion_requested_at",
+    )
     list_filter = (*BaseUserAdmin.list_filter, "trust_level", "is_verified_artist")
     fieldsets = (
         *BaseUserAdmin.fieldsets,
@@ -31,6 +36,7 @@ class UserAdmin(BaseUserAdmin, ModelAdmin):
                 )
             },
         ),
+        ("Deletion", {"fields": ("deletion_requested_at",)}),
     )
     # The trust level is computed (nightly task or the action below); report counts come from
     # resolved reports and the ban from strikes.
@@ -40,6 +46,7 @@ class UserAdmin(BaseUserAdmin, ModelAdmin):
         "apex_banned_until",
         "reports_upheld",
         "reports_rejected",
+        "deletion_requested_at",
     )
     actions = ["recompute_trust_level"]
 

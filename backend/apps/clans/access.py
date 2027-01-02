@@ -9,6 +9,7 @@ from django.utils import timezone
 
 from apps.clans.models import Clan, ClanMembership, ClanRole
 from apps.clans.permissions import has_permission, outranks
+from apps.users.visibility import not_hidden_q
 from common.errors import RuleViolation
 
 
@@ -123,7 +124,7 @@ def _find_member(clan: Clan, username: str) -> ClanMembership:
         raise _member_not_found()
     membership = (
         ClanMembership.objects.select_related("user")
-        .filter(clan=clan, user__username__iexact=username)
+        .filter(not_hidden_q(None, "user"), clan=clan, user__username__iexact=username)
         .first()
     )
     if membership is None:

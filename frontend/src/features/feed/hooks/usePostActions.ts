@@ -18,6 +18,8 @@ export interface PostActionCallbacks {
   onRemoved?: (postId: string) => void;
   /** Called with the server's answer after a shard toggle, so cached lists can keep it. */
   onSharded?: (postId: string, result: PostShardResult) => void;
+  /** Called with the server's answer after saving the post or removing it from the saved ones. */
+  onBookmarked?: (postId: string, isBookmarked: boolean) => void;
 }
 
 export interface PostShardResult {
@@ -26,7 +28,7 @@ export interface PostShardResult {
 }
 
 export function usePostActions(post: PostItem, callbacks: PostActionCallbacks = {}) {
-  const { onUpdated, onRemoved, onSharded } = callbacks;
+  const { onUpdated, onRemoved, onSharded, onBookmarked } = callbacks;
 
   const [sharded, setSharded] = useState(Boolean(post.isSharded));
   const [shardsCount, setShardsCount] = useState(post.likesCount);
@@ -113,12 +115,13 @@ export function usePostActions(post: PostItem, callbacks: PostActionCallbacks = 
     try {
       const res = await togglePostBookmark(post.id);
       setIsBookmarked(res.bookmarked);
+      onBookmarked?.(post.id, res.bookmarked);
     } catch {
       setIsBookmarked(prev);
     } finally {
       bookmarkInFlight.current = false;
     }
-  }, [post.id, isBookmarked]);
+  }, [post.id, isBookmarked, onBookmarked]);
 
   /** Not optimistic: the server can reject votes, so show a pending state and use its counts. */
   const votePoll = useCallback(

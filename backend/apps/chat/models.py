@@ -108,8 +108,12 @@ class ChatMessageReport(models.Model):
     message = models.ForeignKey(
         ChatMessage, on_delete=models.SET_NULL, null=True, blank=True, related_name="reports"
     )
+    # Null once their account is erased.
     reporter = models.ForeignKey(
-        settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="chat_reports_made"
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        related_name="chat_reports_made",
     )
     reason = models.CharField(max_length=20, choices=Reason)
     body_snapshot = models.CharField(max_length=1000)

@@ -41,6 +41,9 @@ const follow: AppNotification = {
   is_new_leader: false,
   has_bye: false,
   war_outcome: null,
+  about: null,
+  is_upheld: null,
+  reason: null,
   is_read: false,
   created_at: "2027-01-01T00:00:00Z",
 };

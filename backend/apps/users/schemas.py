@@ -17,6 +17,7 @@ class MeOut(Schema):
     date_of_birth: date | None
     needs_onboarding: bool
     needs_only_date_of_birth: bool
+    erased_from: datetime | None  # the owner deleted it, and can keep it until then
 
 
 class OnboardingIn(Schema):
@@ -58,6 +59,28 @@ class ProfileOut(Schema):
     is_verified_artist: bool
     artist_links: list[PublicArtistLinkOut]
     date_joined: datetime
+
+
+class DeletionIn(Schema):
+    confirm_username: str
+
+
+class PersonOut(Schema):
+    username: str
+    display_name: str
+    avatar_url: str
+
+
+class PersonPageOut(Schema):
+    items: list[PersonOut]
+    next_cursor: str | None
+
+
+class ProfileCardOut(PersonOut):
+    """What everybody may see of an account, private or not."""
+
+    is_private: bool
+    is_requested: bool  # the viewer waits to be accepted
 
 
 class ProfileUpdateIn(Schema):

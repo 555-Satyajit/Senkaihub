@@ -19,7 +19,7 @@ from apps.notifications.push_text import push_text
 from apps.posts.models import Post
 from apps.posts.services import add_comment
 from apps.posts.tests.factories import PostFactory
-from apps.users.services import follow
+from apps.users.follow_services import follow
 from apps.users.tests.factories import UserFactory
 from config.celery import app as celery_app
 
@@ -262,6 +262,9 @@ def _view(**fields) -> dict:
         "is_new_leader": False,
         "has_bye": False,
         "war_outcome": None,
+        "about": "comment",
+        "is_upheld": True,
+        "reason": "spam",
         **fields,
     }
 
@@ -269,6 +272,7 @@ def _view(**fields) -> dict:
 # The same cases as the frontend's notification-view.test.ts.
 EXPECTED = {
     Kind.FOLLOW: ("Aki started following you", "/profile/aki"),
+    Kind.FOLLOW_REQUEST: ("Aki asked to follow you", "/settings?section=private"),
     Kind.COMMENT: ("Aki commented on your post “Dragon”", "/post/p1"),
     Kind.REPLY: ("Aki replied to you on “Dragon”", "/post/p1"),
     Kind.CLAN_APPLICATION: ("Aki asked to join Alpha", "/clan/alpha?tab=manage"),
@@ -285,6 +289,12 @@ EXPECTED = {
     ),
     Kind.WAR_CANCELLED: ("Alpha has no war this week: it was cancelled", "/clan/alpha?tab=wars"),
     Kind.WAR_RESULT: ("Alpha finished its clan war", "/clan/alpha?tab=wars"),
+    Kind.REPORT_DECIDED: ("SenkaiHub agreed with your report", None),
+    Kind.CONTENT_REMOVED: (
+        "SenkaiHub removed your comment for spam. You can appeal through Support",
+        "/support",
+    ),
+    Kind.EXPORT_READY: ("SenkaiHub has your data ready to download", "/settings?section=data"),
 }
 
 
@@ -294,8 +304,9 @@ def test_every_kind_has_text(kind):
     assert (f"{text['title']} {text['body']}", text["url"]) == EXPECTED[kind]
     # Nothing it is about can be shown any more.
     bare = push_text(_view(kind=kind, actor=None, clan=None, post=None))
-    assert bare["title"] in ("Someone", "A clan")
-    assert bare["url"] is None
+    assert bare["title"] in ("Someone", "A clan", "SenkaiHub")
+    still_open = {Kind.CONTENT_REMOVED: "/support", Kind.EXPORT_READY: "/settings?section=data"}
+    assert bare["url"] == still_open.get(kind)
 
 
 @pytest.mark.parametrize(
@@ -306,6 +317,11 @@ def test_every_kind_has_text(kind):
         ({"kind": Kind.CLAN_ROLE_CHANGED, "role": "officer"}, "made you an officer"),
         ({"kind": Kind.CLAN_LEADER_CHANGED, "is_new_leader": True}, "is yours to lead now"),
         ({"kind": Kind.CLAN_APPLICATION, "clan": None}, "asked to join your clan"),
+        ({"kind": Kind.REPORT_DECIDED, "is_upheld": False}, "found nothing against the rules in"),
+        (
+            {"kind": Kind.CONTENT_REMOVED, "about": "message", "reason": "other"},
+            "removed your message for breaking the community guidelines.",
+        ),
     ],
 )
 def test_details_of_the_text(fields, expected):

@@ -15,6 +15,7 @@ from apps.flags.services import is_feature_enabled
 from apps.posts.models import Post
 from apps.posts.selectors import _visibility_q, feed_query, serialize_feed, unlock_unit_now
 from apps.tracker.models import UserProgress
+from apps.users.visibility import not_hidden_q
 from common.cursors import decode_time_cursor, encode_cursor
 
 POSTS_PER_PAGE = 20
@@ -28,8 +29,9 @@ def _clan_of_member(slug: str, viewer) -> Clan:
 
 
 def _with_is_open(posts: QuerySet[Post], viewer) -> QuerySet[Post]:
-    """Mark the posts the viewer may read, their own among them."""
-    return posts.annotate(
+    """Mark the posts the viewer may read, their own among them. Those of people hidden from them
+    are left out, or they would count as locked."""
+    return posts.filter(not_hidden_q(viewer, "author")).annotate(
         is_open=Case(
             When(_visibility_q(viewer), then=Value(True)),
             default=Value(False),

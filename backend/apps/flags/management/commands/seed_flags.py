@@ -11,6 +11,13 @@ INITIAL_FLAGS: list[tuple[str, str, str | None, str, bool]] = [
     ("posts.create", "Create Post", "posts", "Creating new posts", True),
     ("posts.comments", "Post Comments", "posts", "Commenting on posts", True),
     ("profile", "Profile", None, "User profiles and edit profile", True),
+    (
+        "account.deletion",
+        "Delete account",
+        None,
+        "Members can delete their account, which a daily task erases after 30 days",
+        True,
+    ),
     ("media", "Media", None, "Media uploads and attachments", True),
     ("notifications", "Notifications", None, "Notifications center", True),
     (

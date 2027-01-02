@@ -7,6 +7,7 @@ from apps.clans import access
 from apps.clans.selectors import membership_of
 from apps.posts.models import Post
 from apps.posts.selectors import _visibility_q
+from apps.users.visibility import users_not_hidden_from
 from apps.wars import standings
 from apps.wars.models import ClanSeasonStanding, War, WarEntry, WarMatch, WarSeason
 from apps.wars.results import duels_with_votes
@@ -29,13 +30,17 @@ def _post_out(post: Post) -> dict:
     }
 
 
-def _entry_out(entry: WarEntry | None, votes: int, public_posts: set[int]) -> dict | None:
+def _entry_out(
+    entry: WarEntry | None, votes: int, public_posts: set[int], hidden: set[int]
+) -> dict | None:
     """A drawing and its artist, as both may be shown now. A private artist's are hidden, like in
-    the Hall of Fame."""
+    the Hall of Fame, and so are those of somebody hidden from the viewer."""
     if entry is None:
         return None
     artist = entry.artist
-    is_private = artist is not None and artist.is_private
+    is_private = artist is not None and (
+        artist.is_private or artist.deletion_requested_at is not None or artist.pk in hidden
+    )
     shows_post = not is_private and entry.post_id in public_posts
     return {
         "votes": votes,
@@ -51,18 +56,18 @@ def _entry_out(entry: WarEntry | None, votes: int, public_posts: set[int]) -> di
     }
 
 
-def _duel_out(duel, public_posts: set[int]) -> dict:
+def _duel_out(duel, public_posts: set[int], hidden: set[int]) -> dict:
     out = [entry is None or entry.is_out for entry in (duel.entry_a, duel.entry_b)]
     return {
         "slot": duel.slot,
-        "entry_a": _entry_out(duel.entry_a, duel.count_a, public_posts),
-        "entry_b": _entry_out(duel.entry_b, duel.count_b, public_posts),
+        "entry_a": _entry_out(duel.entry_a, duel.count_a, public_posts, hidden),
+        "entry_b": _entry_out(duel.entry_b, duel.count_b, public_posts, hidden),
         "result": duel.result,
         "is_walkover": any(out),
     }
 
 
-def get_results(war_id: int) -> dict:
+def get_results(war_id: int, viewer=None) -> dict:
     """Every duel of a published war. The same answer for one that isn't published as for one
     that doesn't exist."""
     war = None
@@ -82,6 +87,16 @@ def get_results(war_id: int) -> dict:
     public_posts = set(
         Post.objects.filter(_visibility_q(None), war_entry__war=war).values_list("pk", flat=True)
     )
+    hidden = set()
+    if viewer is not None and viewer.is_authenticated:
+        artists = {
+            entry.artist_id
+            for match in matches
+            for duel in match.duels.all()
+            for entry in (duel.entry_a, duel.entry_b)
+            if entry is not None and entry.artist_id is not None
+        }
+        hidden = artists - users_not_hidden_from(artists, viewer.pk)
     return {
         "war_id": war.pk,
         "season": war.season.number,
@@ -95,7 +110,7 @@ def get_results(war_id: int) -> dict:
                 "clan_b": shown_clan(match.clan_b),
                 "is_bye": match.is_bye,
                 "result": match.result,
-                "duels": [_duel_out(duel, public_posts) for duel in match.duels.all()],
+                "duels": [_duel_out(duel, public_posts, hidden) for duel in match.duels.all()],
             }
             for match in matches
         ],

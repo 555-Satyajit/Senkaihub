@@ -15,6 +15,12 @@ MAX_NAME = 80
 MAX_TITLE = 120
 
 ROLE_NAMES = {"co_leader": "a co-leader", "officer": "an officer", "member": "a member"}
+REMOVAL_REASONS = {
+    "offensive": "offensive content",
+    "politics_religion": "politics or religion",
+    "harassment": "harassment",
+    "spam": "spam",
+}
 WAR_OUTCOMES = {
     "win": "won its clan war!",
     "loss": "lost its clan war",
@@ -47,6 +53,9 @@ def push_text(notification: dict) -> dict:
         case Kind.FOLLOW:
             url = f"/profile/{actor['username']}" if actor else None
             return _text(person, "started following you", url)
+        case Kind.FOLLOW_REQUEST:
+            url = "/settings?section=private" if actor else None
+            return _text(person, "asked to follow you", url)
         case Kind.COMMENT:
             return _about_post(person, "commented on your post", notification["post"])
         case Kind.REPLY:
@@ -59,6 +68,22 @@ def push_text(notification: dict) -> dict:
             code = notification["invite_code"]
             url = f"/invite/{quote(code, safe='')}" if clan and code else None
             return _text(person, f"invited you to join {name}", url)
+        case Kind.REPORT_DECIDED:
+            outcome = (
+                "agreed with your report"
+                if notification["is_upheld"]
+                else "found nothing against the rules in what you reported"
+            )
+            return _text("SenkaiHub", outcome, None)
+        case Kind.CONTENT_REMOVED:
+            why = REMOVAL_REASONS.get(notification["reason"], "breaking the community guidelines")
+            return _text(
+                "SenkaiHub",
+                f"removed your {notification['about']} for {why}. You can appeal through Support",
+                "/support",
+            )
+        case Kind.EXPORT_READY:
+            return _text("SenkaiHub", "has your data ready to download", "/settings?section=data")
         case _:
             text, url = _from_clan(notification, clan_url)
             return _text(clan["name"] if clan else "A clan", text, url)

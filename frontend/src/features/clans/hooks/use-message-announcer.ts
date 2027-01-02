@@ -7,8 +7,13 @@ import { newestId, type RoomLog } from "../model/message-list";
 /** Long enough that a burst is one sentence, not many. */
 const ANNOUNCE_AFTER_MS = 1_000;
 
-/** What a screen reader should say about messages that others just sent. */
-export function useMessageAnnouncer(log: RoomLog, viewer: string): string {
+/** What a screen reader should say about messages that others just sent. Not what somebody wrote
+ * whom the viewer `blocked`. */
+export function useMessageAnnouncer(
+  log: RoomLog,
+  viewer: string,
+  blocked: ReadonlySet<string>,
+): string {
   const announcedId = useRef<number | null>(null);
   const [text, setText] = useState("");
 
@@ -23,7 +28,11 @@ export function useMessageAnnouncer(log: RoomLog, viewer: string): string {
     const timer = setTimeout(() => {
       const since = announcedId.current ?? newest;
       const arrived = log.messages.filter(
-        ({ id, author, deleted }) => id > since && author.username !== viewer && !deleted,
+        ({ id, author, deleted }) =>
+          id > since &&
+          author.username !== viewer &&
+          !blocked.has(author.username) &&
+          !deleted,
       );
       announcedId.current = Math.max(since, newest);
       const [message] = arrived;
@@ -35,7 +44,7 @@ export function useMessageAnnouncer(log: RoomLog, viewer: string): string {
       );
     }, ANNOUNCE_AFTER_MS);
     return () => clearTimeout(timer);
-  }, [log, viewer]);
+  }, [log, viewer, blocked]);
 
   return text;
 }

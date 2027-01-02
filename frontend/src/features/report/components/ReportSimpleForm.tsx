@@ -4,34 +4,39 @@ import { Controller, useForm, useWatch } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { FieldError } from "@/features/auth";
 import {
-  CLAN_REPORT_REASONS,
-  clanReportSchema,
-  type ClanReportFormValues,
-  type ClanReportValues,
-} from "../model/report-clan";
+  simpleReportSchema,
+  type SimpleReportFormValues,
+  type SimpleReportValues,
+} from "../model/report-simple";
 import { ReportFormActions, ReportNoteField, ReportReasonField } from "./ReportFields";
 
-interface ReportClanFormProps {
+interface ReportSimpleFormProps<Reason extends string> {
+  reasons: [Reason, string][];
   /** Resolves to null once the report is sent, or to the message to show. */
-  onSubmit: (values: ClanReportValues) => Promise<string | null>;
+  onSubmit: (values: SimpleReportValues<Reason>) => Promise<string | null>;
 }
 
-export function ReportClanForm({ onSubmit }: ReportClanFormProps) {
+export function ReportSimpleForm<Reason extends string>({
+  reasons,
+  onSubmit,
+}: ReportSimpleFormProps<Reason>) {
   const {
     register,
     control,
     handleSubmit,
     setError,
     formState: { errors, isSubmitting },
-  } = useForm<ClanReportFormValues, unknown, ClanReportValues>({
-    resolver: zodResolver(clanReportSchema),
+  } = useForm<SimpleReportFormValues>({
+    resolver: zodResolver(simpleReportSchema),
     mode: "onTouched",
-    defaultValues: { reason: undefined, note: "" },
+    defaultValues: { reason: "", note: "" },
   });
   const note = useWatch({ control, name: "note" });
 
   const submit = handleSubmit(async (values) => {
-    const message = await onSubmit(values);
+    const reason = reasons.find(([name]) => name === values.reason)?.[0];
+    if (!reason) return;
+    const message = await onSubmit({ reason, note: values.note });
     if (message) setError("root.server", { message });
   });
 
@@ -39,7 +44,7 @@ export function ReportClanForm({ onSubmit }: ReportClanFormProps) {
     <form onSubmit={submit} noValidate className="flex min-w-0 flex-col gap-4">
       {errors.root?.server?.message && (
         <div role="alert">
-          <FieldError id="report-clan-error" message={errors.root.server.message} />
+          <FieldError id="report-error" message={errors.root.server.message} />
         </div>
       )}
       <Controller
@@ -47,8 +52,8 @@ export function ReportClanForm({ onSubmit }: ReportClanFormProps) {
         name="reason"
         render={({ field }) => (
           <ReportReasonField
-            reasons={CLAN_REPORT_REASONS}
-            value={field.value}
+            reasons={reasons}
+            value={reasons.find(([name]) => name === field.value)?.[0]}
             firstRef={field.ref}
             error={errors.reason?.message}
             onChange={field.onChange}

@@ -4,6 +4,8 @@ import {
   Check,
   Crown,
   DoorOpen,
+  Download,
+  Flag,
   MailOpen,
   MessageSquare,
   Reply,
@@ -23,6 +25,7 @@ import { notificationView } from "../model/notification-view";
 
 const ICONS: Record<NotificationKind, LucideIcon> = {
   follow: UserPlus,
+  follow_request: UserPlus,
   comment: MessageSquare,
   reply: Reply,
   clan_application: Users,
@@ -36,6 +39,9 @@ const ICONS: Record<NotificationKind, LucideIcon> = {
   war_matched: Swords,
   war_cancelled: Swords,
   war_result: Trophy,
+  report_decided: Flag,
+  content_removed: Flag,
+  export_ready: Download,
 };
 
 interface NotificationItemProps {

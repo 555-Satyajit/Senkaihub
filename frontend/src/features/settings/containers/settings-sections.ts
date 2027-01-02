@@ -1,10 +1,14 @@
 import type { ComponentType } from "react";
 import {
+  Ban,
   Bell,
   BellRing,
+  Bookmark,
   Bug,
+  Download,
   FileText,
   LifeBuoy,
+  Lock,
   Moon,
   Pencil,
   ScrollText,
@@ -20,8 +24,20 @@ import { EDIT_PROFILE_PATH } from "@/features/profile";
 import { SUPPORT_EMAIL, supportMailto } from "@/lib/support";
 import type { SettingsMenuItem } from "../components/SettingsMenu";
 import { AccountDetailsContainer } from "./AccountDetailsContainer";
+import { BlockedAccountsContainer } from "./BlockedAccountsContainer";
+import { DataExportContainer } from "./DataExportContainer";
+import { PrivateAccountContainer } from "./PrivateAccountContainer";
+import { SavedPostsContainer } from "./SavedPostsContainer";
 
-export type Section = "account" | "groups" | "popups" | "times";
+export type Section = 
+  | "account"
+  | "private"
+  | "blocked"
+  | "groups"
+  | "popups"
+  | "times"
+  | "saved"
+  | "data";
 
 interface SectionMeta {
   label: string;
@@ -36,6 +52,18 @@ export const SECTIONS: Record<Section, SectionMeta> = {
     description: "Your email and username",
     icon: UserRound,
     Panel: AccountDetailsContainer,
+  },
+  private: {
+    label: "Private account",
+    description: "Who follows you",
+    icon: Lock,
+    Panel: PrivateAccountContainer,
+  },
+  blocked: {
+    label: "Blocked accounts",
+    description: "People you don't want to see",
+    icon: Ban,
+    Panel: BlockedAccountsContainer,
   },
   groups: {
     label: "What you get",
@@ -55,17 +83,29 @@ export const SECTIONS: Record<Section, SectionMeta> = {
     icon: Moon,
     Panel: PopupTimesContainer,
   },
+  saved: {
+    label: "Saved posts",
+    description: "Posts you bookmarked",
+    icon: Bookmark,
+    Panel: SavedPostsContainer,
+  },
+  data: {
+    label: "Download my data",
+    description: "A copy of everything you made",
+    icon: Download,
+    Panel: DataExportContainer,
+  },
 };
 
 type Row = SettingsMenuItem<Section>;
 type Group = { title: string; items: Row[] };
 
-const sectionRow = (section: Section): Row => {
+export const sectionRow = (section: Section): Row => {
   const { label, description, icon } = SECTIONS[section];
   return { section, label, description, icon };
 };
 
-/** The menu, without what this server has switched off. "Log out" comes after it. */
+/** The menu, without what this server has switched off. "Log out" and the danger zone come after it. */
 export function settingsGroups(has: { notifications: boolean; popups: boolean }): Group[] {
   return [
     {
@@ -80,10 +120,12 @@ export function settingsGroups(has: { notifications: boolean; popups: boolean })
         },
       ],
     },
+    { title: "Privacy and safety", items: [sectionRow("private"), sectionRow("blocked")] },
     ...(has.notifications ? [{ title: "Notifications", items: [sectionRow("groups")] }] : []),
     ...(has.notifications && has.popups
       ? [{ title: "Popups", items: [sectionRow("popups"), sectionRow("times")] }]
       : []),
+    { title: "Content", items: [sectionRow("saved")] },
     {
       title: "Support and about",
       items: [

@@ -68,7 +68,7 @@ class ChatMessageReportAdmin(DeletedWithUserAdmin):
     def delete_messages(self, request, queryset):
         deleted = 0
         for report in queryset.exclude(message=None):
-            if delete_message_as_admin(report.message_id, by=request.user):
+            if delete_message_as_admin(report.message_id, by=request.user, reason=report.reason):
                 self.log_change(request, report, "Deleted the message")
                 deleted += 1
         self.message_user(request, f"Deleted {deleted} message(s).")

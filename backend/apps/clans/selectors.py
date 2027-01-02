@@ -15,6 +15,7 @@ from apps.clans.models import (
     ClanRole,
 )
 from apps.clans.permissions import ROLE_ORDER, has_permission, permissions_for
+from apps.users.visibility import not_hidden_q
 from apps.wars import standings
 from common.cursors import decode_count_cursor, decode_time_cursor, encode_cursor
 from common.errors import RuleViolation
@@ -50,6 +51,11 @@ def _person(user) -> dict:
         "display_name": user.display_name,
         "avatar_url": user.avatar_url,
     }
+
+
+def _name(user) -> str | None:
+    """None for somebody who is gone, or is hidden because they are about to be."""
+    return user.username if user and user.deletion_requested_at is None else None
 
 
 def clan_mini(clan: Clan) -> dict:
@@ -97,7 +103,7 @@ def _viewer(clan: Clan, membership: ClanMembership | None, viewer) -> dict:
 def _detail(clan: Clan, membership: ClanMembership | None, viewer) -> dict:
     leader = (
         ClanMembership.objects.select_related("user")
-        .filter(clan=clan, role=ClanRole.LEADER)
+        .filter(not_hidden_q(None, "user"), clan=clan, role=ClanRole.LEADER)
         .first()
     )
     return {
@@ -106,7 +112,7 @@ def _detail(clan: Clan, membership: ClanMembership | None, viewer) -> dict:
         "role_titles": clan.role_titles,
         "created_at": clan.created_at,
         "is_suspended": clan.status == Clan.Status.SUSPENDED,
-        # Only missing after the leader's account was deleted.
+        # Only missing after the leader's account was deleted, until the clan gets a new one.
         "leader": _person(leader.user) if leader else None,
         "awards": standings.awards_of(clan.pk),
         "viewer": _viewer(clan, membership, viewer),
@@ -150,11 +156,14 @@ def member_out(membership: ClanMembership, clan: Clan) -> dict:
 
 
 def clan_members(slug: str, viewer) -> list[dict]:
-    """Everyone in the clan: the leader first, then by role, then by who joined first."""
+    """Everyone in the clan: the leader first, then by role, then by who joined first.
+
+    Without members whose account waits to be erased. They still have their seat.
+    """
     clan, mine = access.visible_clan(slug, viewer)
     may_mute = mine is not None and has_permission(mine.role, "kick_members")
     members = (
-        ClanMembership.objects.filter(clan=clan)
+        ClanMembership.objects.filter(not_hidden_q(None, "user"), clan=clan)
         .select_related("user")
         .order_by(by_rank(), "joined_at", "id")
     )
@@ -202,7 +211,7 @@ def list_applications(slug: str, viewer, cursor: str | None = None) -> dict:
     """One page of the clan's open applications, oldest first."""
     clan, membership = access.visible_clan(slug, viewer)
     access.require_reviewer(membership)
-    applications = live_applications().filter(clan=clan)
+    applications = live_applications().filter(not_hidden_q(None, "user"), clan=clan)
     if cursor:
         after, last_id = decode_time_cursor(cursor, "applications")
         applications = applications.filter(
@@ -235,7 +244,7 @@ def ban_out(ban: ClanBan) -> dict:
     return {
         "user": _person(ban.user),
         "reason": ban.reason,
-        "banned_by": ban.banned_by.username if ban.banned_by else None,
+        "banned_by": _name(ban.banned_by),
         "created_at": ban.created_at,
     }
 
@@ -244,7 +253,9 @@ def list_bans(slug: str, viewer) -> list[dict]:
     """Everyone banned from the clan, newest first."""
     clan, membership = access.visible_clan(slug, viewer)
     access.require_permission(membership, "kick_members")
-    bans = ClanBan.objects.filter(clan=clan).select_related("user", "banned_by")
+    bans = ClanBan.objects.filter(not_hidden_q(None, "user"), clan=clan).select_related(
+        "user", "banned_by"
+    )
     return [ban_out(ban) for ban in bans.order_by("-created_at", "-id")]
 
 
@@ -298,7 +309,7 @@ def invite_out(invite: ClanInvite) -> dict:
         "id": invite.pk,
         "code": invite.code,
         "invitee": _person(invite.invitee) if invite.invitee else None,
-        "created_by": invite.created_by.username if invite.created_by else None,
+        "created_by": _name(invite.created_by),
         "expires_at": invite.expires_at,
         "max_uses": invite.max_uses,
         "uses": invite.uses,
@@ -309,7 +320,11 @@ def list_invites(slug: str, actor) -> list[dict]:
     """The clan's open invites, newest first, for members who may invite."""
     clan, membership = access.visible_clan(slug, actor)
     access.require_permission(membership, "invite")
-    invites = open_invites().filter(clan=clan).select_related("invitee", "created_by")
+    invites = (
+        open_invites()
+        .filter(not_hidden_q(None, "invitee"), clan=clan)
+        .select_related("invitee", "created_by")
+    )
     return [invite_out(invite) for invite in invites.order_by("-created_at", "-pk")]
 
 
@@ -332,8 +347,8 @@ def _event_out(event: ClanEvent) -> dict:
     return {
         "id": event.pk,
         "kind": event.kind,
-        "actor": actor.username if actor else None,
-        "target": event.target.username if event.target else None,
+        "actor": _name(actor),
+        "target": _name(event.target),
         "role": details.get("to"),
         "fields": details.get("fields", []),
         "reason": details.get("reason"),

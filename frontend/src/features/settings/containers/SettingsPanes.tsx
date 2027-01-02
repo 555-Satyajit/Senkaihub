@@ -10,11 +10,13 @@ interface SettingsPanesProps {
   groups: { title: string; items: SettingsMenuItem<Section>[] }[];
   /** What desktop shows before a row is picked. */
   first: Section;
+  /** The section a link asked for. */
+  linked: string | null;
 }
 
 /** A list that opens a section below 1024 px, and both side by side from there. */
-export function SettingsPanes({ groups, first }: SettingsPanesProps) {
-  const [picked, setPicked] = useState<Section | null>(null);
+export function SettingsPanes({ groups, first, linked }: SettingsPanesProps) {
+  const [picked, setPicked] = useState<string | null>(linked);
   const pickedRow = useRef<HTMLButtonElement>(null);
   const backButton = useRef<HTMLButtonElement>(null);
   const shown = groups.flatMap((group) =>

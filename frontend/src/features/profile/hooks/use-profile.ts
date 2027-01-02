@@ -3,6 +3,7 @@ import { currentUserKey } from "@/features/auth";
 import { ApiRequestError } from "@/lib/api/errors";
 import {
   fetchProfile,
+  fetchProfileCard,
   followUser,
   unfollowUser,
   updateMyProfile,
@@ -12,6 +13,7 @@ import {
 export const profileKeys = {
   all: ["profile"] as const,
   detail: (username: string) => ["profile", username.toLowerCase()] as const,
+  card: (username: string) => ["profile", username.toLowerCase(), "card"] as const,
 };
 
 // 403 (private) and 404 (missing) will not change on retry.
@@ -23,6 +25,17 @@ export function useProfile(username: string | undefined) {
     queryKey: profileKeys.detail(username ?? ""),
     queryFn: () => fetchProfile(username!),
     enabled: Boolean(username),
+    staleTime: 30_000,
+    retry: retryProfile,
+  });
+}
+
+/** What anybody may see of a private account. */
+export function useProfileCard(username: string | undefined, isPrivate: boolean) {
+  return useQuery({
+    queryKey: profileKeys.card(username ?? ""),
+    queryFn: () => fetchProfileCard(username!),
+    enabled: Boolean(username) && isPrivate,
     staleTime: 30_000,
     retry: retryProfile,
   });

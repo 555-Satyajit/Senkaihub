@@ -1,7 +1,9 @@
+import { Suspense } from "react";
 import type { Metadata } from "next";
 import { MobileBottomNav } from "@/components/layout/mobile-bottom-nav";
 import { SidebarNav } from "@/components/layout/sidebar-nav";
 import { TopHeader } from "@/components/layout/top-header";
+import { SettingsSkeleton } from "@/components/settings/settings-skeleton";
 import { AccountActionContainer } from "@/features/auth";
 import { SettingsContainer } from "@/features/settings";
 
@@ -17,7 +19,9 @@ export default function SettingsPage() {
           <TopHeader />
         </div>
         <main className="mx-auto w-full max-w-[1720px] flex-1 px-3 py-4 sm:px-6 sm:py-6 lg:px-8 xl:px-10">
-          <SettingsContainer />
+          <Suspense fallback={<SettingsSkeleton />}>
+            <SettingsContainer />
+          </Suspense>
         </main>
       </div>
 

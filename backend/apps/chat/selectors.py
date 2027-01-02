@@ -8,6 +8,7 @@ from apps.chat.models import ChatMessage, ChatReadState, ChatRoom
 from apps.clans import access
 from apps.clans.models import ClanMembership
 from apps.clans.permissions import ROLE_ORDER, roles_from
+from apps.users.visibility import not_hidden_q
 from common.errors import RuleViolation
 
 UNREAD_MAX = 99
@@ -24,6 +25,11 @@ class CountRows(Subquery):
 def with_details(messages: QuerySet[ChatMessage]) -> QuerySet[ChatMessage]:
     """Everything that message_out reads, in one query."""
     return messages.select_related("author", "reply_to__author")
+
+
+def shown_messages() -> QuerySet[ChatMessage]:
+    """Without those of an account that waits to be erased. Blocks are left to the browser."""
+    return ChatMessage.objects.filter(not_hidden_q(None, "author"))
 
 
 def _person(user) -> dict:
@@ -44,6 +50,13 @@ def _quote(message: ChatMessage) -> dict:
     }
 
 
+def _shows_quote(message: ChatMessage) -> bool:
+    quoted = message.reply_to
+    if quoted is None or message.deleted_at is not None:
+        return False
+    return quoted.author.deletion_requested_at is None
+
+
 def message_out(message: ChatMessage) -> dict:
     """The same for every reader, so that one event can serve a whole room."""
     deleted = message.deleted_at is not None
@@ -53,7 +66,7 @@ def message_out(message: ChatMessage) -> dict:
         "client_id": message.client_id,
         "author": _person(message.author),
         "body": None if deleted else message.body,
-        "reply_to": _quote(message.reply_to) if message.reply_to and not deleted else None,
+        "reply_to": _quote(message.reply_to) if _shows_quote(message) else None,
         "created_at": message.created_at,
         "deleted": deleted,
     }
@@ -72,7 +85,7 @@ def _enterable(membership: ClanMembership) -> QuerySet[ChatRoom]:
 
 def _rooms_out(rooms: QuerySet[ChatRoom], membership: ClanMembership) -> list[dict]:
     """The same number of queries for any number of rooms."""
-    messages = ChatMessage.objects.filter(room=OuterRef("pk"))
+    messages = shown_messages().filter(room=OuterRef("pk"))
     read_up_to = ChatReadState.objects.filter(room=OuterRef("pk"), user=membership.user_id)
     # Counted from joining, too: without a read state, or with one from an earlier stay.
     unread = (
@@ -132,7 +145,7 @@ def list_messages(
     if before is not None and after is not None:
         raise RuleViolation("validation_error", "Send either before or after.", status=422)
     room, _ = open_room(room_id, viewer)
-    messages = with_details(ChatMessage.objects.filter(room=room))
+    messages = with_details(shown_messages().filter(room=room))
     if after is not None:
         rows = list(messages.filter(pk__gt=after).order_by("pk")[: limit + 1])
         page = rows[:limit]

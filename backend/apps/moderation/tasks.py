@@ -5,7 +5,7 @@ from django.conf import settings
 
 from apps.posts.periods import PeriodType
 
-from . import finalist_checks, saucenao
+from . import finalist_checks, kept_records, saucenao
 
 logger = logging.getLogger(__name__)
 
@@ -32,6 +32,12 @@ def check_shard_anomalies_task(period_type: PeriodType, period_key: str) -> int:
     added = finalist_checks.check_period_anomalies(period_type, period_key)
     logger.info("Shard anomalies %s %s: %d new signals", period_type, period_key, added)
     return added
+
+
+@shared_task(ignore_result=True)
+def purge_kept_records_task() -> int:
+    """Daily: drop the records of erased accounts whose strikes, ban or lock are over."""
+    return kept_records.delete_expired_records()
 
 
 RATE_LIMIT_RETRIES = 3

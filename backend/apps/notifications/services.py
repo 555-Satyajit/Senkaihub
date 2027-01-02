@@ -1,4 +1,5 @@
-"""Telling people about things. Any app may call `notify`, so this module imports none of them."""
+"""Telling people about things. Any app may call `notify`, so this module imports none of them,
+except for the rule about who is hidden from whom."""
 
 import logging
 from collections.abc import Iterable
@@ -9,10 +10,12 @@ from django.contrib.auth import get_user_model
 from django.db import IntegrityError, transaction
 from django.utils import timezone
 
+from apps.notifications.groups import is_about_own_clan
 from apps.notifications.models import Notification
 from apps.notifications.preferences import without_turned_off
 from apps.notifications.push_devices import is_push_on
 from apps.realtime.publisher import publish, user_channel
+from apps.users.visibility import users_not_hidden_from
 
 logger = logging.getLogger(__name__)
 
@@ -34,7 +37,8 @@ def notify(
     """Notify these users (by id) once the current transaction commits; nothing if it rolls back.
 
     With `replace`, one they already have with the same key is updated instead of kept as it is.
-    Nobody is told about their own action, or about what they turned off in their settings.
+    Nobody is told about their own action, about what they turned off in their settings, or about
+    what somebody did who is hidden from them (but see groups.is_about_own_clan).
     A failure is logged and never reaches the caller.
     `recipients` is read right away, so it may be a query about rows the caller then deletes.
     """
@@ -55,6 +59,8 @@ def notify(
 def _deliver(user_ids: set[int], fields: dict, replace: bool) -> None:
     try:
         user_ids = without_turned_off(user_ids, fields["kind"])
+        if fields["actor_id"] is not None and not is_about_own_clan(fields["kind"]):
+            user_ids = users_not_hidden_from(user_ids, fields["actor_id"])
         if replace:
             _update_existing(user_ids, fields)
         # Accounts can be deleted between the action and now.

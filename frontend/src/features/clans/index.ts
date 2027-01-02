@@ -9,6 +9,7 @@ export { clanErrorMessage } from "./model/clan-errors";
 export { vaultHref } from "./model/vault-view";
 export type { ClanVault } from "./model/clan";
 export { ClanCrest } from "./components/ClanCrest";
+export { ClanPersonRow } from "./components/ClanPersonRow";
 export { ClanMessage } from "./components/ClanMessage";
 export { ClanConfirmDialog } from "./components/ClanConfirmDialog";
 export { ClanListSkeleton } from "./components/ClanListSkeleton";

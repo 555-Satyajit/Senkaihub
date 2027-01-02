@@ -5,6 +5,7 @@ from django.http import HttpRequest
 from ninja import Router, Status
 from ninja.throttling import BaseThrottle, UserRateThrottle
 
+from apps.users.visibility import hidden_among
 from common.auth import onboarded_auth, viewer_of
 from common.errors import ErrorOut
 from common.ip_hash import hash_ip
@@ -40,6 +41,7 @@ from .selectors import (
     list_active_categories,
     list_feed_posts,
     list_post_comments,
+    list_saved_posts,
     serialize_comment,
     serialize_post_clan,
 )
@@ -84,6 +86,16 @@ def get_feed(
         author_username=author_username,
         limit=limit,
     )
+
+
+@router.get(
+    "/saved",
+    response={200: PaginatedFeedOut, 400: ErrorOut, 401: ErrorOut, 403: ErrorOut},
+    auth=onboarded_auth,
+)
+def get_saved_posts(request: HttpRequest, cursor: str | None = None):
+    """The caller's own saved posts, the latest saved first."""
+    return list_saved_posts(request.auth, cursor)
 
 
 @router.get("/apex/gallery", response=ApexGalleryOut)
@@ -220,7 +232,7 @@ def create_comment(request: HttpRequest, public_id: UUID, payload: CommentCreate
 def edit_comment(request: HttpRequest, comment_id: int, payload: CommentUpdateIn):
     """Edit an active comment owned by the authenticated user."""
     c = update_comment(request.user, comment_id, payload.content)
-    return serialize_comment(c)
+    return serialize_comment(c, hidden_among(request.user, [c.reply_to and c.reply_to.author_id]))
 
 
 @router.delete("/comments/{comment_id}", response={204: None}, auth=onboarded_auth)

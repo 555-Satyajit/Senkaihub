@@ -60,6 +60,7 @@ OPEN_WHILE_SIGNING_UP = {
     ("post", "/api/users/me/onboarding"),
     ("post", "/api/users/me/date-of-birth"),
     ("post", "/api/users/logout"),
+    ("delete", "/api/users/me/deletion"),
 }
 
 

@@ -12,8 +12,8 @@ from apps.notifications import services
 from apps.notifications.models import Notification
 from apps.posts.services import add_comment
 from apps.posts.tests.factories import PostFactory
+from apps.users.follow_services import follow, unfollow
 from apps.users.models import Follow
-from apps.users.services import follow, unfollow
 from apps.users.tests.factories import UserFactory
 
 pytestmark = pytest.mark.django_db

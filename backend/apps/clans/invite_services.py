@@ -16,6 +16,7 @@ from apps.clans.models import Clan, ClanBan, ClanEvent, ClanInvite, ClanMembersh
 from apps.notifications.models import Notification
 from apps.notifications.services import notify
 from apps.users.selectors import user_by_username
+from apps.users.visibility import is_hidden
 from common.errors import RuleViolation
 
 
@@ -29,10 +30,12 @@ def _invite_expired() -> RuleViolation:
     )
 
 
-def _check_can_be_invited(clan: Clan, username: str):
-    """The user to invite. Having a clan already is fine: they may leave it for this one."""
+def _check_can_be_invited(clan: Clan, username: str, actor):
+    """The user to invite. Having a clan already is fine: they may leave it for this one.
+
+    Somebody hidden from the inviter gets the answer for a name that doesn't exist."""
     user = user_by_username(username)
-    if user is None:
+    if user is None or is_hidden(actor, user.pk):
         raise RuleViolation("member_not_found", "User not found.", status=404, field="username")
     if ClanMembership.objects.filter(clan=clan, user=user).exists():
         raise RuleViolation("already_in_clan", "They're already in this clan.", status=409)
@@ -60,7 +63,7 @@ def _create(actor, slug: str, *, username: str | None, days: int, max_uses: int)
         clan, _ = access.lock_clan_to_manage(slug, actor, "invite")
         invitee = None
         if username is not None:
-            invitee = _check_can_be_invited(clan, username)
+            invitee = _check_can_be_invited(clan, username, actor)
             # An expired one still counts for the database's "one open invite" rule.
             close_direct_invites(clan, invitee)
         if selectors.open_invites().filter(clan=clan).count() >= settings.CLAN_MAX_OPEN_INVITES:
