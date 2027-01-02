@@ -133,8 +133,8 @@ cd frontend; pnpm test -- --run
 * **Endpoint:** `GET /api/users/{username}/profile`
 * **Status Codes:**
   * `200 OK` (returns `ProfileOut`: `username`, `display_name`, `bio`, `avatar_url`, `banner_url`, `is_private`, `shards_earned`, `followers_count`, `following_count`, `is_following`, `apex_champion` (`{ count, best_rank, latest_period_type, latest_period_key } | null`), `is_verified_artist`, `artist_links` (verified links only: `[{ platform, handle, profile_url }]`, see Step 18), `date_joined`)
-  * `403 Forbidden` (profile has `is_private=True` and viewer is not the owner)
-  * `404 Not Found` (username does not exist)
+  * `403 Forbidden` (`private_profile`: profile has `is_private=True` and viewer is not the owner; `blocked_by_you`: the viewer blocked them, see Step 37)
+  * `404 Not Found` (username does not exist, or they blocked the viewer)
 * **Where it lives:**
   * **Backend:** `backend/apps/users/api.py` (`get_profile`, `auth=None`), `backend/apps/users/schemas.py` (`ProfileOut`), `backend/apps/users/models.py` (`User`, `Follow`)
   * **Frontend:** `frontend/src/app/profile/[username]/page.tsx`, `frontend/src/features/profile/api/profile-api.ts` (`fetchProfile`), `frontend/src/features/profile/hooks/use-profile.ts` (`useProfile`), `frontend/src/features/profile/containers/ProfileContainer.tsx`, `frontend/src/features/profile/components/ProfileHeaderCard.tsx` (shows `ApexChampionBadge` at `size="md"` next to the display name when `apexChampion` is non-null, linking to `/apex?tab=hall-of-fame&period=...&key=...`)
@@ -172,7 +172,7 @@ cd frontend; pnpm test -- --run
   * `400 Bad Request` (cannot follow yourself)
   * `401 Unauthorized` (not logged in)
   * `403 Forbidden` (`onboarding_required`, see Step 3)
-  * `404 Not Found` (target username does not exist)
+  * `404 Not Found` (target username does not exist, or there is a block between the two, see Step 37)
 * **Where it lives:**
   * **Backend:** `backend/apps/users/api.py` (`follow_user`, `unfollow_user`), `backend/apps/users/models.py` (`Follow` with `UniqueConstraint(fields=["follower", "following"])`), `backend/apps/users/migrations/0005_follow_model.py`
   * **Frontend:** `frontend/src/features/profile/api/profile-api.ts` (`followUser`, `unfollowUser`), `frontend/src/features/profile/hooks/use-profile.ts` (`useFollowUser`, `useUnfollowUser`), `frontend/src/features/profile/components/ProfileHeaderCard.tsx`
@@ -779,7 +779,7 @@ cd frontend; pnpm test -- --run
   `popup` is the bell and a popup, `bell` only the bell, `off` neither. Only choices that were made are stored (`notifications_notificationchoice`); without one the default holds. `notify` reads the choices of all recipients in one query and leaves out those who turned the group off: nothing is created or announced, and an existing notification isn't updated or made unread again. What is already in the bell stays.
 * **Where it lives:** `backend/apps/notifications/` (`services.notify`, `selectors.py`, `tasks.py`; for settings `groups.py`, `preferences.py`, `popup_settings.py`; for push `push_devices.py`, `push_text.py`, `push_delivery.py`, `signals.py`).
 * **Frontend:** `frontend/src/features/notifications/`: `model/notification-view.ts` (sentence and link for each kind), `hooks/use-notifications.ts` (the unread count: asked again when a `notification.created` event arrives (Step 31), and every 60 seconds while the tab is visible in case none does; never when signed out. A changed count reloads the lists, and opening the bell always does), `containers/NotificationListener.tsx` (in the root layout, listens for the event), `containers/NotificationsContainer.tsx` (the page and the popover), used by `components/layout/top-header.tsx`.
-* **Settings page:** `/settings`, from the sidebar or, on phones, the button in the `/notifications` header. `frontend/src/features/settings/` holds the menu (`containers/settings-sections.ts`; a new row is one entry there): a list that opens a section below 1024 px, side by side from there. A row opens a section, leads to a page or an email, or does something, like "Log out". The groups are Account, Notifications, Popups, Support and about, and Log out. Account details (`AccountDetailsContainer`) shows the email and username. "Edit profile" opens `/profile?edit=1`, where `ProfileContainer` shows its dialog. The notification sections come from `features/notifications/`: `NotificationGroupsContainer` ("What you get"), `PopupSettingsContainer` ("Popups": this device, hidden details) and `PopupTimesContainer` ("Pause and quiet hours"). The rows and cards are in `components/settings/`.
+* **Settings page:** `/settings`, from the sidebar or, on phones, the button in the `/notifications` header. `frontend/src/features/settings/` holds the menu (`containers/settings-sections.ts`; a new row is one entry there): a list that opens a section below 1024 px, side by side from there. A row opens a section, leads to a page or an email, or does something, like "Log out". The groups are Account, Privacy and safety, Notifications, Popups, Support and about, and Log out. Account details (`AccountDetailsContainer`) shows the email and username. "Edit profile" opens `/profile?edit=1`, where `ProfileContainer` shows its dialog. The notification sections come from `features/notifications/`: `NotificationGroupsContainer` ("What you get"), `PopupSettingsContainer` ("Popups": this device, hidden details) and `PopupTimesContainer` ("Pause and quiet hours"). The rows and cards are in `components/settings/`.
   * **Saving:** Each change is saved at once, one after the other (`hooks/use-notification-settings.ts`). Until the answer arrives the page shows the saved settings with the change on top, so when saving fails the old value comes back by itself, with a message.
   * **Times:** A time field is saved when it is left, or a second after the last change. Every change to the quiet hours also saves the browser's time zone. When a timed pause should be over, a timer asks for the settings once more, and the server's clock decides whether it is.
   * The "Notifications" and "Popups" groups are hidden while `notifications` is off, and "Popups" also until the server has said that it can send pushes. The other groups never wait for that.
@@ -798,7 +798,7 @@ cd frontend; pnpm test -- --run
   * **Shared browsers:** Popups end with the session. The browser remembers who turned push on. Signing out unsubscribes it, and so does the next page load after somebody else has signed in. When a session expires (after two weeks) the server stops sending, and popups come back by themselves once the same person signs in again. On load, the same person's subscription is saved again in case the browser renewed it.
   * **iPhone and iPad:** Push needs iOS 16.4 or later and the site added to the Home Screen (`src/app/manifest.ts`, icons in `public/icons/` and `src/app/apple-icon.png`). In a Safari tab the steps are shown instead of the switch.
 * **How it works & Security (Interview-Grade):**
-  * **One function:** Any app calls `notify(recipient_ids, kind, actor=, clan=, post=, data=, dedupe_key=, replace=)`. Rows are written after the commit, so a rolled-back action notifies nobody, and a failure is logged without breaking the action. Nobody is told about their own action.
+  * **One function:** Any app calls `notify(recipient_ids, kind, actor=, clan=, post=, data=, dedupe_key=, replace=)`. Rows are written after the commit, so a rolled-back action notifies nobody, and a failure is logged without breaking the action. Nobody is told about their own action, or about somebody hidden from them (Step 37).
   * **No duplicates:** `(recipient, dedupe_key)` is unique when the key isn't empty. That is how following, unfollowing and following again notifies once. With `replace=True` the existing one gets the new content instead, and turns unread again at most once a day.
   * **Live:** Each new notification, and a replaced one that turns unread again, sends `notification.created` with its `id` and `kind` to the recipient's event stream. A dropped duplicate sends nothing.
   * **Nothing leaks:** Notifications about a post the reader can no longer see are left out of the list and the count (`_visibility_q`, Step 12). Comment text isn't stored. `clan` is `null` while the clan is suspended, except for its members, and its `slug` is `null` once it is disbanded. Rejections and removals don't name the officer.
@@ -1100,3 +1100,25 @@ cd frontend; pnpm test -- --run
 * **How it works & Security (Interview-Grade):**
   * **Counting again changes nothing:** Results are counted from the votes and the table is rebuilt from the matches, never added up. After voiding votes or excluding a post of a published war, "Recalculate the results" in the admin corrects the war, the season and its awards. Deleting a post or disbanding a clan later changes no result.
   * **Privacy** is checked on each request: a private artist is `null` with `private_creator: true`, a hidden or disbanded clan is `null`.
+
+---
+
+## Step 37: Block Somebody
+* **Endpoints** (session + onboarding; writes also need CSRF):
+  * `POST /api/users/{username}/block`: `204`, also when they are blocked already. Ends the follows in both directions.
+  * `DELETE /api/users/{username}/block`: `204`, also when they aren't blocked. The follows don't come back.
+  * `GET /api/users/me/blocks`: `[{ username, display_name, avatar_url }]`, the people the caller blocked, latest first. Nobody can ask who blocked them.
+* **Status Codes:** `400` `invalid` (oneself), `401`, `403` `onboarding_required`, `404` `not_found`
+* **What a block does**, whichever of the two did it:
+  * Neither sees the other's profile, posts or comments while signed in. Posts are missing from every list and answer `404`. A reply to a hidden comment stays, without the quote. Comment and reply counts leave hidden ones out.
+  * Neither can follow, comment on, reply to or directly invite the other.
+  * Neither gets notifications about what the other does, and older ones disappear. The exception is the group `clan_changes` (Step 25), which nobody can turn off: it arrives with `actor: null`.
+  * In the Hall of Fame and in war results the other is a "private creator", as a private account is.
+  * Clan membership, clan chat and wars stay as they are. Whoever chooses a lineup still sees every sealed entry.
+* **Nobody is told:** For the blocked person every endpoint answers as it does for a name or id that doesn't exist. The one who blocked gets `403` `blocked_by_you` for the profile, so that the page can offer to unblock.
+* **Clan chat:** The one part that happens in the browser. Messages are sent to the whole clan as before, and `ChatMessageRow` keeps those of blocked people closed behind "Show".
+* **Where it lives:** `backend/apps/users/visibility.py` (the rule), `block_services.py`, `models.Block`. **Frontend:** `features/privacy/` (requests), `features/profile/containers/ProfileMenuContainer.tsx`, `features/settings/containers/BlockedAccountsContainer.tsx`.
+* **How it works & Security (Interview-Grade):**
+  * **One rule:** `not_hidden_q(viewer, field)` filters any query by a link to a user, without a query of its own. `_visibility_q` (Step 12) contains it, so everything that reads posts follows it.
+  * **Shared caches hold nothing of it:** The comment page, the first gallery page, Hall of Fame rows and the public profile are cached once for everybody and filtered afterwards (`hidden_user_ids`). If somebody hidden is on a cached comment page, the viewer gets one loaded for them, so pages stay full and the cursors work. The gallery skips pages that end up empty.
+  * **Races:** Following and blocking lock both users' rows, in the order of their ids. A follow can't slip in beside a block, and two people who block each other at once can't deadlock.

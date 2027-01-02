@@ -22,6 +22,7 @@ from apps.notifications.models import Notification
 from apps.notifications.services import notify
 from apps.tracker.selectors import highest_unit, unit_name
 from apps.users.services import recompute_shards_earned
+from apps.users.visibility import not_hidden_q
 from common.errors import RuleViolation
 from common.external_url import validate_external_url
 from common.ip_hash import hash_ip
@@ -493,7 +494,7 @@ def add_comment(
                 parent = (
                     PostComment.objects.select_for_update()
                     .only("id", "post_id", "is_deleted", "author_id")
-                    .filter(id=reply_to_id, post_id=post.id)
+                    .filter(not_hidden_q(user, "author"), id=reply_to_id, post_id=post.id)
                     .first()
                 )
                 if parent is None:
@@ -595,7 +596,7 @@ def toggle_comment_soul_shard(user, comment_id: int) -> dict:
 
     comment = (
         PostComment.objects.only("id", "post_id", "author_id", "is_deleted", "like_count")
-        .filter(id=comment_id, is_deleted=False)
+        .filter(not_hidden_q(user, "author"), id=comment_id, is_deleted=False)
         .filter(post__in=Post.objects.filter(_visibility_q(user)))
         .first()
     )

@@ -1,5 +1,6 @@
 import type { ComponentType } from "react";
 import {
+  Ban,
   Bell,
   BellRing,
   Bug,
@@ -20,8 +21,9 @@ import { EDIT_PROFILE_PATH } from "@/features/profile";
 import { SUPPORT_EMAIL, supportMailto } from "@/lib/support";
 import type { SettingsMenuItem } from "../components/SettingsMenu";
 import { AccountDetailsContainer } from "./AccountDetailsContainer";
+import { BlockedAccountsContainer } from "./BlockedAccountsContainer";
 
-export type Section = "account" | "groups" | "popups" | "times";
+export type Section = "account" | "blocked" | "groups" | "popups" | "times";
 
 interface SectionMeta {
   label: string;
@@ -36,6 +38,12 @@ export const SECTIONS: Record<Section, SectionMeta> = {
     description: "Your email and username",
     icon: UserRound,
     Panel: AccountDetailsContainer,
+  },
+  blocked: {
+    label: "Blocked accounts",
+    description: "People you don't want to see",
+    icon: Ban,
+    Panel: BlockedAccountsContainer,
   },
   groups: {
     label: "What you get",
@@ -80,6 +88,7 @@ export function settingsGroups(has: { notifications: boolean; popups: boolean })
         },
       ],
     },
+    { title: "Privacy and safety", items: [sectionRow("blocked")] },
     ...(has.notifications ? [{ title: "Notifications", items: [sectionRow("groups")] }] : []),
     ...(has.notifications && has.popups
       ? [{ title: "Popups", items: [sectionRow("popups"), sectionRow("times")] }]

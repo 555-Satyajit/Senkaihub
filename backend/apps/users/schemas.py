@@ -60,6 +60,12 @@ class ProfileOut(Schema):
     date_joined: datetime
 
 
+class PersonOut(Schema):
+    username: str
+    display_name: str
+    avatar_url: str
+
+
 class ProfileUpdateIn(Schema):
     # Every field is optional but never nullable: an explicit null is a 422, not a 500.
     # Limits mirror the User model columns.

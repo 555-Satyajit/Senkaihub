@@ -1,12 +1,14 @@
 import logging
-from collections.abc import Iterable
+from collections.abc import Collection, Iterable
 from dataclasses import dataclass
 from datetime import UTC, datetime
+from typing import NamedTuple
 from uuid import UUID
 
 from django.conf import settings
 from django.core.cache import cache
-from django.db.models import Case, Exists, F, OuterRef, Q, QuerySet, Subquery, When
+from django.db.models import Case, Count, Exists, F, OuterRef, Q, QuerySet, Subquery, Value, When
+from django.db.models.functions import Coalesce
 from ninja.errors import HttpError
 
 from apps.clans import access
@@ -17,6 +19,7 @@ from apps.flags.services import is_feature_enabled
 from apps.tracker.models import UserProgress
 from apps.tracker.selectors import unit_name
 from apps.users.models import Follow
+from apps.users.visibility import hidden_user_ids, not_hidden_q
 from common.errors import RuleViolation, VaultLockOut
 
 from . import shard_store
@@ -66,13 +69,16 @@ def _visibility_q(viewer) -> Q:
       only while the vault is open. Nobody can get past a confirmed total, so reaching that is
       enough too; `unlock_unit_now` names the unit that results.
     - A sealed war entry is for those who choose the clan's lineup, until the war is published.
+    - Two people with a block between them see nothing of each other's, except that sealed entry:
+      blocks don't change wars.
     """
     public = Q(audience=Post.Audience.PUBLIC)
     if not viewer or not viewer.is_authenticated:
         return public & Q(author__is_private=False)
     following_ids = Follow.objects.filter(follower=viewer).values_list("following_id", flat=True)
+    reachable = not_hidden_q(viewer, "author")
     visible = Q(author=viewer) | (
-        public & (Q(author__is_private=False) | Q(author_id__in=following_ids))
+        reachable & public & (Q(author__is_private=False) | Q(author_id__in=following_ids))
     )
     clan_id, role = ClanMembership.objects.filter(user=viewer).values_list(
         "clan_id", "role"
@@ -87,8 +93,10 @@ def _visibility_q(viewer) -> Q:
             series=OuterRef("vault__series"),
         )
         open_vault = Q(vault__clan_id=clan_id, vault__archived_at__isnull=True)
-        visible |= Q(audience=Post.Audience.CLAN, clan_id=clan_id) & (
-            Q(vault__isnull=True) | (open_vault & Q(Exists(reached)))
+        visible |= (
+            reachable
+            & Q(audience=Post.Audience.CLAN, clan_id=clan_id)
+            & (Q(vault__isnull=True) | (open_vault & Q(Exists(reached))))
         )
         if role in roles_with("manage_war"):
             visible |= Q(audience=Post.Audience.SEALED, clan_id=clan_id)
@@ -172,58 +180,72 @@ def _viewer_id(viewer) -> int | None:
     return viewer.id if viewer and getattr(viewer, "is_authenticated", False) else None
 
 
-def _viewer_state(viewer, posts: Iterable[Post | int]) -> tuple[set[int], set[int], dict[int, int]]:
-    """Return (sharded_ids, bookmarked_ids, vote_map) for `viewer` across `posts`."""
-    post_ids = [p if isinstance(p, int) else p.id for p in posts]
-    sharded_ids: set[int] = set()
-    bookmarked_ids: set[int] = set()
-    vote_map: dict[int, int] = {}
+class ViewerState(NamedTuple):
+    """What depends on who looks, by post id."""
 
-    if viewer and getattr(viewer, "is_authenticated", False) and post_ids:
-        sharded_ids = set(
-            SoulShard.objects.filter(user=viewer, post_id__in=post_ids).values_list(
-                "post_id", flat=True
-            )
-        )
-        bookmarked_ids = set(
-            PostBookmark.objects.filter(user=viewer, post_id__in=post_ids).values_list(
-                "post_id", flat=True
-            )
-        )
-        vote_map = dict(
-            PollVote.objects.filter(user=viewer, post_id__in=post_ids).values_list(
-                "post_id", "option_id"
-            )
-        )
-    return sharded_ids, bookmarked_ids, vote_map
+    sharded_ids: set[int]
+    bookmarked_ids: set[int]
+    vote_map: dict[int, int]
+    hidden_comments: dict[int, int]  # how many are by people hidden from the viewer
+
+
+def _viewer_state(viewer, posts: Iterable[Post | int]) -> ViewerState:
+    """`viewer`'s state across `posts`, in one query. None when logged out."""
+    post_ids = [p if isinstance(p, int) else p.id for p in posts]
+    if _viewer_id(viewer) is None or not post_ids:
+        return ViewerState(set(), set(), {}, {})
+    return annotated_viewer_state(
+        with_viewer_state(Post.objects.filter(id__in=post_ids), viewer).only("id")
+    )
 
 
 def with_viewer_state(posts: QuerySet[Post], viewer) -> QuerySet[Post]:
     """Annotate what _viewer_state looks up, to save its three queries. No-op when logged out.
 
-    Read the annotations back with annotated_viewer_state.
+    Read the annotations back with annotated_viewer_state. Two more say whether the author is
+    hidden from the viewer, and how many comments by hidden people there are.
     """
     viewer_id = _viewer_id(viewer)
     if viewer_id is None:
         return posts
     of_viewer = {"user_id": viewer_id, "post_id": OuterRef("pk")}
+    hidden_comments = (
+        PostComment.objects.filter(post_id=OuterRef("pk"), is_deleted=False)
+        .exclude(not_hidden_q(viewer, "author"))
+        .order_by()
+        .values("post_id")
+        .annotate(n=Count("pk"))
+        .values("n")
+    )
     return posts.annotate(
         viewer_sharded=Exists(SoulShard.objects.filter(**of_viewer)),
         viewer_bookmarked=Exists(PostBookmark.objects.filter(**of_viewer)),
         viewer_vote=Subquery(PollVote.objects.filter(**of_viewer).values("option_id")[:1]),
+        viewer_sees_author=Case(
+            When(not_hidden_q(viewer, "author"), then=Value(True)), default=Value(False)
+        ),
+        viewer_hidden_comments=Coalesce(Subquery(hidden_comments), 0),
     )
 
 
-def annotated_viewer_state(
-    posts: Iterable[Post],
-) -> tuple[set[int], set[int], dict[int, int]]:
+def annotated_viewer_state(posts: Iterable[Post]) -> ViewerState:
     """_viewer_state's result, read from posts loaded through with_viewer_state."""
     posts = list(posts)
-    return (
+    return ViewerState(
         {p.id for p in posts if getattr(p, "viewer_sharded", False)},
         {p.id for p in posts if getattr(p, "viewer_bookmarked", False)},
         {p.id: vote for p in posts if (vote := getattr(p, "viewer_vote", None)) is not None},
+        {p.id: n for p in posts if (n := getattr(p, "viewer_hidden_comments", 0))},
     )
+
+
+def leave_out_hidden_comments(
+    items: list[dict], post_ids: list[int], hidden_comments: dict[int, int]
+) -> None:
+    """Count only the comments the viewer can read, or the number would tell them that some are
+    kept from them."""
+    for post_id, item in zip(post_ids, items, strict=True):
+        item["comments_count"] = max(item["comments_count"] - hidden_comments.get(post_id, 0), 0)
 
 
 def _overlay_live_post_shards_by_id(items: list[dict], post_ids: list[int], viewer) -> None:
@@ -346,7 +368,7 @@ def feed_query(visible: Q) -> QuerySet[Post]:
 
 def serialize_feed(posts: list[Post], viewer, *, boosted_index: int | None = None) -> list[dict]:
     """Posts from feed_query as FeedPostOut, with the viewer's own state and live counts."""
-    sharded_ids, bookmarked_ids, vote_map = _viewer_state(viewer, posts)
+    sharded_ids, bookmarked_ids, vote_map, hidden_comments = _viewer_state(viewer, posts)
     champion_map = champion_summaries_for_posts([p.id for p in posts])
     items = [
         _serialize_feed_post(
@@ -360,6 +382,7 @@ def serialize_feed(posts: list[Post], viewer, *, boosted_index: int | None = Non
         for idx, p in enumerate(posts)
     ]
     _overlay_live_post_shards(items, posts, viewer)
+    leave_out_hidden_comments(items, [p.id for p in posts], hidden_comments)
     return items
 
 
@@ -433,6 +456,7 @@ def _vault_locked(viewer, public_id: UUID) -> RuleViolation | None:
         return None
     lock = (
         Post.objects.filter(
+            not_hidden_q(viewer, "author"),
             public_id=public_id,
             vault__archived_at__isnull=True,
             vault__clan__memberships__user=viewer,
@@ -473,23 +497,7 @@ def get_post_detail(*, viewer, public_id: UUID) -> dict:
     if post is None:
         raise _vault_locked(viewer, public_id) or HttpError(404, "Post not found.")
 
-    sharded_ids: set[int] = set()
-    bookmarked_ids: set[int] = set()
-    vote_map: dict[int, int] = {}
-
-    if viewer and viewer.is_authenticated:
-        if SoulShard.objects.filter(user=viewer, post=post).exists():
-            sharded_ids.add(post.id)
-        if PostBookmark.objects.filter(user=viewer, post=post).exists():
-            bookmarked_ids.add(post.id)
-        vote = (
-            PollVote.objects.filter(user=viewer, post=post)
-            .values_list("option_id", flat=True)
-            .first()
-        )
-        if vote is not None:
-            vote_map[post.id] = vote
-
+    sharded_ids, bookmarked_ids, vote_map, hidden_comments = _viewer_state(viewer, [post])
     champion_map = champion_summaries_for_posts([post.id])
     data = _serialize_feed_post(
         post,
@@ -499,17 +507,23 @@ def get_post_detail(*, viewer, public_id: UUID) -> dict:
         champion_map=champion_map,
     )
     _overlay_live_post_shards([data], [post], viewer)
-    data["comments"] = [
-        serialize_comment(c)
-        for c in post.comments.select_related("author", "reply_to", "reply_to__author").all()[:50]
-    ]
+    leave_out_hidden_comments([data], [post.id], hidden_comments)
+    hidden = hidden_user_ids(viewer)
+    comments = post.comments.exclude(author_id__in=hidden).select_related(
+        "author", "reply_to", "reply_to__author"
+    )
+    data["comments"] = [serialize_comment(c, hidden) for c in comments[:50]]
+    _leave_out_hidden_replies(data["comments"], hidden)
     return data
 
 
-def serialize_comment(c: PostComment, is_sharded: bool = False) -> dict:
-    """Serialize a PostComment with optional WhatsApp-style reply_to preview."""
+def serialize_comment(c: PostComment, hidden: Collection[int] = ()) -> dict:
+    """Serialize a PostComment with optional WhatsApp-style reply_to preview.
+
+    Somebody in `hidden` isn't quoted: the reply then stands on its own.
+    """
     reply_to_data = None
-    if c.reply_to_id is not None and c.reply_to is not None:
+    if c.reply_to is not None and c.reply_to.author_id not in hidden:
         reply_to_data = {
             "id": c.reply_to.id,
             "author_username": c.reply_to.author.username,
@@ -524,7 +538,7 @@ def serialize_comment(c: PostComment, is_sharded: bool = False) -> dict:
         "edited_at": c.edited_at,
         "reply_count": c.reply_count,
         "like_count": c.like_count,
-        "is_sharded": is_sharded,
+        "is_sharded": False,
         "reply_to": reply_to_data,
         "created_at": c.created_at,
     }
@@ -540,6 +554,8 @@ def list_post_comments(
 
     The page itself is the same for every viewer, so it is cached briefly under a versioned key;
     live shard counts and the viewer's own `is_sharded` flags are overlaid on every request.
+    When somebody hidden from the viewer is on it, the viewer gets a page of their own, which is
+    as long as any other and is never cached.
     """
     from .services import _get_visible_post_or_404
 
@@ -548,13 +564,34 @@ def list_post_comments(
     ver = cache.get(f"post_comments_ver:{post.id}", 1)
     cache_key = f"post_comments:{post.id}:v{ver}:{cursor or 'start'}:{limit}"
     page = cache.get(cache_key)
-    if page is None:
+    if page is None or "people" not in page:  # cached by older code
         page = _load_comment_page(post, cursor, limit)
         cache.set(cache_key, page, timeout=15)
+    hidden = hidden_user_ids(viewer)
+    if hidden & page["people"]:
+        page = _load_comment_page(post, cursor, limit, hidden)
+    items = _overlay_viewer_comment_shards(page["items"], viewer)
+    _leave_out_hidden_replies(items, hidden)
     return {
-        "items": _overlay_viewer_comment_shards(page["items"], viewer),
+        "items": items,
         "next_cursor": page["next_cursor"],
     }
+
+
+def _leave_out_hidden_replies(items: list[dict], hidden: set[int]) -> None:
+    """leave_out_hidden_comments, for the replies to each comment. Deleted ones count here too."""
+    if not hidden or not items:
+        return
+    counts = dict(
+        PostComment.objects.filter(
+            reply_to_id__in=[item["id"] for item in items], author_id__in=hidden
+        )
+        .order_by()
+        .values_list("reply_to_id")
+        .annotate(Count("pk"))
+    )
+    for item in items:
+        item["reply_count"] = max(item["reply_count"] - counts.get(item["id"], 0), 0)
 
 
 def _overlay_viewer_comment_shards(items: list[dict], viewer) -> list[dict]:
@@ -586,12 +623,18 @@ def _overlay_viewer_comment_shards(items: list[dict], viewer) -> list[dict]:
     return items
 
 
-def _load_comment_page(post: Post, cursor: str | None, limit: int) -> dict:
-    """One viewer-independent page of comments (is_sharded is filled in per request)."""
+def _load_comment_page(
+    post: Post, cursor: str | None, limit: int, hidden: Collection[int] = ()
+) -> dict:
+    """One page of comments (is_sharded is filled in per request), without those of `hidden`.
+
+    `people` are the ids of everybody who wrote or is quoted on it.
+    """
     import base64
 
     qs = (
         PostComment.objects.filter(post=post)
+        .exclude(author_id__in=hidden)
         .select_related("author", "reply_to", "reply_to__author")
         .order_by("created_at", "id")
     )
@@ -616,7 +659,12 @@ def _load_comment_page(post: Post, cursor: str | None, limit: int) -> dict:
         token = f"{last.created_at.isoformat()}|{last.id}"
         next_cursor = base64.urlsafe_b64encode(token.encode("utf-8")).decode("ascii")
 
-    return {"items": [serialize_comment(c) for c in page_rows], "next_cursor": next_cursor}
+    return {
+        "items": [serialize_comment(c, hidden) for c in page_rows],
+        "next_cursor": next_cursor,
+        "people": {c.author_id for c in page_rows}
+        | {c.reply_to.author_id for c in page_rows if c.reply_to is not None},
+    }
 
 
 @dataclass(frozen=True)

@@ -164,7 +164,7 @@ def get_leaderboard(request: HttpRequest, season: int | None = None):
 @require_feature("clans.wars")
 def get_results(request: HttpRequest, war_id: int):
     """Who drew what, the votes and the winners. 404 until the war is published."""
-    return result_selectors.get_results(war_id)
+    return result_selectors.get_results(war_id, viewer_of(request))
 
 
 # Last: its path would also match the fixed ones above.

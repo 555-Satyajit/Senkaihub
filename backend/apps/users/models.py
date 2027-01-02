@@ -59,6 +59,25 @@ class Follow(models.Model):
         return f"{self.follower_id} -> {self.following_id}"
 
 
+class Block(models.Model):
+    """Somebody who doesn't want to see another person or be reached by them.
+
+    It hides each from the other (apps.users.visibility). Only the blocker ever learns of it.
+    """
+
+    blocker = models.ForeignKey(User, on_delete=models.CASCADE, related_name="blocks_made")
+    blocked = models.ForeignKey(User, on_delete=models.CASCADE, related_name="blocks_received")
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=["blocker", "blocked"], name="users_block_unique"),
+        ]
+
+    def __str__(self) -> str:
+        return f"{self.blocker_id} blocked {self.blocked_id}"
+
+
 class ArtistLink(models.Model):
     """An art profile elsewhere that a user claims, checked by an admin through a code in its bio.
 

@@ -21,6 +21,7 @@ const server = vi.hoisted(() => {
     isLogoutFailing: false,
     isFailing: false,
     groups: {} as Record<string, string>,
+    blocked: [] as string[],
   };
   const settings = () => ({
     groups: Object.entries(state.groups).map(([group, choice]) => ({
@@ -47,6 +48,16 @@ const server = vi.hoisted(() => {
       if (state.isLogoutFailing) return Response.json({ code: "x", message: "x" }, { status: 500 });
       state.user = null;
       return new Response(null, { status: 204 });
+    }
+    const unblocked = pathname.match(/^\/api\/users\/(\w+)\/block$/)?.[1];
+    if (unblocked && !state.isFailing) {
+      state.blocked = state.blocked.filter((name) => name !== unblocked);
+      return new Response(null, { status: 204 });
+    }
+    if (pathname === "/api/users/me/blocks" && !state.isFailing) {
+      return Response.json(
+        state.blocked.map((username) => ({ username, display_name: "", avatar_url: "" })),
+      );
     }
     if (state.isFailing) return Response.json({ code: "x", message: "x" }, { status: 500 });
     if (request.method === "PATCH") Object.assign(state.groups, (await request.json()).groups);
@@ -84,6 +95,7 @@ beforeEach(() => {
     isPushStuck: false,
     isLogoutFailing: false,
     isFailing: false,
+    blocked: ["kuro"],
     groups: {
       comments: "popup",
       followers: "bell",
@@ -171,6 +183,7 @@ it("lists the groups in order, with what you get open first", async () => {
   await screen.findByRole("button", { name: /^Popups/ });
   expect(menuGroups()).toEqual([
     "Account",
+    "Privacy and safety",
     "Notifications",
     "Popups",
     "Support and about",
@@ -183,7 +196,12 @@ it("lists the groups in order, with what you get open first", async () => {
 it("keeps account, support and log out while notifications are switched off", async () => {
   server.flags = { notifications: false };
   open();
-  await waitFor(() => expect(menuGroups()).toEqual(["Account", "Support and about", "Log out"]));
+  await waitFor(() => expect(menuGroups()).toEqual([
+      "Account",
+      "Privacy and safety",
+      "Support and about",
+      "Log out",
+    ]));
   const first = screen.getByRole("button", { name: /^Account details/ });
   expect(first.getAttribute("aria-current")).toBe("true");
 });
@@ -192,7 +210,13 @@ it("doesn't wait for the answer about popups", async () => {
   server.isPushStuck = true;
   open();
   expect(await choice("Followers")).toBeTruthy();
-  expect(menuGroups()).toEqual(["Account", "Notifications", "Support and about", "Log out"]);
+  expect(menuGroups()).toEqual([
+    "Account",
+    "Privacy and safety",
+    "Notifications",
+    "Support and about",
+    "Log out",
+  ]);
 });
 
 it("shows the email and the username", async () => {
@@ -248,4 +272,11 @@ it("opens a section and comes back with the keyboard focus on its row", async ()
   expect(row.getAttribute("aria-current")).toBe("true");
   fireEvent.click(screen.getByRole("button", { name: "Back to Settings" }));
   expect(document.activeElement).toBe(row);
+});
+
+it("lists blocked accounts and unblocks one", async () => {
+  open();
+  fireEvent.click(await screen.findByRole("button", { name: /^Blocked accounts/ }));
+  fireEvent.click(await screen.findByRole("button", { name: "Unblock kuro" }));
+  expect(await screen.findByText("You haven't blocked anybody")).toBeTruthy();
 });

@@ -17,8 +17,10 @@ from apps.media import services as media_services
 from apps.notifications.models import Notification
 from apps.notifications.services import notify
 from apps.users import age, selectors
+from apps.users.block_services import lock_pair, user_not_found
 from apps.users.models import Follow, User
 from apps.users.trust import compute_trust_level
+from apps.users.visibility import blocked_by, is_hidden
 from common.blocklist import contains_blocked_term
 from common.errors import RuleViolation
 
@@ -217,11 +219,18 @@ def update_profile(user: User, **fields) -> User:
 
 
 def view_profile(username: str, viewer: User | None) -> dict:
-    """A profile as `viewer` may see it. Private profiles are visible to their owner only."""
+    """A profile as `viewer` may see it. Private profiles are visible to their owner only.
+
+    Whoever blocked them is told so. To the one who was blocked, the other doesn't exist.
+    """
     profile = selectors.public_profile(username)
     if profile is None:
-        raise RuleViolation("not_found", "User not found.", status=404)
+        raise user_not_found()
     viewer_id = viewer.id if viewer is not None and viewer.is_authenticated else None
+    if is_hidden(viewer, profile["id"]):
+        if blocked_by(viewer).filter(pk=profile["id"]).exists():
+            raise RuleViolation("blocked_by_you", "You blocked this account.", status=403)
+        raise user_not_found()
     if profile["is_private"] and viewer_id != profile["id"]:
         raise RuleViolation("private_profile", "This profile is private.", status=403)
 
@@ -239,7 +248,7 @@ def view_profile(username: str, viewer: User | None) -> dict:
 def _follow_target(username: str) -> User:
     target = selectors.user_by_username(username)
     if target is None:
-        raise RuleViolation("not_found", "User not found.", status=404)
+        raise user_not_found()
     return target
 
 
@@ -247,11 +256,16 @@ def follow(follower: User, username: str) -> None:
     target = _follow_target(username)
     if target.id == follower.id:
         raise RuleViolation("invalid", "Cannot follow yourself.")
-    # Follow requests do not exist yet, so private accounts cannot be followed at all.
-    if target.is_private:
-        raise RuleViolation("private_profile", "This profile is private.", status=403)
-    _, is_new = Follow.objects.get_or_create(follower=follower, following=target)
-    if is_new:
+    with transaction.atomic():
+        lock_pair(follower, target)
+        if is_hidden(follower, target.pk):
+            raise user_not_found()
+        # Follow requests do not exist yet, so private accounts cannot be followed at all.
+        if target.is_private:
+            raise RuleViolation("private_profile", "This profile is private.", status=403)
+        _, is_new = Follow.objects.get_or_create(follower=follower, following=target)
+        if not is_new:
+            return
         # The key outlives the follow, so following again later doesn't notify again.
         notify(
             [target.pk],
@@ -263,6 +277,8 @@ def follow(follower: User, username: str) -> None:
 
 def unfollow(follower: User, username: str) -> None:
     target = _follow_target(username)
+    if is_hidden(follower, target.pk):
+        raise user_not_found()
     Follow.objects.filter(follower=follower, following=target).delete()
 
 

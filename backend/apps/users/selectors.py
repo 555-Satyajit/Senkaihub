@@ -3,7 +3,7 @@ import logging
 from django.core.cache import cache
 
 from apps.posts.apex_champions import champion_summaries_for_users
-from apps.users.models import ArtistLink, Follow, User
+from apps.users.models import ArtistLink, Block, Follow, User
 
 logger = logging.getLogger(__name__)
 
@@ -103,6 +103,12 @@ def follow_counts(user_id: int) -> tuple[int, int]:
 
 def is_following(follower_id: int, following_id: int) -> bool:
     return Follow.objects.filter(follower_id=follower_id, following_id=following_id).exists()
+
+
+def blocked_accounts(user: User) -> list[User]:
+    """The people `user` blocked, latest first. Only ever show these to `user`."""
+    blocks = Block.objects.filter(blocker=user).select_related("blocked")
+    return [block.blocked for block in blocks.order_by("-created_at", "-pk")]
 
 
 def artist_links_for_owner(user: User) -> list[ArtistLink]:

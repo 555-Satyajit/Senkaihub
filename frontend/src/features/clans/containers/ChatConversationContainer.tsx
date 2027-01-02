@@ -1,7 +1,8 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import { useCurrentUser } from "@/features/auth";
+import { useBlockedAccounts } from "@/features/privacy";
 import { ChatComposer } from "../components/ChatComposer";
 import { ChatMessageActions } from "../components/ChatMessageActions";
 import { ChatMessageList } from "../components/ChatMessageList";
@@ -43,7 +44,13 @@ export function ChatConversationContainer({
   const members = useClanMembers(clan.slug);
   const mute = useMuteMember(clan.slug);
   const isPageVisible = usePageVisible();
-  const announcement = useMessageAnnouncer(log, username);
+  const blockedAccounts = useBlockedAccounts().data;
+  const blocked = useMemo(
+    () => new Set(blockedAccounts?.map((person) => person.username)),
+    [blockedAccounts],
+  );
+  const [shownIds, setShownIds] = useState<ReadonlySet<number>>(new Set());
+  const announcement = useMessageAnnouncer(log, username, blocked);
   const [replyTo, setReplyTo] = useState<ChatQuote | null>(null);
   const [question, setQuestion] = useState<MessageQuestion>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
@@ -105,6 +112,9 @@ export function ChatConversationContainer({
     }
     const { message } = entry;
     const isOwn = message.author.username === username;
+    const isShown = shownIds.has(message.id);
+    const isHidden = blocked.has(message.author.username) && !message.deleted && !isShown;
+    const isQuoteHidden = blocked.has(entry.quote?.author.username ?? "") && !isShown;
     const author = members.data?.find((member) => member.username === message.author.username);
     return (
       <ChatMessageRow
@@ -112,9 +122,14 @@ export function ChatConversationContainer({
         entry={entry}
         isOwn={isOwn}
         showAuthor={!isOwn && isFirstInGroup}
+        onShow={
+          isHidden ? () => setShownIds((ids) => new Set(ids).add(message.id)) : undefined
+        }
+        isQuoteHidden={isQuoteHidden}
         onJumpToQuote={jumpToMessage}
         actions={
-          !message.deleted && (
+          !message.deleted &&
+          !isHidden && (
             <ChatMessageActions
               message={message}
               rights={messageRights(message, { viewer: clan.viewer, username, author })}

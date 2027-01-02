@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import Image from "next/image";
 import Link from "next/link";
 import { UserCheck, UserPlus, MessageSquare } from "lucide-react";
@@ -20,6 +20,8 @@ interface ProfileHeaderCardProps {
   onMessageClick?: () => void;
   followWarning?: string | null;
   isFollowPending?: boolean;
+  /** What else can be done about them, after Message. */
+  menu?: ReactNode;
 }
 
 export function ProfileHeaderCard({ 
@@ -31,6 +33,7 @@ export function ProfileHeaderCard({
   onMessageClick,
   followWarning,
   isFollowPending = false,
+  menu,
 }: ProfileHeaderCardProps) {
   const [localIsFollowing, setLocalIsFollowing] = useState(false);
   const isFollowing = controlledIsFollowing ?? localIsFollowing;
@@ -208,6 +211,7 @@ export function ProfileHeaderCard({
                       Message
                     </Link>
                   )}
+                  {menu}
                 </>
               )}
             </div>

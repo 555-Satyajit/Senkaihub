@@ -13,6 +13,7 @@ from django.utils import timezone
 
 from apps.clans.models import Clan
 from apps.clans.selectors import clan_mini
+from apps.users.visibility import not_hidden_q
 from common.errors import RuleViolation
 
 from . import shard_store
@@ -54,6 +55,7 @@ from .selectors import (
     _serialize_feed_post,
     _viewer_state,
     annotated_viewer_state,
+    leave_out_hidden_comments,
     list_active_categories,
     with_viewer_state,
 )
@@ -64,6 +66,7 @@ FALLBACK_CANDIDATE_CAP = 500
 FALLBACK_REBUILD_LOCK_TTL = 60  # seconds
 _SPOTLIGHT_NONE_SENTINEL = "__none__"
 MAX_HOF_PERIODS = 52
+MAX_EMPTY_PAGES = 5  # skipped in one request
 PRIVATE_CREATOR = {
     "author_username": "",
     "author_display_name": "Private creator",
@@ -270,15 +273,16 @@ def _load_gallery_page(
     }
 
 
-def _filter_cached_page(page: dict) -> dict:
-    """Drop posts from a cached page that are now deleted, private, opted out, or held."""
+def _filter_page(page: dict, viewer=None) -> dict:
+    """Drop posts from a shared page that are now deleted, private, opted out, or held, and those
+    of people hidden from the viewer."""
     post_ids: list[int] = page["post_ids"]
     if not post_ids:
         return page
 
     live_ids = set(
         Post.objects.filter(id__in=post_ids)
-        .filter(_live_gallery_post_q())
+        .filter(_live_gallery_post_q(), not_hidden_q(viewer, "author"))
         .values_list("id", flat=True)
     )
     if len(live_ids) == len(post_ids):
@@ -304,13 +308,14 @@ def _overlay_gallery_viewer_state(page: dict, viewer) -> list[dict]:
     if not items:
         return items
 
-    sharded_ids, bookmarked_ids, vote_map = _viewer_state(viewer, post_ids)
+    sharded_ids, bookmarked_ids, vote_map, hidden_comments = _viewer_state(viewer, post_ids)
     for post_id, item in zip(post_ids, items, strict=True):
         item["is_sharded"] = post_id in sharded_ids
         item["is_bookmarked"] = post_id in bookmarked_ids
         item["user_vote_option_id"] = vote_map.get(post_id)
 
     _overlay_live_post_shards_by_id(items, post_ids, viewer)
+    leave_out_hidden_comments(items, post_ids, hidden_comments)
     return items
 
 
@@ -363,10 +368,18 @@ def list_gallery(
         if cached_page is None:
             page = _load_gallery_page(category, lane, offset, limit, now)
             _cache_set(cache_key, page, settings.APEX_GALLERY_PAGE_CACHE_TTL)
+            if viewer is not None and viewer.is_authenticated:
+                page = _filter_page(page, viewer)
         else:
-            page = _filter_cached_page(cached_page)
+            page = _filter_page(cached_page, viewer)
     else:
-        page = _load_gallery_page(category, lane, offset, limit, now)
+        page = _filter_page(_load_gallery_page(category, lane, offset, limit, now), viewer)
+    # A page with nothing left on it would look like the end of the gallery.
+    for _ in range(MAX_EMPTY_PAGES):
+        if page["items"] or page["next_cursor"] is None:
+            break
+        offset += limit
+        page = _filter_page(_load_gallery_page(category, lane, offset, limit, now), viewer)
 
     return {
         "spotlight": get_current_spotlight(now=now),
@@ -460,16 +473,22 @@ def _hof_clan_out(row: dict, clans: dict[int, Clan]) -> dict | None:
     return {"slug": None, "name": row["clan_name"], "tag": row["clan_tag"], "crest_url": ""}
 
 
-def _private_author_ids(rows: list[dict], posts: dict[int, Post]) -> set[int]:
-    """Authors who are private now. Only authors of deleted posts need an extra query."""
-    private = {post.author_id for post in posts.values() if post.author.is_private}
+def _private_author_ids(rows: list[dict], posts: dict[int, Post], viewer) -> set[int]:
+    """Authors who are private now, or hidden from the viewer, which looks the same. `posts` come
+    from with_viewer_state. Only authors of deleted posts need an extra query."""
+    private = {
+        post.author_id
+        for post in posts.values()
+        if post.author.is_private or not getattr(post, "viewer_sees_author", True)
+    }
     unloaded = {
         row["author_id"]
         for row in rows
         if row["post_id"] not in posts and row["author_id"] is not None
     }
     if unloaded:
-        users = get_user_model().objects.filter(id__in=unloaded, is_private=True)
+        users = get_user_model().objects.filter(id__in=unloaded)
+        users = users.exclude(Q(is_private=False) & not_hidden_q(viewer, "pk"))
         private.update(users.values_list("id", flat=True))
     return private
 
@@ -501,11 +520,11 @@ def get_hall_of_fame(
             .select_related("author", "category", "clan")
             .prefetch_related("poll_options")
         }
-    private_ids = _private_author_ids(rows, posts)
+    private_ids = _private_author_ids(rows, posts, viewer)
     clans = _clans_by_id(rows)
 
     visible = [post for post in posts.values() if post.author_id not in private_ids]
-    sharded_ids, bookmarked_ids, vote_map = annotated_viewer_state(visible)
+    sharded_ids, bookmarked_ids, vote_map, hidden_comments = annotated_viewer_state(visible)
     champion_map = champion_summaries_for_posts([post.id for post in visible])
     items = [
         _serialize_feed_post(
@@ -518,6 +537,7 @@ def get_hall_of_fame(
         for post in visible
     ]
     _overlay_live_post_shards(items, visible, viewer)
+    leave_out_hidden_comments(items, [post.id for post in visible], hidden_comments)
     live_items = {post.id: item for post, item in zip(visible, items, strict=True)}
 
     entries = []

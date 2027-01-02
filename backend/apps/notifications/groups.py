@@ -46,6 +46,15 @@ GROUP_OF_KIND: dict[str, Group] = {
 }
 
 
+# What happens to somebody's own place in their clan reaches them whoever did it, because nobody
+# can turn these off. Somebody hidden from them isn't named in it.
+ABOUT_OWN_CLAN = GROUPS[Group.CLAN_CHANGES].kinds
+
+
+def is_about_own_clan(kind: str) -> bool:
+    return kind in ABOUT_OWN_CLAN
+
+
 def effective_choice(group: Group, saved: str | None) -> str:
     """What somebody gets who saved this, or nothing (None), for the group."""
     rule = GROUPS[group]

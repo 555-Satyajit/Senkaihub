@@ -9,6 +9,8 @@ from apps.clans.tests.api_client import error
 from apps.clans.tests.factories import leader_of
 from apps.notifications.models import Notification
 from apps.posts.models import Post
+from apps.users.models import Block
+from apps.users.tests.factories import UserFactory
 from apps.wars import results, schedule
 from apps.wars.models import ClanSeasonStanding, WarDuel, WarEntry, WarMatch, WarVote
 from apps.wars.results import duel_result, match_result
@@ -18,6 +20,7 @@ from apps.wars.tests.helpers import (
     TUESDAY,
     WEEK,
     WarApi,
+    add_entry,
     add_votes,
     big_clan,
     enter_clans,
@@ -226,6 +229,24 @@ def test_the_results_name_everyone_except_private_artists(
     assert str(hidden.post.public_id) not in text
     assert three["entry_b"]["post"] is None
     assert three["entry_b"]["artist"]["username"] == removed.artist.username
+
+
+def test_a_blocked_artist_is_hidden_from_the_one_who_blocked_them(voting_war, publish):
+    entry = _duels()[0].entry_a
+    war, viewer = publish(), UserFactory()
+    Block.objects.create(blocker=viewer, blocked=entry.artist)
+    names = [
+        entry.artist.username in WarApi(user).get(f"{war.pk}/results").content.decode()
+        for user in (None, viewer, entry.artist, UserFactory())
+    ]
+    assert names == [True, False, True, True]
+
+
+def test_a_block_does_not_hide_an_entry_from_the_lineup(open_war, alpha, fake_r2):
+    """Blocks change nothing about wars."""
+    entry = add_entry(open_war, alpha, r2=fake_r2)
+    Block.objects.create(blocker=entry.artist, blocked=leader_of(alpha))
+    assert [item["id"] for item in WarApi(leader_of(alpha)).entries()] == [entry.pk]
 
 
 def test_the_lineup_becomes_public_and_the_rest_the_clans(voting_war, publish):

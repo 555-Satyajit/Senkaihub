@@ -7,7 +7,7 @@ from ninja import Router, Status
 from ninja.decorators import decorate_view
 from ninja.security import django_auth
 
-from apps.users import artist_link_services, selectors, services
+from apps.users import artist_link_services, block_services, selectors, services
 from apps.users.activity import touch_last_active
 from apps.users.models import User
 from apps.users.schemas import (
@@ -16,6 +16,7 @@ from apps.users.schemas import (
     DateOfBirthIn,
     MeOut,
     OnboardingIn,
+    PersonOut,
     ProfileOut,
     ProfileUpdateIn,
     UsernameAvailabilityOut,
@@ -146,6 +147,16 @@ def delete_artist_link(request, link_id: int):
 
 
 @router.get(
+    "/me/blocks",
+    response={200: list[PersonOut], 401: ErrorOut, 403: ErrorOut},
+    auth=onboarded_auth,
+)
+def list_blocked_accounts(request):
+    """The people the caller blocked, latest first."""
+    return selectors.blocked_accounts(request.auth)
+
+
+@router.get(
     "/{username}/profile", response={200: ProfileOut, 403: ErrorOut, 404: ErrorOut}, auth=None
 )
 def get_profile(request, username: str):
@@ -169,4 +180,25 @@ def follow_user(request, username: str):
 )
 def unfollow_user(request, username: str):
     services.unfollow(request.auth, username)
+    return Status(204, None)
+
+
+@router.post(
+    "/{username}/block",
+    response={204: None, 400: ErrorOut, 401: ErrorOut, 403: ErrorOut, 404: ErrorOut},
+    auth=onboarded_auth,
+)
+def block_user(request, username: str):
+    """Hide the two from each other and end their follows. The other person isn't told."""
+    block_services.block_user(request.auth, username)
+    return Status(204, None)
+
+
+@router.delete(
+    "/{username}/block",
+    response={204: None, 401: ErrorOut, 403: ErrorOut, 404: ErrorOut},
+    auth=onboarded_auth,
+)
+def unblock_user(request, username: str):
+    block_services.unblock_user(request.auth, username)
     return Status(204, None)

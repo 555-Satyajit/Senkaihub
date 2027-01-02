@@ -6,6 +6,7 @@ import { useIsHydrated } from "@/hooks/use-is-hydrated";
 import { useCurrentUser } from "@/features/auth";
 import { useBannerUpload } from "@/features/media";
 import { Button } from "@/components/ui/button";
+import { runPrivacyAction, useUnblockUser } from "@/features/privacy";
 import { ProfileHeaderCard } from "../components/ProfileHeaderCard";
 import { ProfileLevelProgress } from "../components/ProfileLevelProgress";
 import { ProfileShowcaseTabs } from "../components/ProfileShowcaseTabs";
@@ -13,6 +14,7 @@ import { EditProfileDialog } from "../components/EditProfileDialog";
 import { ProfilePageSkeleton } from "../components/ProfilePageSkeleton";
 import { ProfileStatusMessage } from "../components/ProfileStatusMessage";
 import { ArtProfilesContainer } from "./ArtProfilesContainer";
+import { ProfileMenuContainer } from "./ProfileMenuContainer";
 import { useProfile, useUpdateProfile, useFollowUser, useUnfollowUser } from "../hooks/use-profile";
 import { useUserPosts } from "../hooks/use-user-posts";
 import {
@@ -25,6 +27,7 @@ import { profileLoadState, profileSaveError, type ProfileSaveError } from "../mo
 import { isOwnProfile, profileTarget, toProfileView } from "../model/profile-view";
 
 const LOAD_MESSAGES = {
+  blocked: "You blocked this account.",
   private: "This profile is private.",
   not_found: "User not found.",
   error: "We couldn't load this profile.",
@@ -46,6 +49,7 @@ export function ProfileContainer({ username }: ProfileContainerProps) {
   const updateProfile = useUpdateProfile();
   const followUser = useFollowUser(target ?? "");
   const unfollowUser = useUnfollowUser(target ?? "");
+  const unblock = useUnblockUser();
   const [followWarning, setFollowWarning] = useState<string | null>(null);
   const [isEditDialogOpen, setIsEditDialogOpen] = useState(isEditLink(useSearchParams()));
   const bannerUpload = useBannerUpload();
@@ -70,6 +74,24 @@ export function ProfileContainer({ username }: ProfileContainerProps) {
       <ProfileStatusMessage
         message={LOAD_MESSAGES[state]}
         onRetry={state === "error" ? () => profileQuery.refetch() : undefined}
+        action={
+          state === "blocked" && (
+            <Button
+              type="button"
+              variant="secondary"
+              size="sm"
+              disabled={unblock.isPending}
+              onClick={() =>
+                void runPrivacyAction(
+                  () => unblock.mutateAsync(target),
+                  `You unblocked @${target}.`,
+                )
+              }
+            >
+              Unblock
+            </Button>
+          )
+        }
       />
     );
   }
@@ -121,6 +143,9 @@ export function ProfileContainer({ username }: ProfileContainerProps) {
         onToggleFollow={handleToggleFollow}
         onMessageClick={handleMessageClick}
         followWarning={followWarning}
+        menu={
+          me && <ProfileMenuContainer username={apiProfile.username} name={profile.name} />
+        }
       />
 
       {/* Levels have no API yet; the bar appears once a profile has one. */}
