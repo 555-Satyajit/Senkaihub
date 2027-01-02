@@ -28,7 +28,7 @@ const topNavItems: NavItem[] = [
 
 const bottomNavItems: NavItem[] = [
   { icon: Trophy, label: "The Apex", href: "/apex" },
-  { icon: Tv, label: "Tracker", href: "/tracker" },
+  { icon: Tv, label: "Chronicles", href: "/chronicles" },
 ];
 
 interface SidebarNavProps {

@@ -159,12 +159,12 @@ export function DesktopSearchContainer() {
                     <span>Browse clans</span>
                   </Link>
                   <Link
-                    href="/tracker"
+                    href="/chronicles?tab=akashic"
                     onClick={() => setIsOpen(false)}
                     className="flex items-center gap-3 rounded-[8px] px-2 py-2 text-sm text-foreground transition-colors hover:bg-secondary/50"
                   >
                     <Tv aria-hidden="true" className="size-4 text-muted-foreground" />
-                    <span>Anime &amp; manga series</span>
+                    <span>Akashic Records (series)</span>
                   </Link>
                 </div>
               </div>

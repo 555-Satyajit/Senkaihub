@@ -9,6 +9,13 @@ describe("isNavItemActive", () => {
     expect(isNavItemActive("/clans", "/feed")).toBe(false);
   });
 
+  it("marks Chronicles on /chronicles, sub-pages, and /tracker", () => {
+    expect(isNavItemActive("/chronicles", "/chronicles")).toBe(true);
+    expect(isNavItemActive("/chronicles", "/chronicles/42")).toBe(true);
+    expect(isNavItemActive("/chronicles", "/tracker")).toBe(true);
+    expect(isNavItemActive("/chronicles", "/feed")).toBe(false);
+  });
+
   it("keeps the other links on their exact page", () => {
     expect(isNavItemActive("/feed", "/")).toBe(true);
     expect(isNavItemActive("/apex", "/apex")).toBe(true);
