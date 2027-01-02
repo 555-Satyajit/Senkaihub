@@ -12,6 +12,7 @@ from apps.tracker.schemas import (
     ListReadOut,
     ProgressIn,
     ProgressOut,
+    SeriesDetailOut,
     SeriesKindName,
     SeriesPageOut,
 )
@@ -30,6 +31,34 @@ def search_series(
 ):
     """Series by title: exact matches first, then titles that start with `q`."""
     return selectors.search_series(q=q, kind=kind, cursor=cursor)
+
+
+@router.get("/series/{series_id}", response={200: SeriesDetailOut, 404: ErrorOut}, auth=None)
+def series_detail(request: HttpRequest, series_id: int):
+    """Full catalogue record for one series: synopsis, banner, trailer, and linked seasons."""
+    detail = selectors.get_series_detail(series_id)
+    series = detail["series"]
+    return {
+        "id": series.pk,
+        "title": series.title,
+        "title_native": series.title_native,
+        "kind": series.kind,
+        "subtype": series.subtype,
+        "status": series.status,
+        "genres": series.genres,
+        "popularity_rank": series.popularity_rank,
+        "poster_url": series.poster_url,
+        "blur_data_url": series.blur_data_url,
+        "accent_color": series.accent_color,
+        "total_units": series.total_units,
+        "total_confirmed": series.total_confirmed,
+        "synopsis": series.synopsis,
+        "start_date": series.start_date,
+        "banner_url": series.banner_url,
+        "youtube_trailer_id": series.youtube_trailer_id,
+        "seasons": detail["seasons"],
+        "relations": detail["relations"],
+    }
 
 
 @router.get("/me/progress", response={200: list[ProgressOut], 401: ErrorOut}, auth=onboarded_auth)

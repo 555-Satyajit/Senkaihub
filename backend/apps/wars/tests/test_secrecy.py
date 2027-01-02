@@ -63,6 +63,7 @@ def _urls(entry):
         "code": ["nothing"],
         "vault_id": [1],
         "room_id": [1],
+        "series_id": [1],
         "notification_id": list(Notification.objects.values_list("pk", flat=True)) or [1],
     }
     queries = {

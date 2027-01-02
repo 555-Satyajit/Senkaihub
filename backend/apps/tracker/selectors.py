@@ -1,7 +1,7 @@
 from django.db.models import Case, IntegerField, Q, Value, When
-from django.db.models.functions import Replace
+from django.db.models.functions import Coalesce, Replace
 
-from apps.tracker.models import Series, UserProgress
+from apps.tracker.models import Series, SeriesKind, SeriesRelation, UserProgress
 from common.cursors import decode_count_cursor, encode_cursor
 from common.errors import RuleViolation
 
@@ -29,7 +29,61 @@ def highest_unit(series: Series) -> int:
 
 
 def unit_name(kind: str) -> str:
-    return "chapter" if kind == "manga" else "episode"
+    return "episode" if kind == SeriesKind.ANIME else "chapter"
+
+
+def _season_chain(series: Series) -> list[Series]:
+    """Walk prequel/sequel links of the same kind to return seasons in chronological order."""
+    # Walk backwards to the earliest prequel (capped to guard against cycles).
+    root = series
+    seen_back = {root.pk}
+    for _ in range(25):
+        prequel_rel = (
+            SeriesRelation.objects.select_related("to_series")
+            .filter(
+                from_series=root,
+                role=SeriesRelation.Role.PREQUEL,
+                to_series__kind=series.kind,
+            )
+            .first()
+        )
+        if prequel_rel is None or prequel_rel.to_series_id in seen_back:
+            break
+        root = prequel_rel.to_series
+        seen_back.add(root.pk)
+
+    # Walk forward along sequel links from root.
+    seasons = [root]
+    seen_fwd = {root.pk}
+    current = root
+    for _ in range(25):
+        sequel_rel = (
+            SeriesRelation.objects.select_related("to_series")
+            .filter(
+                from_series=current,
+                role=SeriesRelation.Role.SEQUEL,
+                to_series__kind=series.kind,
+            )
+            .first()
+        )
+        if sequel_rel is None or sequel_rel.to_series_id in seen_fwd:
+            break
+        current = sequel_rel.to_series
+        seen_fwd.add(current.pk)
+        seasons.append(current)
+
+    return seasons
+
+
+def get_series_detail(series_id: int) -> dict:
+    """One series with its ordered franchise seasons and other linked works."""
+    series = get_series(series_id)
+    seasons = _season_chain(series)
+    relations = [
+        {"role": rel.role, "series": rel.to_series}
+        for rel in series.outgoing_relations.select_related("to_series").order_by("pk")
+    ]
+    return {"series": series, "seasons": seasons, "relations": relations}
 
 
 def _match_rank(q: str) -> Case:
@@ -54,7 +108,9 @@ def search_series(*, q: str = "", kind: str | None = None, cursor: str | None = 
         series = series.filter(Q(typed_title__icontains=q) | Q(title_native__icontains=q))
         series = series.annotate(rank=_match_rank(q))
     else:
-        series = series.annotate(rank=Value(0, output_field=IntegerField()))
+        series = series.annotate(
+            rank=Coalesce("popularity_rank", Value(10_000_000), output_field=IntegerField())
+        )
     if cursor:
         rank, last_id = decode_count_cursor(cursor, "series")
         series = series.filter(Q(rank__gt=rank) | Q(rank=rank, id__gt=last_id))

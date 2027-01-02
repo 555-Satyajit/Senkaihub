@@ -41,13 +41,15 @@ class SeriesAdmin(ModelAdmin):
     list_display = (
         "title",
         "kind",
+        "status",
+        "popularity_rank",
         "total_units",
         "total_confirmed",
         "is_curated",
         "is_active",
         "wikidata_id",
     )
-    list_filter = (NeedsCheckFilter, "kind", "total_confirmed", "is_curated", "is_active")
+    list_filter = (NeedsCheckFilter, "kind", "status", "total_confirmed", "is_curated", "is_active")
     search_fields = ("title", "title_native", "wikidata_id", "external_ids__external_id")
     readonly_fields = ("is_curated", "created_at")
     inlines = [SeriesExternalIdInline]

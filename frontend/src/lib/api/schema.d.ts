@@ -1903,6 +1903,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/tracker/series/{series_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Series Detail
+         * @description Full catalogue record for one series: synopsis, banner, trailer, and linked seasons.
+         */
+        get: operations["apps_tracker_api_series_detail"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/tracker/me/progress": {
         parameters: {
             query?: never;
@@ -3934,7 +3954,37 @@ export interface components {
              * Kind
              * @enum {string}
              */
-            kind: "anime" | "manga";
+            kind: "anime" | "manga" | "manhwa" | "manhua";
+            /**
+             * Subtype
+             * @default
+             */
+            subtype: string;
+            /**
+             * Status
+             * @default unknown
+             * @enum {string}
+             */
+            status: "airing" | "upcoming" | "finished" | "hiatus" | "unknown";
+            /** Genres */
+            genres?: string[];
+            /** Popularity Rank */
+            popularity_rank?: number | null;
+            /**
+             * Poster Url
+             * @default
+             */
+            poster_url: string;
+            /**
+             * Blur Data Url
+             * @default
+             */
+            blur_data_url: string;
+            /**
+             * Accent Color
+             * @default
+             */
+            accent_color: string;
             /** Total Units */
             total_units: number | null;
             /** Total Confirmed */
@@ -4297,6 +4347,81 @@ export interface components {
             /** Next Cursor */
             next_cursor: string | null;
         };
+        /** SeriesDetailOut */
+        SeriesDetailOut: {
+            /** Id */
+            id: number;
+            /** Title */
+            title: string;
+            /** Title Native */
+            title_native: string;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "anime" | "manga" | "manhwa" | "manhua";
+            /**
+             * Subtype
+             * @default
+             */
+            subtype: string;
+            /**
+             * Status
+             * @default unknown
+             * @enum {string}
+             */
+            status: "airing" | "upcoming" | "finished" | "hiatus" | "unknown";
+            /** Genres */
+            genres?: string[];
+            /** Popularity Rank */
+            popularity_rank?: number | null;
+            /**
+             * Poster Url
+             * @default
+             */
+            poster_url: string;
+            /**
+             * Blur Data Url
+             * @default
+             */
+            blur_data_url: string;
+            /**
+             * Accent Color
+             * @default
+             */
+            accent_color: string;
+            /** Total Units */
+            total_units: number | null;
+            /** Total Confirmed */
+            total_confirmed: boolean;
+            /**
+             * Synopsis
+             * @default
+             */
+            synopsis: string;
+            /** Start Date */
+            start_date?: string | null;
+            /**
+             * Banner Url
+             * @default
+             */
+            banner_url: string;
+            /**
+             * Youtube Trailer Id
+             * @default
+             */
+            youtube_trailer_id: string;
+            /** Seasons */
+            seasons?: components["schemas"]["SeriesOut"][];
+            /** Relations */
+            relations?: components["schemas"]["SeriesRelationOut"][];
+        };
+        /** SeriesRelationOut */
+        SeriesRelationOut: {
+            /** Role */
+            role: string;
+            series: components["schemas"]["SeriesOut"];
+        };
         /** ProgressOut */
         ProgressOut: {
             series: components["schemas"]["SeriesOut"];
@@ -4376,7 +4501,7 @@ export interface components {
              * @default anime
              * @enum {string}
              */
-            default_kind: "anime" | "manga";
+            default_kind: "anime" | "manga" | "manhwa" | "manhua";
         };
         /** ListImportOut */
         ListImportOut: {
@@ -10714,7 +10839,7 @@ export interface operations {
         parameters: {
             query?: {
                 q?: string;
-                kind?: ("anime" | "manga") | null;
+                kind?: ("anime" | "manga" | "manhwa" | "manhua") | null;
                 cursor?: string | null;
             };
             header?: never;
@@ -10743,6 +10868,37 @@ export interface operations {
             };
             /** @description Unprocessable Entity */
             422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+        };
+    };
+    apps_tracker_api_series_detail: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                series_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SeriesDetailOut"];
+                };
+            };
+            /** @description Not Found */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -10925,7 +11081,7 @@ export interface operations {
                      * @default anime
                      * @enum {string}
                      */
-                    default_kind?: "anime" | "manga";
+                    default_kind?: "anime" | "manga" | "manhwa" | "manhua";
                 };
             };
         };

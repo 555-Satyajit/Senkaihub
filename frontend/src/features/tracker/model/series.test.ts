@@ -6,6 +6,11 @@ const series: Series = {
   title: "Frieren",
   title_native: "",
   kind: "anime",
+  subtype: "tv",
+  status: "finished",
+  poster_url: "",
+  blur_data_url: "",
+  accent_color: "",
   total_units: 28,
   total_confirmed: true,
 };

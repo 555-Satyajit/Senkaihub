@@ -267,6 +267,11 @@ CELERY_BEAT_SCHEDULE = {
         "task": "apps.notifications.tasks.purge_old_notifications_task",
         "schedule": crontab(minute=45, hour=3),
     },
+    # Chronicles catalogue: daily incremental Kitsu sync (100 per format, WebP posters in R2).
+    "tracker-sync-kitsu-catalogue": {
+        "task": "apps.tracker.tasks.sync_kitsu_catalogue_task",
+        "schedule": crontab(minute=15, hour=4),
+    },
     # The text of chat messages deleted more than CHAT_DELETED_TEXT_DAYS ago.
     "chat-erase-deleted": {
         "task": "apps.chat.tasks.erase_deleted_messages_task",
