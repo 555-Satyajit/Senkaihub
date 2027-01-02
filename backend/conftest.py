@@ -26,7 +26,7 @@ class FakeR2:
         folder = "put-private" if private else "put"
         return f"https://r2.test/{folder}/{key}?type={content_type}&length={content_length}"
 
-    def presigned_private_url(self, key, *, expires_in):
+    def presigned_private_url(self, key, *, expires_in, filename=""):
         self._bucket(True)
         return f"https://r2.test/private/{key}?expires={expires_in}"
 
@@ -39,7 +39,7 @@ class FakeR2:
         return objects[key]
 
     def upload(self, key, data, *, content_type, cache_control, private=False):
-        self._bucket(private)[key] = data
+        self._bucket(private)[key] = data if isinstance(data, bytes) else data.read()
         self.meta[key] = {"content_type": content_type, "cache_control": cache_control}
 
     def delete(self, key, *, private=False):

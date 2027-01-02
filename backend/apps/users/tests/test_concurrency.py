@@ -7,6 +7,7 @@ from django.test import Client
 from apps.clans.models import ClanRole
 from apps.clans.tests.factories import add_user, leader_of, make_clan
 from apps.clans.tests.test_concurrency import _together
+from apps.exports.tasks import build_export_task
 from apps.users.models import Block, Follow, FollowRequest
 from apps.users.tests.factories import UserFactory
 
@@ -78,6 +79,17 @@ def test_a_request_never_survives_a_block_at_the_same_moment():
             lambda c=star_client, f=fan: c.post(f"/api/users/{f.username}/block"),
         )
         assert not FollowRequest.objects.exists()
+
+
+def test_two_downloads_at_once_make_one(settings, monkeypatch):
+    settings.R2_PRIVATE_BUCKET = "private-test"
+    monkeypatch.setattr(build_export_task, "delay", lambda export_id: None)
+    for _ in range(6):
+        user = UserFactory()
+        clients = _client(user), _client(user)
+        answers = _together(*[lambda c=c: c.post("/api/exports/") for c in clients])
+        assert answers == ["201", "export_in_progress"]
+        assert user.data_exports.count() == 1
 
 
 def test_nobody_is_handed_a_clan_while_deleting_their_account():

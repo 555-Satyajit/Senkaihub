@@ -72,6 +72,8 @@ describe("notificationView", () => {
       "SenkaiHub removed your comment for spam. You can appeal through Support",
     );
     expect(href(removed)).toBe("/support");
+    expect(sentence({ kind: "export_ready" })).toBe("SenkaiHub has your data ready to download");
+    expect(href({ kind: "export_ready" })).toBe("/settings?section=data");
   });
 
   it("names the new role", () => {

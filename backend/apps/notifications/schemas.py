@@ -23,6 +23,7 @@ NotificationKind = Literal[
     "war_result",
     "report_decided",
     "content_removed",
+    "export_ready",
 ]
 
 

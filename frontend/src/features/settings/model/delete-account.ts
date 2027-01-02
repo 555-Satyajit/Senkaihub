@@ -9,7 +9,8 @@ export function deleteAccountConfirmation(
     title: "Delete your account?",
     text:
       "Your profile, posts and comments are hidden at once, and you are signed out everywhere. " +
-      "After 30 days all of it is erased for good. Sign in before then to keep your account.",
+      "After 30 days all of it is erased for good. Sign in before then to keep your account. " +
+      "If you want a copy of your data, download it first.",
     confirmLabel: "Delete account",
     mustType: username,
     onConfirm,

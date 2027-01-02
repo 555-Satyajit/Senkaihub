@@ -44,7 +44,7 @@ GROUPS: dict[Group, GroupRule] = {
 
 # Messages from SenkaiHub itself. They always reach the bell and never pop up, so there is nothing
 # to choose and no row for them on the settings page.
-BELL_ONLY: tuple[Kind, ...] = (Kind.REPORT_DECIDED, Kind.CONTENT_REMOVED)
+BELL_ONLY: tuple[Kind, ...] = (Kind.REPORT_DECIDED, Kind.CONTENT_REMOVED, Kind.EXPORT_READY)
 
 GROUP_OF_KIND: dict[str, Group] = {
     kind: group for group, rule in GROUPS.items() for kind in rule.kinds

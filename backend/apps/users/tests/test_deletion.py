@@ -49,6 +49,11 @@ def test_it_needs_the_exact_username():
     assert Client().post(URL, {}, content_type="application/json").status_code == 401
 
 
+def test_an_account_to_be_erased_can_not_ask_for_its_data():
+    user = _asked_days_ago(1)
+    assert _client(user).post("/api/exports/").status_code == 403
+
+
 def test_every_sign_in_and_popup_ends():
     user, other = UserFactory(), UserFactory()
     phone, laptop, others = _client(user), _client(user), _client(other)

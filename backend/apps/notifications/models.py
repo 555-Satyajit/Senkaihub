@@ -25,6 +25,7 @@ class Notification(models.Model):
         WAR_RESULT = "war_result", "Clan war result"
         REPORT_DECIDED = "report_decided", "Report decided"
         CONTENT_REMOVED = "content_removed", "Content removed"
+        EXPORT_READY = "export_ready", "Data download ready"
 
     recipient = models.ForeignKey(
         settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="notifications"

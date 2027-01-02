@@ -294,6 +294,7 @@ EXPECTED = {
         "SenkaiHub removed your comment for spam. You can appeal through Support",
         "/support",
     ),
+    Kind.EXPORT_READY: ("SenkaiHub has your data ready to download", "/settings?section=data"),
 }
 
 
@@ -304,7 +305,8 @@ def test_every_kind_has_text(kind):
     # Nothing it is about can be shown any more.
     bare = push_text(_view(kind=kind, actor=None, clan=None, post=None))
     assert bare["title"] in ("Someone", "A clan", "SenkaiHub")
-    assert bare["url"] == ("/support" if kind == Kind.CONTENT_REMOVED else None)
+    still_open = {Kind.CONTENT_REMOVED: "/support", Kind.EXPORT_READY: "/settings?section=data"}
+    assert bare["url"] == still_open.get(kind)
 
 
 @pytest.mark.parametrize(

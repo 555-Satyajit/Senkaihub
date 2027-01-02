@@ -66,6 +66,7 @@ def test_celery_beat_schedules_banner_purge_and_every_flush_task_once():
             "apps.clans.tasks.expire_applications_task",
             "apps.clans.tasks.replace_inactive_leaders_task",
             "apps.notifications.tasks.purge_old_notifications_task",
+            "apps.exports.tasks.purge_exports_task",
         ]
     )
 

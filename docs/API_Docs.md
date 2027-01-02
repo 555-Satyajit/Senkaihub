@@ -769,8 +769,9 @@ cd frontend; pnpm test -- --run
   | `war_result` | members of every clan in the war, once per war, with `war_outcome` (`win`, `loss`, `draw` or `bye`) |
   | `report_decided` | whoever reported a person or a comment, with `about` and `is_upheld` (Step 39) |
   | `content_removed` | whoever wrote a comment or chat message that an admin removed, with `about` and `reason`. Links to `/support` |
+  | `export_ready` | whoever asked for a copy of their data, once it can be downloaded (Step 41). Links to `/settings?section=data` |
 
-* **Groups:** What people choose by on the settings page. Every kind is in exactly one (`groups.py`; a test fails otherwise), except `report_decided` and `content_removed` (`BELL_ONLY`): these always reach the bell, never pop up, and have no row in Settings.
+* **Groups:** What people choose by on the settings page. Every kind is in exactly one (`groups.py`; a test fails otherwise), except `report_decided`, `content_removed` and `export_ready` (`BELL_ONLY`): these always reach the bell, never pop up, and have no row in Settings.
 
   | Group | Kinds | Default | Can be `off` |
   |---|---|---|---|
@@ -1176,3 +1177,22 @@ cd frontend; pnpm test -- --run
   * **Not `is_active`:** That field means "locked by an admin, or too young". Keeping an account never changes it, so nobody unlocks themselves by deleting and coming back.
   * **Races:** Asking locks the clan before the user, like every change of a clan's leader. So nobody is handed a clan while their account goes.
 * **Where it lives:** `backend/apps/users/deletion_services.py`, `session_services.py`, `visibility.py`. **Frontend:** `features/settings/containers/SettingsContainer.tsx` ("Danger zone"), `features/auth/components/KeepAccountCard.tsx`.
+
+---
+
+## Step 41: Download My Data
+* **Endpoints** (session + onboarding; only ever the caller's own):
+  * `POST /api/exports/` (CSRF): `201` with an export. A Celery task builds the ZIP.
+  * `GET /api/exports/latest`: the newest export, or `null` before the first one and after it was deleted.
+  * `GET /api/exports/{id}/link`: `{ "url" }`, a presigned link to the file that works for 5 minutes. `Cache-Control: no-store`.
+  * An export is `{ id, status: "pending" | "ready" | "failed", size, created_at, expires_at, next_request_at }`.
+* **Status Codes:** `401`, `403`, `404` `export_not_found` (somebody else's, not ready, or gone), `409` `export_in_progress`, `429` `export_too_soon` (one per day; a failed one doesn't count), `503` `export_unavailable` (no private bucket)
+* **The ZIP:** `data.json` and `images/`, with every processed image the person uploaded, proofs included. An image whose file is gone is listed in `missing_images`.
+* **How it works & Security (Interview-Grade):**
+  * **Nothing private of others:** `exports/contents.py` reads only what the person wrote, chose or did. Posts of others are public ids, and people are usernames that the person sees on the website too. Quoted messages, who reported them, report outcomes, strikes and the trust level are left out.
+  * **New models:** Every link from a model to a user is in a section or in `LEFT_OUT`, with the reason. A test walks Django's model registry and fails when one is in neither. The same goes for the columns of the account.
+  * **Storage:** Only in `R2_PRIVATE_BUCKET`, as `exports/{random id}.zip`. Without that bucket the request fails; the public one is never used.
+  * **Failing:** The task is tried four times, then the export is `failed` and can be asked for again. Running it twice writes the same file and tells once.
+  * **Deleting:** After `DATA_EXPORT_DAYS` (7), or when a newer one is ready. `purge_exports_task` (hourly) deletes the file first and the row after it, so a failed delete is tried again. Deleting a person only takes their name off the row (`SET_NULL`), so the file's key is never lost.
+* **Env vars:** `R2_PRIVATE_BUCKET`.
+* **Where it lives:** `backend/apps/exports/`. **Frontend:** `features/settings/containers/DataExportContainer.tsx`, `features/privacy/hooks/use-data-export.ts`.

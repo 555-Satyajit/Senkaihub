@@ -82,6 +82,8 @@ def push_text(notification: dict) -> dict:
                 f"removed your {notification['about']} for {why}. You can appeal through Support",
                 "/support",
             )
+        case Kind.EXPORT_READY:
+            return _text("SenkaiHub", "has your data ready to download", "/settings?section=data")
         case _:
             text, url = _from_clan(notification, clan_url)
             return _text(clan["name"] if clan else "A clan", text, url)

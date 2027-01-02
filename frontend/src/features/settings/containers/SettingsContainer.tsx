@@ -19,7 +19,7 @@ import { useFeatureFlag } from "@/features/flags/hooks/useFeatureFlags";
 import { NotificationMessage, usePushAvailability } from "@/features/notifications";
 import { deleteAccountConfirmation, deletionErrorMessage } from "../model/delete-account";
 import { SettingsPanes } from "./SettingsPanes";
-import { settingsGroups } from "./settings-sections";
+import { sectionRow, settingsGroups } from "./settings-sections";
 
 /** The settings page of whoever is signed in. */
 export function SettingsContainer() {
@@ -90,6 +90,7 @@ export function SettingsContainer() {
     {
       title: "Danger zone",
       items: [
+        sectionRow("data"),
         {
           onSelect: () => setIsAskingToDelete(true),
           isBusy: deletion.isPending,

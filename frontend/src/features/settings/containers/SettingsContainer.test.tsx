@@ -27,6 +27,7 @@ const server = vi.hoisted(() => {
     saved: [] as string[],
     requests: [] as string[],
     followers: [] as string[],
+    dataExport: null as object | null,
     /** The clan that the person leads. */
     leads: null as string | null,
   };
@@ -72,6 +73,18 @@ const server = vi.hoisted(() => {
       if (state.isLogoutFailing) return Response.json({ code: "x", message: "x" }, { status: 500 });
       state.user = null;
       return new Response(null, { status: 204 });
+    }
+    if (pathname === "/api/exports/latest") return Response.json(state.dataExport);
+    if (pathname === "/api/exports/") {
+      if (state.isFailing) {
+        const message = "Downloads aren't available right now.";
+        return Response.json({ code: "export_unavailable", message }, { status: 503 });
+      }
+      state.dataExport = { id: "e1", status: "pending", created_at: "2027-01-02T10:00:00Z" };
+      return Response.json(state.dataExport, { status: 201 });
+    }
+    if (pathname === "/api/exports/e1/link") {
+      return Response.json({ url: "#the-file" });
     }
     if (pathname === "/api/users/me/deletion") {
       if (state.leads) {
@@ -157,6 +170,7 @@ beforeEach(() => {
     isFailing: false,
     blocked: ["kuro"],
     leads: null,
+    dataExport: null,
     groups: {
       comments: "popup",
       followers: "bell",
@@ -407,4 +421,23 @@ it("tells a clan leader what to do first", async () => {
   fireEvent.click(await askToDelete("rin"));
   expect((await screen.findAllByText(/^You lead Alpha/)).length).toBeTruthy();
   expect(router.replace).not.toHaveBeenCalled();
+});
+
+it("asks for a copy of the data, and downloads it once it is ready", async () => {
+  window.history.replaceState(null, "", "/settings?section=data");
+  const { unmount } = open();
+  server.isFailing = true;
+  fireEvent.click(await screen.findByRole("button", { name: "Ask for my data" }));
+  expect((await screen.findAllByText("Downloads aren't available right now.")).length).toBeTruthy();
+  server.isFailing = false;
+  fireEvent.click(screen.getByRole("button", { name: "Ask for my data" }));
+  expect(await screen.findByText(/^We're preparing your file/)).toBeTruthy();
+  expect(screen.queryByRole("button", { name: "Ask for my data" })).toBeNull();
+
+  unmount();
+  server.dataExport = { ...server.dataExport, status: "ready", size: 2048 };
+  open();
+  fireEvent.click(await screen.findByRole("button", { name: "Download" }));
+  await waitFor(() => expect(window.location.hash).toBe("#the-file"));
+  window.history.replaceState(null, "", "/settings");
 });

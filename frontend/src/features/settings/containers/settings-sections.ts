@@ -5,6 +5,7 @@ import {
   BellRing,
   Bookmark,
   Bug,
+  Download,
   FileText,
   LifeBuoy,
   Lock,
@@ -24,10 +25,19 @@ import { SUPPORT_EMAIL, supportMailto } from "@/lib/support";
 import type { SettingsMenuItem } from "../components/SettingsMenu";
 import { AccountDetailsContainer } from "./AccountDetailsContainer";
 import { BlockedAccountsContainer } from "./BlockedAccountsContainer";
+import { DataExportContainer } from "./DataExportContainer";
 import { PrivateAccountContainer } from "./PrivateAccountContainer";
 import { SavedPostsContainer } from "./SavedPostsContainer";
 
-export type Section = "account" | "private" | "blocked" | "groups" | "popups" | "times" | "saved";
+export type Section = 
+  | "account"
+  | "private"
+  | "blocked"
+  | "groups"
+  | "popups"
+  | "times"
+  | "saved"
+  | "data";
 
 interface SectionMeta {
   label: string;
@@ -79,17 +89,23 @@ export const SECTIONS: Record<Section, SectionMeta> = {
     icon: Bookmark,
     Panel: SavedPostsContainer,
   },
+  data: {
+    label: "Download my data",
+    description: "A copy of everything you made",
+    icon: Download,
+    Panel: DataExportContainer,
+  },
 };
 
 type Row = SettingsMenuItem<Section>;
 type Group = { title: string; items: Row[] };
 
-const sectionRow = (section: Section): Row => {
+export const sectionRow = (section: Section): Row => {
   const { label, description, icon } = SECTIONS[section];
   return { section, label, description, icon };
 };
 
-/** The menu, without what this server has switched off. "Log out" comes after it. */
+/** The menu, without what this server has switched off. "Log out" and the danger zone come after it. */
 export function settingsGroups(has: { notifications: boolean; popups: boolean }): Group[] {
   return [
     {

@@ -57,6 +57,7 @@ INSTALLED_APPS = [
     "apps.realtime",
     "apps.chat",
     "apps.wars",
+    "apps.exports",
 ]
 
 MIDDLEWARE = [
@@ -166,6 +167,8 @@ SOCIALACCOUNT_PROVIDERS = {
 # Who may join, by the date of birth they give (apps.users.age).
 # How long somebody who deleted their account can still sign in to keep it.
 ACCOUNT_DELETION_DAYS = 30
+# How long a copy of somebody's data can be downloaded.
+DATA_EXPORT_DAYS = 7
 
 MINIMUM_AGE = 16
 
@@ -226,6 +229,12 @@ CELERY_BEAT_SCHEDULE = {
     "recompute-trust-levels": {
         "task": "apps.users.tasks.recompute_trust_levels_task",
         "schedule": crontab(minute=0, hour=3),
+    },
+    # Copies of people's data: retries failed R2 deletes, drops expired ones and those of erased
+    # accounts.
+    "purge-data-exports": {
+        "task": "apps.exports.tasks.purge_exports_task",
+        "schedule": crontab(minute=20),
     },
     # Clan applications nobody answered within CLAN_APPLICATION_TTL_DAYS.
     "clans-expire-applications": {

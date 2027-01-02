@@ -121,6 +121,13 @@ export function notificationView(notification: AppNotification): NotificationVie
         href: null,
         picture: "person",
       };
+    case "export_ready":
+      return {
+        subject: "SenkaiHub",
+        text: "has your data ready to download",
+        href: "/settings?section=data",
+        picture: "person",
+      };
     case "content_removed": {
       const why = REMOVAL_REASONS[notification.reason ?? ""] ?? "breaking the community guidelines";
       return {
