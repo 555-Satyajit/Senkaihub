@@ -58,6 +58,7 @@ def _urls(entry):
         "slug": ["alpha", "beta"],
         "war_id": [entry.war_id],
         "upload_id": [uuid4()],
+        "export_id": [uuid4()],
         "code": ["nothing"],
         "vault_id": [1],
         "room_id": [1],
