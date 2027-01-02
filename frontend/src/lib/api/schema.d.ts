@@ -220,7 +220,8 @@ export interface paths {
         post: operations["apps_users_api_delete_account"];
         /**
          * Keep Account
-         * @description Keep an account that waits to be erased, with everything in it.
+         * @description Keep an account that waits to be erased, with everything in it. Also while the flag for
+         *     deleting is off: nobody may be stuck half deleted.
          */
         delete: operations["apps_users_api_keep_account"];
         options?: never;
@@ -4712,29 +4713,39 @@ export interface components {
             /** Matches */
             matches: components["schemas"]["WarResultMatchOut"][];
         };
-        /** DataExportOut */
+        /**
+         * DataExportOut
+         * @description How the newest export is doing.
+         */
         DataExportOut: {
-            /**
-             * Id
-             * Format: uuid
-             */
-            id: string;
             /**
              * Status
              * @enum {string}
              */
             status: "pending" | "ready" | "failed";
-            /** Size */
-            size: number | null;
             /**
              * Created At
              * Format: date-time
              */
             created_at: string;
-            /** Expires At */
-            expires_at: string | null;
             /** Next Request At */
             next_request_at: string | null;
+            file: components["schemas"]["ExportFileOut"] | null;
+        };
+        /** ExportFileOut */
+        ExportFileOut: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Size */
+            size: number;
+            /**
+             * Expires At
+             * Format: date-time
+             */
+            expires_at: string;
         };
         /** DownloadOut */
         DownloadOut: {

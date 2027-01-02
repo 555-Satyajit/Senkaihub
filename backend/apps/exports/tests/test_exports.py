@@ -82,10 +82,10 @@ def test_from_asking_to_downloading(bucket, ask, build):
     latest = client.get(f"{URL}latest").json()
     assert latest["status"] == "ready"
     [(key, content)] = bucket.private.items()
-    assert latest["size"] == len(content)
+    assert latest["file"]["size"] == len(content)
     assert bucket.objects == {}  # never the public one
     assert user.username not in key
-    link = client.get(f"{URL}{latest['id']}/link")
+    link = client.get(f"{URL}{latest['file']['id']}/link")
     assert link.json()["url"] == f"https://r2.test/private/{key}?expires=300"
     assert link["Cache-Control"] == "no-store"
     [told] = client.get("/api/notifications/").json()["items"]
@@ -99,8 +99,8 @@ def test_only_its_owner_can_reach_it(bucket, ask, build):
     export = owner.get(f"{URL}latest").json()
     stranger = _client(UserFactory(is_staff=True, is_superuser=True))
     assert stranger.get(f"{URL}latest").json() is None
-    assert stranger.get(f"{URL}{export['id']}/link").status_code == 404
-    assert Client().get(f"{URL}{export['id']}/link").status_code == 401
+    assert stranger.get(f"{URL}{export['file']['id']}/link").status_code == 404
+    assert Client().get(f"{URL}{export['file']['id']}/link").status_code == 401
     assert Client().post(URL).status_code == 401
 
 
@@ -114,9 +114,24 @@ def test_one_a_day(bucket, ask, build):
     assert ask(client) == (201, None)
     build()
     # Only the newest can still be downloaded.
-    assert client.get(f"{URL}{first['id']}/link").status_code == 404
-    assert client.get(f"{URL}latest").json()["id"] != first["id"]
+    assert client.get(f"{URL}{first['file']['id']}/link").status_code == 404
+    assert client.get(f"{URL}latest").json()["file"]["id"] != first["file"]["id"]
     assert ask(_client(UserFactory())) == (201, None)
+
+
+def test_an_earlier_file_stays_available_until_the_new_one_is_ready(bucket, ask, build):
+    client = _client(UserFactory())
+    ask(client)
+    build()
+    file = client.get(f"{URL}latest").json()["file"]
+    _age(created_at=timezone.now() - timedelta(hours=25))
+    ask(client)
+    pending = client.get(f"{URL}latest").json()
+    assert (pending["status"], pending["file"]) == ("pending", file)
+    services.fail_export(DataExport.objects.get(status="pending").pk)
+    failed = client.get(f"{URL}latest").json()
+    assert (failed["status"], failed["file"]) == ("failed", file)
+    assert client.get(f"{URL}{file['id']}/link").status_code == 200
 
 
 @pytest.mark.parametrize("name", ["", "public"])

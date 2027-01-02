@@ -10,6 +10,7 @@ from uuid import uuid4
 import pytest
 
 from apps.clans.tests.factories import add_user, leader_of
+from apps.exports.contents import read_everything
 from apps.media.tests.images import image_bytes
 from apps.notifications.models import Notification
 from apps.posts.models import Post
@@ -178,3 +179,24 @@ def test_the_checks_above_would_notice(entry):
     assert ARTIST in text
     assert Post.objects.get(pk=entry.post_id).audience == "sealed"
     assert not WarVote.objects.exists()
+
+
+def test_the_data_download_keeps_the_lineup_secret_until_the_results(
+    entry, open_war, alpha, clock, django_capture_on_commit_callbacks
+):
+    with django_capture_on_commit_callbacks(execute=True):
+        assert WarApi(leader_of(alpha)).choose(entry).status_code == 204
+
+    def lineups():
+        wars = read_everything(entry.artist)["clan_wars"]
+        assert [set(e) for e in wars["entries"]] == [
+            {"created_at", "war", "season", "clan", "post"}
+        ]
+        return wars["lineups"]
+
+    for moment in (None, FRIDAY, SUNDAY):
+        if moment is not None:
+            clock.go(moment)
+        assert lineups() == []
+    clock.go(open_war.results_at)
+    assert [(e["slot"], e["post"]) for e in lineups()] == [(1, entry.post.public_id)]

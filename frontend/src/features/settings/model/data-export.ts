@@ -9,7 +9,7 @@ export function dataExportView(latest: DataExport | null, now: Date) {
   const mustWait = nextAt !== null && nextAt > now;
   return {
     status: statusText(latest),
-    downloadId: latest?.status === "ready" ? latest.id : null,
+    downloadId: latest?.file?.id ?? null,
     canRequest: latest?.status !== "pending" && !mustWait,
     /** Why asking isn't possible yet. */
     wait: mustWait ? `You can ask for a new one from ${TIME.format(nextAt)}.` : null,
@@ -17,15 +17,17 @@ export function dataExportView(latest: DataExport | null, now: Date) {
 }
 
 function statusText(latest: DataExport | null): string {
+  const file = latest?.file;
+  const size = file && fileSize(file.size);
+  const until = file && DAY.format(new Date(file.expires_at));
+  const earlier = file ? ` You can still download your earlier file (${size}) until ${until}.` : "";
   switch (latest?.status) {
     case "pending":
-      return "We're preparing your file. The bell tells you when it's ready, so you can leave this page.";
-    case "ready": {
-      const until = latest.expires_at ? ` until ${DAY.format(new Date(latest.expires_at))}` : "";
-      return `Your file is ready (${fileSize(latest.size ?? 0)}). You can download it${until}.`;
-    }
+      return `We're preparing your file. The bell tells you when it's ready, so you can leave this page.${earlier}`;
+    case "ready":
+      return `Your file is ready (${size}). You can download it until ${until}.`;
     case "failed":
-      return "We couldn't prepare your file. Please ask for it again.";
+      return `We couldn't prepare your file. Please ask for it again.${earlier}`;
     default:
       return "We put it together in the background, and the bell tells you when it's ready.";
   }

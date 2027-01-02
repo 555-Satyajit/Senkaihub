@@ -43,7 +43,7 @@ from apps.posts.models import (
 from apps.tracker.models import UserProgress
 from apps.users.models import ArtistLink, Block, Follow, FollowRequest, User
 from apps.users.visibility import not_hidden_q
-from apps.wars.models import WarEntry, WarVote
+from apps.wars.models import War, WarEntry, WarVote
 
 # Columns of the account itself.
 ACCOUNT_FIELDS = (
@@ -66,6 +66,7 @@ ACCOUNT_FIELDS = (
 )
 ACCOUNT_FIELDS_LEFT_OUT = {
     "id": "our own number for the account",
+    "session_version": "a counter that signs the person out everywhere",
     "password": "a secret, and unused: everybody signs in with Google",
     "first_name": "never filled in",
     "last_name": "never filled in",
@@ -197,12 +198,19 @@ def _clans(user: User) -> dict:
 def _clan_wars(user: User) -> dict:
     return {
         "entries": _rows(
+            # Without the slot: until the war is published only those who choose the lineup know it.
             WarEntry.objects.filter(artist=user),
-            "slot",
             "created_at",
             war="war__number",
             season="war__season__number",
             clan="clan__slug",
+            post="post__public_id",
+        ),
+        "lineups": _rows(
+            WarEntry.objects.filter(
+                artist=user, slot__isnull=False, war__status=War.Status.PUBLISHED
+            ),
+            "slot",
             post="post__public_id",
         ),
         "votes": _rows(

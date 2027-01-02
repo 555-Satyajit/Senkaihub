@@ -22,7 +22,8 @@ def get_latest_export(request: HttpRequest):
 )
 def request_export(request: HttpRequest):
     """Start building a ZIP of the caller's own data. The bell says when it is ready."""
-    return Status(201, selectors.export_out(services.request_export(request.auth)))
+    services.request_export(request.auth)
+    return Status(201, selectors.latest_export(request.auth))
 
 
 @router.get(
