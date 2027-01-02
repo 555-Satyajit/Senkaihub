@@ -3,6 +3,7 @@ import {
   Ban,
   Bell,
   BellRing,
+  Bookmark,
   Bug,
   FileText,
   LifeBuoy,
@@ -24,8 +25,9 @@ import type { SettingsMenuItem } from "../components/SettingsMenu";
 import { AccountDetailsContainer } from "./AccountDetailsContainer";
 import { BlockedAccountsContainer } from "./BlockedAccountsContainer";
 import { PrivateAccountContainer } from "./PrivateAccountContainer";
+import { SavedPostsContainer } from "./SavedPostsContainer";
 
-export type Section = "account" | "private" | "blocked" | "groups" | "popups" | "times";
+export type Section = "account" | "private" | "blocked" | "groups" | "popups" | "times" | "saved";
 
 interface SectionMeta {
   label: string;
@@ -71,6 +73,12 @@ export const SECTIONS: Record<Section, SectionMeta> = {
     icon: Moon,
     Panel: PopupTimesContainer,
   },
+  saved: {
+    label: "Saved posts",
+    description: "Posts you bookmarked",
+    icon: Bookmark,
+    Panel: SavedPostsContainer,
+  },
 };
 
 type Row = SettingsMenuItem<Section>;
@@ -101,6 +109,7 @@ export function settingsGroups(has: { notifications: boolean; popups: boolean })
     ...(has.notifications && has.popups
       ? [{ title: "Popups", items: [sectionRow("popups"), sectionRow("times")] }]
       : []),
+    { title: "Content", items: [sectionRow("saved")] },
     {
       title: "Support and about",
       items: [

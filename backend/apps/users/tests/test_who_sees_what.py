@@ -11,8 +11,8 @@ from django.utils import timezone
 
 from apps.clans.tests.factories import ClanVaultFactory, add_user, make_clan
 from apps.posts.apex_services import build_hof_snapshot
-from apps.posts.models import HallOfFameEntry, Post, PostCategory, PostComment
-from apps.users.models import Block, Follow, FollowRequest
+from apps.posts.models import HallOfFameEntry, Post, PostBookmark, PostCategory, PostComment
+from apps.users.models import Block, Follow, FollowRequest, User
 from apps.users.tests.factories import UserFactory
 
 pytestmark = pytest.mark.django_db
@@ -85,6 +85,7 @@ def _viewer(role: str, world):
     if role == "owner":
         return owner
     viewer = add_user(clan)  # in the same clan, so that only the role decides
+    PostBookmark.objects.create(user=viewer, post=world["post"])
     if role == "follower":
         Follow.objects.create(follower=viewer, following=owner)
     if role == "requester":
@@ -254,6 +255,18 @@ def test_clan_posts(world, role, sees):
     assert client.get(f"/api/posts/{world['clan_post'].public_id}").status_code == (
         200 if sees else 404
     )
+
+
+@pytest.mark.parametrize("role", ["stranger", "follower", "requester", "blocker", "blocked"])
+def test_saved_posts(world, role):
+    client = _client(_viewer(role, world))
+
+    def saved():
+        return [item["title"] for item in client.get("/api/posts/saved").json()["items"]]
+
+    assert saved() == ([] if role in ("blocker", "blocked") else ["Owner art"])
+    User.objects.filter(pk=world["owner"].pk).update(is_private=True)
+    assert saved() == (["Owner art"] if role == "follower" else [])
 
 
 @pytest.mark.parametrize("role", ["blocker", "blocked"])

@@ -61,6 +61,7 @@ interface FeedPostCardProps {
   menuItems?: ReactNode;
   onPostUpdated?: (post: PostItem) => void;
   onPostRemoved?: (postId: string) => void;
+  onPostBookmarked?: (postId: string, isBookmarked: boolean) => void;
 }
 
 const sparks = [
@@ -84,6 +85,7 @@ export function FeedPostCard({
   menuItems,
   onPostUpdated,
   onPostRemoved,
+  onPostBookmarked,
 }: FeedPostCardProps) {
   const viewRef = usePostView(readOnly ? null : post.id);
   const { user } = useCurrentUser();
@@ -108,6 +110,7 @@ export function FeedPostCard({
   } = usePostActions(post, {
     onUpdated: onPostUpdated,
     onRemoved: onPostRemoved,
+    onBookmarked: onPostBookmarked,
     onSharded: recordApexShard,
   });
   const isOwner = !readOnly && Boolean(user?.username && user.username === post.author.username);

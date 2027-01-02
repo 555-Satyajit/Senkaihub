@@ -20,6 +20,7 @@ from apps.tracker.models import UserProgress
 from apps.tracker.selectors import unit_name
 from apps.users.models import Follow
 from apps.users.visibility import hidden_user_ids, not_hidden_q
+from common.cursors import decode_time_cursor, encode_cursor
 from common.errors import RuleViolation, VaultLockOut
 
 from . import shard_store
@@ -443,6 +444,31 @@ def list_feed_posts(
     return {
         "items": serialize_feed(all_posts, viewer, boosted_index=slot_idx),
         "next_cursor": next_cursor,
+    }
+
+
+SAVED_PER_PAGE = 10
+
+
+def list_saved_posts(user, cursor: str | None = None) -> dict:
+    """The posts `user` saved and may still see, the latest saved first. A post held or excluded
+    for a broken rule is left out too; it comes back if it is released."""
+    posts = Post.objects.filter(
+        _visibility_q(user) & unsealed(), apex_status=Post.ApexStatus.ELIGIBLE
+    )
+    saved = PostBookmark.objects.filter(user=user, post__in=posts)
+    if cursor:
+        before, last_id = decode_time_cursor(cursor, "saved")
+        saved = saved.filter(Q(created_at__lt=before) | Q(created_at=before, pk__lt=last_id))
+    found = list(saved.order_by("-created_at", "-pk")[: SAVED_PER_PAGE + 1])
+    page = found[:SAVED_PER_PAGE]
+    by_id = {post.pk: post for post in feed_query(Q(pk__in=[row.post_id for row in page]))}
+    return {
+        # One deleted between the two queries is missing.
+        "items": serialize_feed([by_id[r.post_id] for r in page if r.post_id in by_id], user),
+        "next_cursor": encode_cursor("saved", page[-1].created_at, page[-1].pk)
+        if len(found) > SAVED_PER_PAGE
+        else None,
     }
 
 

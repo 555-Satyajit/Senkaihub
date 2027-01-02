@@ -24,12 +24,26 @@ const server = vi.hoisted(() => {
     groups: {} as Record<string, string>,
     blocked: [] as string[],
     isPrivate: false,
+    saved: [] as string[],
     requests: [] as string[],
     followers: [] as string[],
   };
   const people = (names: string[]) => ({
     items: names.map((username) => ({ username, display_name: "", avatar_url: "" })),
     next_cursor: null,
+  });
+  const savedPost = (id: string) => ({
+    public_id: id,
+    author: { username: "aki", display_name: "Aki", avatar_url: "" },
+    title: `Post ${id}`,
+    caption: "",
+    category: { id: 1, name: "Art", slug: "art" },
+    poll_options: [],
+    image_url: "",
+    likes_count: 0,
+    comments_count: 0,
+    is_bookmarked: true,
+    created_at: "2027-01-01T00:00:00Z",
   });
   const settings = () => ({
     groups: Object.entries(state.groups).map(([group, choice]) => ({
@@ -86,6 +100,14 @@ const server = vi.hoisted(() => {
       return new Response(null, { status: 204 });
     }
     if (pathname === "/api/users/me/follow-requests") return Response.json(people(state.requests));
+    if (pathname === "/api/posts/saved" && !state.isFailing) {
+      return Response.json({ items: state.saved.map(savedPost), next_cursor: null });
+    }
+    const unsaved = pathname.match(/^\/api\/posts\/(\w+)\/bookmark$/)?.[1];
+    if (unsaved) {
+      state.saved = state.saved.filter((id) => id !== unsaved);
+      return Response.json({ bookmarked: false });
+    }
     if (pathname === "/api/users/me/followers") return Response.json(people(state.followers));
     if (state.isFailing) return Response.json({ code: "x", message: "x" }, { status: 500 });
     if (request.method === "PATCH") Object.assign(state.groups, (await request.json()).groups);
@@ -214,6 +236,7 @@ it("lists the groups in order, with what you get open first", async () => {
     "Privacy and safety",
     "Notifications",
     "Popups",
+    "Content",
     "Support and about",
     "Log out",
   ]);
@@ -227,6 +250,7 @@ it("keeps account, support and log out while notifications are switched off", as
   await waitFor(() => expect(menuGroups()).toEqual([
       "Account",
       "Privacy and safety",
+      "Content",
       "Support and about",
       "Log out",
     ]));
@@ -242,6 +266,7 @@ it("doesn't wait for the answer about popups", async () => {
     "Account",
     "Privacy and safety",
     "Notifications",
+    "Content",
     "Support and about",
     "Log out",
   ]);
@@ -322,3 +347,24 @@ it("opens private account from a link, accepts a request and removes a follower"
   expect(screen.queryByText("Follow requests")).toBeNull();
   window.history.replaceState(null, "", "/settings");
 });
+
+it("lists saved posts and takes one out", async () => {
+  server.saved = ["p1", "p2"];
+  open();
+  fireEvent.click(await screen.findByRole("button", { name: /^Saved posts/ }));
+  expect(await screen.findAllByText(/^Post p/)).toHaveLength(2);
+  fireEvent.click(screen.getAllByRole("button", { name: "Remove bookmark" })[0]);
+  await waitFor(() => expect(screen.queryByText("Post p1")).toBeNull());
+  fireEvent.click(screen.getByRole("button", { name: "Remove bookmark" }));
+  expect(await screen.findByText("No saved posts")).toBeTruthy();
+});
+
+it("says so when the saved posts don't load", async () => {
+  server.isFailing = true;
+  open();
+  fireEvent.click(await screen.findByRole("button", { name: /^Saved posts/ }));
+  const retry = await screen.findByRole("button", { name: "Try again" }, { timeout: 15_000 });
+  Object.assign(server, { isFailing: false, saved: ["p1"] });
+  fireEvent.click(retry);
+  expect(await screen.findByText("Post p1")).toBeTruthy();
+}, 20_000);

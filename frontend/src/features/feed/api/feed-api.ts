@@ -1,7 +1,8 @@
 import { PostItem, PostCategory, PostProvenance } from "../model/feed-types";
 
 import { mapApiApexChampion } from "@/features/hall-of-fame";
-import { API_BASE_URL as API_BASE, csrfHeaders } from "@/lib/api/client";
+import { API_BASE_URL as API_BASE, apiClient, csrfHeaders } from "@/lib/api/client";
+import { ApiRequestError } from "@/lib/api/errors";
 import type { components } from "@/lib/api/schema";
 
 type FeedPostSchema = components["schemas"]["FeedPostOut"];
@@ -134,6 +135,17 @@ export async function fetchFeedPosts({
     items: data.items.map(mapApiPostToPostItem),
     nextCursor: data.next_cursor,
   };
+}
+
+/** The signed-in user's saved posts, the latest saved first. */
+export async function fetchSavedPosts(
+  cursor: string | null,
+): Promise<{ items: PostItem[]; nextCursor: string | null }> {
+  const { data, error, response } = await apiClient.GET("/api/posts/saved", {
+    params: { query: cursor ? { cursor } : {} },
+  });
+  if (error) throw new ApiRequestError(response.status, error);
+  return { items: data.items.map(mapApiPostToPostItem), nextCursor: data.next_cursor ?? null };
 }
 
 export async function fetchPostDetail(publicId: string): Promise<ApiPostDetail> {

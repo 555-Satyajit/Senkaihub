@@ -41,6 +41,7 @@ from .selectors import (
     list_active_categories,
     list_feed_posts,
     list_post_comments,
+    list_saved_posts,
     serialize_comment,
     serialize_post_clan,
 )
@@ -85,6 +86,16 @@ def get_feed(
         author_username=author_username,
         limit=limit,
     )
+
+
+@router.get(
+    "/saved",
+    response={200: PaginatedFeedOut, 400: ErrorOut, 401: ErrorOut, 403: ErrorOut},
+    auth=onboarded_auth,
+)
+def get_saved_posts(request: HttpRequest, cursor: str | None = None):
+    """The caller's own saved posts, the latest saved first."""
+    return list_saved_posts(request.auth, cursor)
 
 
 @router.get("/apex/gallery", response=ApexGalleryOut)

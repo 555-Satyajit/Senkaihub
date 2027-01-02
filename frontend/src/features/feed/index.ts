@@ -8,6 +8,7 @@ export { FeedRightSidebar } from "./components/FeedRightSidebar";
 export * from "./model/feed-types";
 export { usePostActions, type PostShardResult } from "./hooks/usePostActions";
 export { useInfiniteFeed } from "./hooks/useInfiniteFeed";
+export { useSavedPosts } from "./hooks/useSavedPosts";
 export { useLoadMoreOnScroll } from "./hooks/useLoadMoreOnScroll";
 export { dedupePosts } from "./model/dedupe-posts";
 export { mapApiPostToPostItem } from "./api/feed-api";
